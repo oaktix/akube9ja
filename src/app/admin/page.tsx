@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { 
   ShieldCheck, 
@@ -29,9 +29,43 @@ import { useAuth } from "@/context/AuthContext";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
 import { AdminCommunicationsCenter } from "@/components/admin/AdminCommunicationsCenter";
 
+interface AdminStats {
+  completedGmvNaira: number;
+  activeEscrowNaira: number;
+  platformRevenueNaira: number;
+  verifiedUsers: number;
+}
+
 export default function AdminPage() {
   const { role, switchRole } = useAuth();
   const [activeTab, setActiveTab] = useState<"overview" | "compliance" | "ledger" | "disputes" | "communications">("overview");
+  const [adminStats, setAdminStats] = useState<AdminStats>({
+    completedGmvNaira: 0,
+    activeEscrowNaira: 0,
+    platformRevenueNaira: 0,
+    verifiedUsers: 0,
+  });
+
+  useEffect(() => {
+    async function loadStats() {
+      try {
+        const res = await fetch("/api/stats");
+        if (res.ok) {
+          const data = await res.json();
+          const s = data.stats ?? {};
+          setAdminStats({
+            completedGmvNaira: s.completedGmvNaira ?? 0,
+            activeEscrowNaira: s.activeEscrowNaira ?? 0,
+            platformRevenueNaira: s.platformRevenueNaira ?? 0,
+            verifiedUsers: s.verifiedUsers ?? 0,
+          });
+        }
+      } catch (e) {
+        console.error("Failed to load admin stats:", e);
+      }
+    }
+    loadStats();
+  }, []);
 
   // RLS Security Gate: Administrative Access Only
   if (role !== "admin") {
@@ -83,10 +117,10 @@ export default function AdminPage() {
             <NairaIcon className="h-4 w-4 text-brand-700" />
           </div>
           <div className="text-2xl font-semibold text-stone-900 tracking-tight">
-            ₦233,000,000
+            {formatNaira(adminStats.completedGmvNaira * 100)}
           </div>
-          <div className="text-[11px] font-semibold text-emerald-600">
-            +14.2% this month
+          <div className="text-[11px] text-stone-400">
+            Completed trade volume
           </div>
         </div>
 
@@ -96,7 +130,7 @@ export default function AdminPage() {
             <Lock className="h-4 w-4 text-brand-700" />
           </div>
           <div className="text-2xl font-semibold text-brand-700 tracking-tight">
-            ₦18,450,000
+            {formatNaira(adminStats.activeEscrowNaira * 100)}
           </div>
           <div className="text-[11px] text-stone-400">
             Locked awaiting OTP
@@ -109,7 +143,7 @@ export default function AdminPage() {
             <CreditCard className="h-4 w-4 text-brand-700" />
           </div>
           <div className="text-2xl font-semibold text-stone-900 tracking-tight">
-            ₦23,300,000
+            {formatNaira(adminStats.platformRevenueNaira * 100)}
           </div>
           <div className="text-[11px] text-stone-400">
             Retained fee earnings
@@ -122,10 +156,10 @@ export default function AdminPage() {
             <ShieldCheck className="h-4 w-4 text-brand-700" />
           </div>
           <div className="text-2xl font-semibold text-stone-900 tracking-tight">
-            14,820
+            {adminStats.verifiedUsers.toLocaleString()}
           </div>
-          <div className="text-[11px] text-emerald-600 font-semibold">
-            98.4% passing rate
+          <div className="text-[11px] text-stone-400">
+            NIN-verified users
           </div>
         </div>
       </div>

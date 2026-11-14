@@ -32,6 +32,12 @@ import { SpotlightCard } from "@/components/ui/SpotlightCard";
 import { AiSearchBar } from "@/components/marketplace/AiSearchBar";
 import { getLiveListings } from "@/lib/supabase/data";
 
+interface PlatformStats {
+  verifiedUsers: number;
+  totalEscrowVolumeNaira: number;
+  categoryCounts: Record<string, number>;
+}
+
 const ROTATING_WORDS = [
   "MacBook",
   "iPhone",
@@ -82,6 +88,11 @@ export default function LandingPage() {
 
   const [featuredListings, setFeaturedListings] = useState<Listing[]>([]);
   const [isLoadingFeatured, setIsLoadingFeatured] = useState(true);
+  const [platformStats, setPlatformStats] = useState<PlatformStats>({
+    verifiedUsers: 0,
+    totalEscrowVolumeNaira: 0,
+    categoryCounts: {},
+  });
 
   useEffect(() => {
     const fullWord = ROTATING_WORDS[currentWordIndex];
@@ -139,6 +150,25 @@ export default function LandingPage() {
       }
     }
     loadFeatured();
+
+    // Load live platform stats
+    async function loadStats() {
+      try {
+        const res = await fetch("/api/stats");
+        if (res.ok) {
+          const data = await res.json();
+          const s = data.stats ?? {};
+          setPlatformStats({
+            verifiedUsers: s.displayVerifiedCount ?? s.verifiedUsers ?? 0,
+            totalEscrowVolumeNaira: s.totalEscrowVolumeNaira ?? 0,
+            categoryCounts: s.categoryCounts ?? {},
+          });
+        }
+      } catch (e) {
+        console.error("Failed to load platform stats:", e);
+      }
+    }
+    loadStats();
   }, []);
 
   return (
@@ -174,7 +204,11 @@ export default function LandingPage() {
             <div className="hero-anim grid grid-cols-2 sm:grid-cols-4 gap-4 py-5 max-w-2xl mx-auto border-y border-stone-100">
               <div className="text-center p-2">
                 <div className="text-xl sm:text-2xl font-semibold text-stone-900">
-                  <RollingNumber target={240} prefix="₦" suffix="M+" />
+                  <RollingNumber
+                    target={Math.round(platformStats.totalEscrowVolumeNaira / 1_000_000)}
+                    prefix="₦"
+                    suffix="M+"
+                  />
                 </div>
                 <div className="text-xs text-stone-500 mt-0.5 font-normal">
                   Protected escrow volume
@@ -182,10 +216,10 @@ export default function LandingPage() {
               </div>
               <div className="text-center p-2">
                 <div className="text-xl sm:text-2xl font-semibold text-brand-700">
-                  <RollingNumber target={14800} suffix="+" />
+                  <RollingNumber target={platformStats.verifiedUsers} suffix="+" />
                 </div>
                 <div className="text-xs text-stone-500 mt-0.5 font-normal">
-                  Verified buyers & sellers
+                  Verified buyers &amp; sellers
                 </div>
               </div>
               <div className="text-center p-2">
@@ -356,7 +390,9 @@ export default function LandingPage() {
                 {cat.name}
               </div>
               <span className="text-[11px] text-stone-400 mt-0.5 block font-normal">
-                {cat.count ? `${cat.count} listings` : "Explore"}
+                {(platformStats.categoryCounts[cat.id] ?? 0) > 0
+                  ? `${platformStats.categoryCounts[cat.id]} listings`
+                  : "Explore"}
               </span>
             </Link>
           ))}

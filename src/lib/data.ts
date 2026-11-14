@@ -2,13 +2,13 @@ import { Listing, SellerProfile, Transaction, LedgerEntry, DisputeRecord, Offer,
 
 export const CATEGORIES = [
   { id: "all", name: "All Categories", icon: "Grid" },
-  { id: "electronics", name: "Phones & Electronics", icon: "Smartphone", count: 1420 },
-  { id: "fashion", name: "Fashion & Wears", icon: "Shirt", count: 890 },
-  { id: "home", name: "Home & Furniture", icon: "Home", count: 640 },
-  { id: "computers", name: "Laptops & Tech", icon: "Laptop", count: 720 },
-  { id: "appliances", name: "Kitchen & Appliances", icon: "Tv", count: 350 },
-  { id: "beauty", name: "Health & Beauty", icon: "Sparkles", count: 210 },
-  { id: "sports", name: "Sports & Hobbies", icon: "Dumbbell", count: 180 },
+  { id: "electronics", name: "Phones & Electronics", icon: "Smartphone" },
+  { id: "fashion", name: "Fashion & Wears", icon: "Shirt" },
+  { id: "home", name: "Home & Furniture", icon: "Home" },
+  { id: "computers", name: "Laptops & Tech", icon: "Laptop" },
+  { id: "appliances", name: "Kitchen & Appliances", icon: "Tv" },
+  { id: "beauty", name: "Health & Beauty", icon: "Sparkles" },
+  { id: "sports", name: "Sports & Hobbies", icon: "Dumbbell" },
 ];
 
 export const NIGERIAN_STATES = [
