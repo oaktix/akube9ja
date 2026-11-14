@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import {
@@ -189,7 +189,7 @@ export default function ProfileSettingsPage() {
               value={name}
               disabled={isNinVerified}
               onChange={(e) => setName(e.target.value)}
-              className={`w-full rounded-xl border px-3.5 py-2.5 text-xs focus:outline-none transition-colors ${
+              className={`w-full rounded-[14px] border px-3.5 py-2.5 text-xs focus:outline-none transition-colors ${
                 isNinVerified
                   ? "bg-stone-100 border-stone-200 text-stone-500 cursor-not-allowed"
                   : "bg-white border-stone-300 text-stone-900 focus:border-brand-700"
@@ -214,7 +214,7 @@ export default function ProfileSettingsPage() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
+              className="w-full rounded-[14px] border border-stone-300 bg-white px-3.5 py-2.5 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
             />
           </div>
 
@@ -224,7 +224,7 @@ export default function ProfileSettingsPage() {
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
+              className="w-full rounded-[14px] border border-stone-300 bg-white px-3.5 py-2.5 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
             />
           </div>
         </div>
@@ -236,7 +236,7 @@ export default function ProfileSettingsPage() {
             <span>Physical Address & Location</span>
           </div>
 
-          <div className="rounded-xl border border-brand-200 bg-brand-50/50 p-3.5 flex items-start gap-3">
+          <div className="rounded-[14px] border border-brand-200 bg-brand-50/50 p-3.5 flex items-start gap-3">
             <EyeSlash weight="bold" className="h-4 w-4 text-brand-700 shrink-0 mt-0.5" />
             <p className="text-[11px] text-brand-900 leading-relaxed">
               <span className="font-semibold">Strict Privacy Guard:</span> Your house number and landmark are completely confidential and are only revealed to a verified buyer after payment is secured in escrow. Only your area, city, and state are visible to the public.
@@ -253,7 +253,7 @@ export default function ProfileSettingsPage() {
                 placeholder="e.g. Block 12, Flat 4"
                 value={address.houseNumber}
                 onChange={(e) => setAddress({ ...address, houseNumber: e.target.value })}
-                className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
+                className="w-full rounded-[14px] border border-stone-300 bg-white px-3.5 py-2 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
               />
             </div>
 
@@ -266,7 +266,7 @@ export default function ProfileSettingsPage() {
                 placeholder="e.g. Opposite FCMB Bank"
                 value={address.landmark}
                 onChange={(e) => setAddress({ ...address, landmark: e.target.value })}
-                className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
+                className="w-full rounded-[14px] border border-stone-300 bg-white px-3.5 py-2 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
               />
             </div>
 
@@ -279,7 +279,7 @@ export default function ProfileSettingsPage() {
                 placeholder="e.g. Allen Avenue, Ikeja"
                 value={address.area}
                 onChange={(e) => setAddress({ ...address, area: e.target.value })}
-                className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
+                className="w-full rounded-[14px] border border-stone-300 bg-white px-3.5 py-2 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
               />
             </div>
 
@@ -292,7 +292,7 @@ export default function ProfileSettingsPage() {
                 placeholder="e.g. Ikeja"
                 value={address.city}
                 onChange={(e) => setAddress({ ...address, city: e.target.value })}
-                className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
+                className="w-full rounded-[14px] border border-stone-300 bg-white px-3.5 py-2 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
               />
             </div>
 
@@ -303,7 +303,7 @@ export default function ProfileSettingsPage() {
               <select
                 value={address.state}
                 onChange={(e) => setAddress({ ...address, state: e.target.value })}
-                className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
+                className="w-full rounded-[14px] border border-stone-300 bg-white px-3.5 py-2 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
               >
                 {NIGERIAN_STATES.map((st) => (
                   <option key={st} value={st}>{st}</option>
@@ -314,24 +314,24 @@ export default function ProfileSettingsPage() {
         </div>
 
         {errorMessage && (
-          <div className="rounded-xl bg-red-50 p-3 text-xs text-red-700 border border-red-200">
+          <div className="rounded-[12px] bg-red-50 p-3 text-xs text-red-700 border border-red-200">
             {errorMessage}
           </div>
         )}
 
         {saveStatus === "saved" && (
-          <div className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800 border border-emerald-200 font-medium">
+          <div className="flex items-center gap-2 rounded-[12px] bg-emerald-50 p-3 text-xs text-emerald-800 border border-emerald-200 font-medium">
             <CheckCircle weight="fill" className="h-4 w-4 text-emerald-600" />
             <span>Profile updated successfully</span>
           </div>
         )}
 
-        {/* Action Button */}
+        {/* Action Button: Apple Pill */}
         <div className="pt-4 border-t border-stone-200 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => setShowDeleteConfirm(true)}
-            className="text-xs font-medium text-red-600 hover:text-red-700 flex items-center gap-1.5 transition-colors"
+            className="text-xs font-medium text-red-600 hover:text-red-700 flex items-center gap-1.5 transition-colors active:scale-[0.96]"
           >
             <Trash className="h-4 w-4" />
             <span>Delete Account</span>
@@ -340,7 +340,7 @@ export default function ProfileSettingsPage() {
           <button
             type="submit"
             disabled={saveStatus === "saving"}
-            className="flex items-center gap-2 rounded-xl bg-brand-700 px-6 py-2.5 text-xs font-medium text-white shadow-xs hover:bg-brand-800 disabled:opacity-50 transition-all active:scale-[0.98]"
+            className="flex items-center gap-2 rounded-full bg-brand-500 hover:bg-brand-600 px-6 py-2.5 text-xs font-medium text-white shadow-xs disabled:opacity-50 transition-all active:scale-[0.96]"
           >
             <FloppyDisk className="h-4 w-4" />
             <span>{saveStatus === "saving" ? "Saving..." : "Save Profile"}</span>
@@ -350,9 +350,9 @@ export default function ProfileSettingsPage() {
 
       {/* Delete Confirmation Modal */}
       {showDeleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-2xl border border-stone-200 bg-white p-6 shadow-xl space-y-4">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-600">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-[22px] border border-stone-200 bg-white p-6 space-y-4">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-red-50 text-red-600">
               <Warning className="h-6 w-6" />
             </div>
             <div>
@@ -385,4 +385,5 @@ export default function ProfileSettingsPage() {
     </div>
   );
 }
+
 

@@ -303,7 +303,7 @@ export default function SellListingsPage() {
       <div className="flex items-center gap-2 mb-3">
         <Link
           href="/dashboard"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-600 hover:text-stone-900 bg-white border border-stone-200 px-3 py-1.5 rounded-xl shadow-xs"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 hover:text-[#1d1d1f] bg-white border border-[#e0e0e0] px-3.5 py-1.5 rounded-full active:scale-[0.95] transition-all"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Back to Dashboard</span>
@@ -323,21 +323,21 @@ export default function SellListingsPage() {
         />
       )}
 
-      {/* Top Tabs Bar */}
-      <div className="flex items-center justify-between border-b border-stone-200 pb-3 gap-4">
-        <div className="flex items-center gap-2">
+      {/* Apple-style Segmented Navigation Control */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="inline-flex items-center rounded-full bg-[#f5f5f7] p-1 border border-[#e0e0e0]">
           <button
             onClick={() => setActiveTab("listings")}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
+            className={`flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium active:scale-[0.95] transition-all ${
               activeTab === "listings"
-                ? "bg-stone-900 text-white shadow-xs"
-                : "bg-white text-stone-600 border border-stone-200 hover:bg-stone-50"
+                ? "bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.06)]"
+                : "text-stone-600 hover:text-[#1d1d1f]"
             }`}
           >
-            <Package className="h-4 w-4" />
+            <Package className="h-3.5 w-3.5" />
             <span>Listings</span>
             <span className={`rounded-full px-2 py-0.5 text-[10px] ${
-              activeTab === "listings" ? "bg-stone-700 text-stone-200" : "bg-stone-100 text-stone-600"
+              activeTab === "listings" ? "bg-[#f5f5f7] text-[#1d1d1f]" : "bg-stone-200/60 text-stone-600"
             }`}>
               {listings.length}
             </span>
@@ -345,16 +345,16 @@ export default function SellListingsPage() {
 
           <button
             onClick={() => setActiveTab("offers")}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
+            className={`flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium active:scale-[0.95] transition-all ${
               activeTab === "offers"
-                ? "bg-brand-700 text-white shadow-xs"
-                : "bg-white text-stone-600 border border-stone-200 hover:bg-stone-50"
+                ? "bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.06)]"
+                : "text-stone-600 hover:text-[#1d1d1f]"
             }`}
           >
-            <ChatCircleDots weight="bold" className="h-4 w-4" />
+            <ChatCircleDots weight="bold" className="h-3.5 w-3.5" />
             <span>Offers</span>
             <span className={`rounded-full px-2 py-0.5 text-[10px] ${
-              activeTab === "offers" ? "bg-brand-900 text-brand-200" : "bg-stone-100 text-stone-600"
+              activeTab === "offers" ? "bg-[#f5f5f7] text-[#1d1d1f]" : "bg-stone-200/60 text-stone-600"
             }`}>
               {offers.length}
             </span>
@@ -369,9 +369,9 @@ export default function SellListingsPage() {
               setFormDescription("");
               setShowAddListingModal(true);
             }}
-            className="flex items-center gap-1.5 rounded-xl bg-brand-700 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-brand-800 transition-colors shrink-0"
+            className="flex items-center gap-1.5 rounded-full bg-brand-600 px-4 py-2 text-xs font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all shrink-0"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-3.5 w-3.5" />
             <span>Add Item</span>
           </button>
         )}
@@ -396,28 +396,28 @@ export default function SellListingsPage() {
               {listings.map((item) => (
                 <div
                   key={item.id}
-                  className="rounded-3xl border border-stone-200 bg-white p-5 shadow-xs flex flex-col justify-between space-y-4"
+                  className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 hover:border-stone-400 transition-all flex flex-col justify-between space-y-4"
                 >
                   <div className="flex items-start gap-4">
                     <img
                       src={item.images[0]}
                       alt={item.title}
-                      className="h-20 w-20 rounded-2xl object-cover border border-stone-200 shrink-0"
+                      className="h-20 w-20 rounded-[12px] object-cover border border-[#e0e0e0] shrink-0"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="rounded-md bg-stone-100 px-2 py-0.5 text-[10px] font-bold text-stone-600 uppercase">
+                        <span className="rounded-full bg-[#f5f5f7] px-2.5 py-0.5 text-[10px] font-medium text-stone-600 uppercase border border-[#e0e0e0]">
                           {item.condition}
                         </span>
-                        <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        <span className="flex items-center gap-1 text-[10px] font-medium text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
                           Active
                         </span>
                       </div>
-                      <h3 className="text-sm font-black text-stone-900 line-clamp-1 mt-1">
+                      <h3 className="text-sm font-semibold text-[#1d1d1f] line-clamp-1 mt-1.5">
                         {item.title}
                       </h3>
-                      <div className="text-base font-black text-brand-800 mt-1">
+                      <div className="text-base font-semibold text-[#1d1d1f] mt-1">
                         {formatNaira(item.priceKobo)}
                       </div>
                       <div className="flex items-center gap-1 text-[11px] text-stone-400 mt-1">
@@ -428,13 +428,13 @@ export default function SellListingsPage() {
                   </div>
 
                   {/* Actions Row */}
-                  <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-2">
+                  <div className="pt-3 border-t border-[#e0e0e0]/70 flex items-center justify-between gap-2">
                     <button
                       onClick={() => {
                         setSelectedProductFilter(item.id);
                         setActiveTab("offers");
                       }}
-                      className="flex items-center gap-1.5 text-xs font-bold text-brand-700 hover:text-brand-900"
+                      className="flex items-center gap-1.5 text-xs font-medium text-brand-600 hover:text-brand-700"
                     >
                       <ChatCircleDots weight="bold" className="h-3.5 w-3.5" />
                       <span>View Offers</span>
@@ -443,13 +443,13 @@ export default function SellListingsPage() {
                     <div className="flex items-center gap-2">
                       <Link
                         href={`/item/${item.id}`}
-                        className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-100"
+                        className="rounded-full border border-[#d2d2d7] bg-white px-3.5 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-400 active:scale-[0.95] transition-all"
                       >
                         View Live
                       </Link>
                       <button
                         onClick={() => openEditModal(item)}
-                        className="flex items-center gap-1 rounded-xl bg-stone-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-black transition-colors"
+                        className="flex items-center gap-1 rounded-full bg-[#1d1d1f] px-4 py-1.5 text-xs font-medium text-white hover:bg-black active:scale-[0.95] transition-all"
                       >
                         <PencilSimple weight="bold" className="h-3.5 w-3.5" />
                         <span>Edit</span>
@@ -467,17 +467,17 @@ export default function SellListingsPage() {
       {activeTab === "offers" && (
         <div className="space-y-4">
           {/* Filter Bar */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs space-y-3">
+          <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Search by item or buyer */}
               <div className="relative">
-                <MagnifyingGlass weight="bold" className="absolute left-3 top-2.5 h-3.5 w-3.5 text-stone-400" />
+                <MagnifyingGlass weight="bold" className="absolute left-3.5 top-3 h-3.5 w-3.5 text-stone-400" />
                 <input
                   type="text"
                   placeholder="Filter by product or buyer name..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2 pl-9 pr-3 text-xs text-stone-900 focus:bg-white focus:border-brand-700 focus:outline-none"
+                  className="w-full rounded-full border border-[#e0e0e0] bg-[#fafafc] py-2 pl-9 pr-4 text-xs text-[#1d1d1f] focus:bg-white focus:border-[#1d1d1f] focus:outline-none transition-colors"
                 />
               </div>
 
@@ -486,7 +486,7 @@ export default function SellListingsPage() {
                 <select
                   value={selectedProductFilter}
                   onChange={(e) => setSelectedProductFilter(e.target.value)}
-                  className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2 px-3 text-xs text-stone-900 focus:bg-white focus:border-brand-700 focus:outline-none"
+                  className="w-full rounded-full border border-[#e0e0e0] bg-[#fafafc] py-2 px-4 text-xs text-[#1d1d1f] focus:bg-white focus:border-[#1d1d1f] focus:outline-none transition-colors"
                 >
                   <option value="all">All Pre-Loved Products</option>
                   {listings.map((l) => (
@@ -500,7 +500,7 @@ export default function SellListingsPage() {
 
             {/* Status pills */}
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <span className="text-[11px] font-bold text-stone-400">Status:</span>
+              <span className="text-[11px] font-medium text-stone-400">Status:</span>
               {[
                 { id: "all", label: "All Offers" },
                 { id: "pending", label: "Pending Response" },
@@ -510,10 +510,10 @@ export default function SellListingsPage() {
                 <button
                   key={pill.id}
                   onClick={() => setStatusFilter(pill.id)}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all ${
+                  className={`rounded-full px-3.5 py-1 text-xs font-medium active:scale-[0.95] transition-all ${
                     statusFilter === pill.id
-                      ? "bg-stone-900 text-white"
-                      : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                      ? "bg-[#1d1d1f] text-white"
+                      : "bg-[#f5f5f7] text-stone-600 hover:text-stone-900 border border-[#e0e0e0]"
                   }`}
                 >
                   {pill.label}
@@ -542,34 +542,34 @@ export default function SellListingsPage() {
               filteredOffers.map((offer) => (
                 <div
                   key={offer.id}
-                  className="rounded-3xl border border-stone-200 bg-white p-5 shadow-xs hover:border-brand-300 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 hover:border-stone-400 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                 >
                   <div className="flex items-start gap-4 min-w-0">
                     <img
                       src={offer.listingImage}
                       alt={offer.listingTitle}
-                      className="h-16 w-16 rounded-2xl object-cover border border-stone-200 shrink-0"
+                      className="h-14 w-14 rounded-[12px] object-cover border border-[#e0e0e0] shrink-0"
                     />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md ${
+                        <span className={`text-[10px] font-medium uppercase px-2.5 py-0.5 rounded-full border ${
                           offer.status === "completed"
-                            ? "bg-emerald-100 text-emerald-800"
+                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                             : offer.status === "in_collection"
-                            ? "bg-amber-100 text-amber-800"
-                            : "bg-blue-100 text-blue-800"
+                            ? "bg-amber-50 text-amber-900 border-amber-200"
+                            : "bg-[#f5f5f7] text-stone-700 border-[#e0e0e0]"
                         }`}>
                           {offer.status.replace("_", " ")}
                         </span>
-                        <span className="text-[10px] text-stone-400">
+                        <span className="text-[11px] text-stone-400">
                           {offer.messages.length} messages in audit trail
                         </span>
                       </div>
-                      <h4 className="text-sm font-black text-stone-900 truncate mt-1">
+                      <h4 className="text-sm font-semibold text-[#1d1d1f] truncate mt-1">
                         {offer.listingTitle}
                       </h4>
                       <p className="text-xs text-stone-500 mt-0.5">
-                        Buyer: <strong>{offer.buyerName}</strong> • Offered: <strong className="text-brand-800 font-black">{formatNaira(offer.amountKobo)}</strong>
+                        Buyer: <strong>{offer.buyerName}</strong> â€¢ Offered: <strong className="text-[#1d1d1f]">{formatNaira(offer.amountKobo)}</strong>
                       </p>
                     </div>
                   </div>
@@ -578,25 +578,25 @@ export default function SellListingsPage() {
                     {offer.status === "in_collection" && (
                       <Link
                         href={`/collection?offer=${offer.id}`}
-                        className="flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-amber-700 transition-all"
+                        className="flex items-center gap-1.5 rounded-full bg-brand-600 px-4 py-2 text-xs font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all"
                       >
-                        <Key className="h-4 w-4" />
+                        <Key className="h-3.5 w-3.5" />
                         <span>Verify Handshake OTP</span>
                       </Link>
                     )}
                     <button
                       onClick={() => setSelectedOfferForChat(offer)}
-                      className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-all shadow-xs ${
+                      className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium active:scale-[0.95] transition-all ${
                         offer.status === "in_collection"
-                          ? "bg-stone-100 text-stone-800 hover:bg-stone-200 border border-stone-200"
-                          : "bg-brand-700 text-white hover:bg-brand-800"
+                          ? "bg-white text-[#1d1d1f] hover:bg-stone-50 border border-[#d2d2d7]"
+                          : "bg-brand-600 text-white hover:bg-brand-700"
                       }`}
                     >
-                      <ChatCircleDots weight="bold" className="h-4 w-4" />
+                      <ChatCircleDots weight="bold" className="h-3.5 w-3.5" />
                       <span>
                         {offer.status === "in_collection"
                           ? "Chat & Audit"
-                          : "Open Chat & Audit"}
+                          : "Open Message Thread"}
                       </span>
                     </button>
                   </div>
@@ -609,11 +609,11 @@ export default function SellListingsPage() {
 
       {/* EDIT LISTING MODAL */}
       {editingListing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/60 p-4 backdrop-blur-xs">
-          <div className="relative w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl border border-stone-200 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+          <div className="relative w-full max-w-lg rounded-[22px] bg-white p-6 border border-stone-200 space-y-4">
             <div className="flex items-center justify-between border-b border-stone-100 pb-3">
               <div>
-                <h3 className="text-base font-black text-stone-900">Edit Listing</h3>
+                <h3 className="text-base font-semibold text-stone-900">Edit Listing</h3>
                 <p className="text-xs text-stone-500">Update item pricing, condition, or description</p>
               </div>
               <button
@@ -626,32 +626,32 @@ export default function SellListingsPage() {
 
             <form onSubmit={handleSaveListing} className="space-y-4">
               <div className="space-y-1">
-                <label className="text-xs font-bold text-stone-700">Listing Title</label>
+                <label className="text-xs font-medium text-stone-700">Listing Title</label>
                 <input
                   type="text"
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
-                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                  className="w-full rounded-[14px] border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-700">Price (₦)</label>
+                  <label className="text-xs font-medium text-stone-700">Price (â‚¦)</label>
                   <input
                     type="number"
                     value={formPriceNaira}
                     onChange={(e) => setFormPriceNaira(e.target.value)}
-                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                    className="w-full rounded-[14px] border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-700">Condition</label>
+                  <label className="text-xs font-medium text-stone-700">Condition</label>
                   <select
                     value={formCondition}
                     onChange={(e) => setFormCondition(e.target.value as Listing["condition"])}
-                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                    className="w-full rounded-[14px] border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
                   >
                     <option value="Brand new">Brand new</option>
                     <option value="Like new">Like new</option>
@@ -663,7 +663,7 @@ export default function SellListingsPage() {
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-stone-700">Description &amp; Condition Details</label>
+                <label className="text-xs font-medium text-stone-700">Description &amp; Condition Details</label>
                 <textarea
                   rows={3}
                   value={formDescription}
@@ -671,7 +671,7 @@ export default function SellListingsPage() {
                     setFormDescription(e.target.value);
                     if (textViolation) setTextViolation(null);
                   }}
-                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                  className="w-full rounded-[14px] border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
                 />
               </div>
 
@@ -696,14 +696,14 @@ export default function SellListingsPage() {
                         <img
                           src={imgUrl}
                           alt="Goods photo"
-                          className={`h-16 w-16 rounded-xl object-cover border-2 shadow-xs ${
+                          className={`h-16 w-16 rounded-[10px] object-cover border-2 ${
                             isRejected
                               ? "border-rose-500 ring-2 ring-rose-200"
                               : "border-stone-200"
                           }`}
                         />
                         {status?.isChecking && (
-                          <div className="absolute inset-0 bg-black/50 rounded-xl flex items-center justify-center">
+                          <div className="absolute inset-0 bg-black/50 rounded-[10px] flex items-center justify-center">
                             <CircleNotch weight="bold" className="h-5 w-5 text-white animate-spin" />
                           </div>
                         )}
@@ -759,14 +759,14 @@ export default function SellListingsPage() {
                 <button
                   type="button"
                   onClick={() => setEditingListing(null)}
-                  className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-bold text-stone-600 hover:bg-stone-50"
+                  className="rounded-full border border-stone-200 px-5 py-2 text-xs font-medium text-stone-600 hover:bg-stone-50 active:scale-[0.95] transition-all"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isAnalyzing || Object.values(imageModerationResults).some(r => r.watermarkDetected)}
-                  className="flex items-center gap-2 rounded-xl bg-brand-700 px-5 py-2.5 text-xs font-bold text-white hover:bg-brand-800 shadow-sm disabled:opacity-50 transition-all"
+                  className="flex items-center gap-2 rounded-full bg-brand-700 px-5 py-2.5 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-50 transition-all active:scale-[0.95]"
                 >
                   {isAnalyzing && <CircleNotch weight="bold" className="h-4 w-4 animate-spin" />}
                   <span>{isAnalyzing ? "AI Security Scanning..." : "Save Changes"}</span>
@@ -779,11 +779,11 @@ export default function SellListingsPage() {
 
       {/* ADD ITEM MODAL */}
       {showAddListingModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/60 p-4 backdrop-blur-xs">
-          <div className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl border border-stone-200 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+          <div className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-[22px] bg-white p-6 border border-stone-200 space-y-4">
             <div className="flex items-center justify-between border-b border-stone-100 pb-3">
               <div>
-                <h3 className="text-base font-black text-stone-900">Post Pre-Loved Item</h3>
+                <h3 className="text-base font-semibold text-stone-900">Post Pre-Loved Item</h3>
                 <p className="text-xs text-stone-500">Protected with AI text safety &amp; vision watermark check</p>
               </div>
               <button
@@ -806,20 +806,20 @@ export default function SellListingsPage() {
                     if (textViolation) setTextViolation(null);
                   }}
                   required
-                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                  className="w-full rounded-[14px] border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-700">Price (₦)</label>
+                  <label className="text-xs font-bold text-stone-700">Price (â‚¦)</label>
                   <input
                     type="number"
                     placeholder="e.g. 750000"
                     value={formPriceNaira}
                     onChange={(e) => setFormPriceNaira(e.target.value)}
                     required
-                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                    className="w-full rounded-[14px] border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
                   />
                 </div>
 
@@ -828,7 +828,7 @@ export default function SellListingsPage() {
                   <select
                     value={formCategory}
                     onChange={(e) => setFormCategory(e.target.value)}
-                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                    className="w-full rounded-[14px] border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
                   >
                     {CATEGORIES.filter((c) => c.id !== "all").map((cat) => (
                       <option key={cat.id} value={cat.id}>{cat.name}</option>
@@ -842,7 +842,7 @@ export default function SellListingsPage() {
                 <select
                   value={formCondition}
                   onChange={(e) => setFormCondition(e.target.value as Listing["condition"])}
-                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                  className="w-full rounded-[14px] border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
                 >
                   <option value="Brand new">Brand new</option>
                   <option value="Like new">Like new</option>
@@ -861,7 +861,7 @@ export default function SellListingsPage() {
                     setFormDescription(e.target.value);
                     if (textViolation) setTextViolation(null);
                   }}
-                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                  className="w-full rounded-[14px] border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
                 />
               </div>
 
@@ -886,14 +886,14 @@ export default function SellListingsPage() {
                         <img
                           src={imgUrl}
                           alt="Item photo"
-                          className={`h-16 w-16 rounded-xl object-cover border-2 shadow-xs ${
+                          className={`h-16 w-16 rounded-[10px] object-cover border-2 ${
                             isRejected
                               ? "border-rose-500 ring-2 ring-rose-200"
                               : "border-stone-200"
                           }`}
                         />
                         {status?.isChecking && (
-                          <div className="absolute inset-0 bg-black/50 rounded-xl flex items-center justify-center">
+                          <div className="absolute inset-0 bg-black/50 rounded-[10px] flex items-center justify-center">
                             <CircleNotch weight="bold" className="h-5 w-5 text-white animate-spin" />
                           </div>
                         )}
@@ -949,14 +949,14 @@ export default function SellListingsPage() {
                 <button
                   type="button"
                   onClick={() => setShowAddListingModal(false)}
-                  className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-bold text-stone-600 hover:bg-stone-50"
+                  className="rounded-full border border-stone-200 px-5 py-2 text-xs font-medium text-stone-600 hover:bg-stone-50 active:scale-[0.95] transition-all"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isAnalyzing || Object.values(imageModerationResults).some(r => r.watermarkDetected)}
-                  className="flex items-center gap-2 rounded-xl bg-brand-700 px-5 py-2.5 text-xs font-bold text-white hover:bg-brand-800 shadow-sm disabled:opacity-50 transition-all"
+                  className="flex items-center gap-2 rounded-full bg-brand-700 px-5 py-2.5 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-50 transition-all active:scale-[0.95]"
                 >
                   {isAnalyzing && <CircleNotch weight="bold" className="h-4 w-4 animate-spin" />}
                   <span>{isAnalyzing ? "AI Security Scanning..." : "Post Pre-Loved Item"}</span>
@@ -969,4 +969,5 @@ export default function SellListingsPage() {
     </DashboardLayout>
   );
 }
+
 

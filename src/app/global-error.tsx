@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { Warning, ArrowsClockwise } from "@phosphor-icons/react";
 
@@ -12,12 +12,12 @@ export default function GlobalError({
   return (
     <html lang="en">
       <body className="bg-stone-50 text-stone-900 min-h-screen flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-3xl border border-stone-200 bg-white p-8 text-center space-y-4 shadow-xl">
+        <div className="max-w-md w-full rounded-[18px] border border-stone-200 bg-white p-8 text-center space-y-4 shadow-xl">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-100 text-rose-600">
             <Warning weight="bold" className="h-7 w-7" />
           </div>
           <div>
-            <h2 className="text-xl font-black text-stone-900">
+            <h2 className="text-xl font-semibold text-stone-900 tracking-tight">
               Application Error
             </h2>
             <p className="text-xs text-stone-500 mt-1">
@@ -38,3 +38,4 @@ export default function GlobalError({
     </html>
   );
 }
+

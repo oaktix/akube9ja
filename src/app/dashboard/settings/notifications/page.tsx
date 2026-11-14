@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import {
@@ -47,7 +47,7 @@ export default function NotificationsSettingsPage() {
         {/* Push Notifications */}
         <div className="flex items-center justify-between pt-2">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-100 text-stone-700">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-stone-100 text-stone-700">
               <DeviceMobile className="h-5 w-5" />
             </div>
             <div>
@@ -73,7 +73,7 @@ export default function NotificationsSettingsPage() {
         {/* SMS Transaction Alerts */}
         <div className="flex items-center justify-between pt-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-100 text-stone-700">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-stone-100 text-stone-700">
               <Bell className="h-5 w-5" />
             </div>
             <div>
@@ -99,7 +99,7 @@ export default function NotificationsSettingsPage() {
         {/* Email Statements */}
         <div className="flex items-center justify-between pt-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-100 text-stone-700">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-stone-100 text-stone-700">
               <EnvelopeSimple className="h-5 w-5" />
             </div>
             <div>
@@ -124,7 +124,7 @@ export default function NotificationsSettingsPage() {
       </div>
 
       {saveStatus === "saved" && (
-        <div className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800 border border-emerald-200 font-medium">
+        <div className="flex items-center gap-2 rounded-[12px] bg-emerald-50 p-3 text-xs text-emerald-800 border border-emerald-200 font-medium">
           <CheckCircle weight="fill" className="h-4 w-4 text-emerald-600" />
           <span>Notification preferences updated</span>
         </div>
@@ -134,7 +134,7 @@ export default function NotificationsSettingsPage() {
         <button
           type="button"
           onClick={handleSave}
-          className="rounded-xl bg-brand-700 px-6 py-2.5 text-xs font-medium text-white hover:bg-brand-800 shadow-xs transition-all active:scale-[0.98]"
+          className="rounded-full bg-brand-500 px-6 py-2.5 text-xs font-medium text-white hover:bg-brand-600 shadow-xs transition-all active:scale-[0.96]"
         >
           Save Preferences
         </button>
@@ -142,4 +142,5 @@ export default function NotificationsSettingsPage() {
     </div>
   );
 }
+
 

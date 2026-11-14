@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, useMemo, useEffect } from "react";
 import {
@@ -96,7 +96,7 @@ export default function MarketplacePage() {
   }, [allListings, searchQuery, selectedCategory, appliedFilters, sortBy]);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6 min-h-screen bg-[#f5f5f7]">
       {/* Page Header (Figma 2:733 Big Headline) */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-stone-200 pb-5">
         <div>
@@ -141,10 +141,10 @@ export default function MarketplacePage() {
           </div>
 
           {/* Grid vs List toggle */}
-          <div className="flex items-center rounded-xl border border-stone-200 bg-white p-1 shadow-xs">
+          <div className="flex items-center rounded-full border border-stone-200 bg-white p-1">
             <button
               onClick={() => setLayout("grid")}
-              className={`rounded-lg p-1.5 transition-colors active:scale-[0.95] ${layout === "grid"
+              className={`rounded-full p-1.5 transition-all active:scale-[0.95] ${layout === "grid"
                 ? "bg-brand-50 text-brand-700"
                 : "text-stone-400 hover:text-stone-700"
                 }`}
@@ -154,7 +154,7 @@ export default function MarketplacePage() {
             </button>
             <button
               onClick={() => setLayout("list")}
-              className={`rounded-lg p-1.5 transition-colors active:scale-[0.95] ${layout === "list"
+              className={`rounded-full p-1.5 transition-all active:scale-[0.95] ${layout === "list"
                 ? "bg-brand-50 text-brand-700"
                 : "text-stone-400 hover:text-stone-700"
                 }`}
@@ -180,7 +180,7 @@ export default function MarketplacePage() {
             <button
               key={cat.id}
               onClick={() => setSelectedCategory(cat.id)}
-              className={`rounded-xl px-4 py-2 text-xs font-bold whitespace-nowrap transition-all ${isActive
+              className={`rounded-full px-4 py-2 text-xs font-medium whitespace-nowrap transition-all ${isActive
                 ? "bg-stone-900 text-white shadow-sm"
                 : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
                 }`}
@@ -196,12 +196,12 @@ export default function MarketplacePage() {
         <div className="flex items-center gap-2 text-xs text-stone-500">
           <span>Active filters:</span>
           {appliedFilters.state !== "All" && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-stone-200 px-2 py-0.5 font-semibold text-stone-800">
+            <span className="inline-flex items-center gap-1 rounded-full bg-stone-200 px-2.5 py-0.5 font-medium text-stone-800">
               State: {appliedFilters.state}
             </span>
           )}
           {appliedFilters.condition !== "All" && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-stone-200 px-2 py-0.5 font-semibold text-stone-800">
+            <span className="inline-flex items-center gap-1 rounded-full bg-stone-200 px-2.5 py-0.5 font-medium text-stone-800">
               Condition: {appliedFilters.condition}
             </span>
           )}
@@ -218,8 +218,8 @@ export default function MarketplacePage() {
       {isLoading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-            <div key={i} className="animate-pulse rounded-3xl border border-stone-200 bg-white p-3 space-y-3">
-              <div className="h-44 w-full bg-stone-100 rounded-2xl" />
+            <div key={i} className="animate-pulse rounded-[18px] border border-stone-200 bg-white p-3 space-y-3">
+              <div className="h-44 w-full bg-stone-100 rounded-[14px]" />
               <div className="space-y-2">
                 <div className="h-4 bg-stone-100 rounded-md w-3/4" />
                 <div className="h-4 bg-stone-100 rounded-md w-1/2" />
@@ -270,4 +270,5 @@ export default function MarketplacePage() {
     </div>
   );
 }
+
 

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -36,12 +36,12 @@ export default function AdminPage() {
   if (role !== "admin") {
     return (
       <div className="min-h-[calc(100vh-160px)] flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-3xl border border-stone-200 bg-white p-8 text-center space-y-5 shadow-lg">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
+        <div className="max-w-md w-full rounded-[18px] border border-stone-200 bg-white p-8 text-center space-y-5">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-rose-100 text-rose-700">
             <ShieldWarning className="h-8 w-8" />
           </div>
           <div>
-            <h2 className="text-xl font-black text-stone-900">
+            <h2 className="text-xl font-semibold text-stone-900 tracking-tight">
               Access Restricted (RLS Gate)
             </h2>
             <p className="text-xs text-stone-500 mt-1">
@@ -52,13 +52,13 @@ export default function AdminPage() {
           <div className="pt-2 space-y-2">
             <button
               onClick={() => switchRole("admin")}
-              className="w-full rounded-xl bg-brand-700 py-3 text-xs font-bold text-white shadow-md hover:bg-brand-800 transition-colors"
+              className="w-full rounded-full bg-brand-700 py-3 text-xs font-medium text-white hover:bg-brand-800 transition-all active:scale-[0.95]"
             >
               Switch Role to Super Admin (1-Click Test)
             </button>
             <Link
               href="/login?redirect=/admin"
-              className="w-full inline-block rounded-xl border border-stone-200 py-3 text-xs font-bold text-stone-700 hover:bg-stone-50 transition-colors"
+              className="w-full inline-block rounded-full border border-stone-200 py-3 text-xs font-medium text-stone-700 hover:bg-stone-50 transition-all active:scale-[0.95]"
             >
               Sign In with Admin Credentials
             </Link>
@@ -76,51 +76,51 @@ export default function AdminPage() {
     >
       {/* 4 Metric Cards (Figma 107:2692 Cards) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm space-y-1">
+        <div className="rounded-[18px] border border-stone-200 bg-white p-5 space-y-1">
           <div className="flex items-center justify-between text-xs text-stone-400 uppercase tracking-wider font-bold">
             <span>Total Transacted GMV</span>
             <NairaIcon className="h-4 w-4 text-brand-700" />
           </div>
-          <div className="text-2xl font-black text-stone-900">
-            ₦233,000,000
+          <div className="text-2xl font-semibold text-stone-900 tracking-tight">
+            â‚¦233,000,000
           </div>
           <div className="text-[11px] font-semibold text-emerald-600">
             +14.2% this month
           </div>
         </div>
 
-        <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm space-y-1">
+        <div className="rounded-[18px] border border-stone-200 bg-white p-5 space-y-1">
           <div className="flex items-center justify-between text-xs text-stone-400 uppercase tracking-wider font-bold">
             <span>Active Escrow Funds</span>
             <Lock className="h-4 w-4 text-brand-700" />
           </div>
-          <div className="text-2xl font-black text-brand-700">
-            ₦18,450,000
+          <div className="text-2xl font-semibold text-brand-700 tracking-tight">
+            â‚¦18,450,000
           </div>
           <div className="text-[11px] text-stone-400">
             Locked awaiting OTP
           </div>
         </div>
 
-        <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm space-y-1">
+        <div className="rounded-[18px] border border-stone-200 bg-white p-5 space-y-1">
           <div className="flex items-center justify-between text-xs text-stone-400 uppercase tracking-wider font-bold">
             <span>10% Platform Revenue</span>
             <CreditCard className="h-4 w-4 text-brand-700" />
           </div>
-          <div className="text-2xl font-black text-stone-900">
-            ₦23,300,000
+          <div className="text-2xl font-semibold text-stone-900 tracking-tight">
+            â‚¦23,300,000
           </div>
           <div className="text-[11px] text-stone-400">
             Retained fee earnings
           </div>
         </div>
 
-        <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm space-y-1">
+        <div className="rounded-[18px] border border-stone-200 bg-white p-5 space-y-1">
           <div className="flex items-center justify-between text-xs text-stone-400 uppercase tracking-wider font-bold">
             <span>Verified NIN Accounts</span>
             <ShieldCheck className="h-4 w-4 text-brand-700" />
           </div>
-          <div className="text-2xl font-black text-stone-900">
+          <div className="text-2xl font-semibold text-stone-900 tracking-tight">
             14,820
           </div>
           <div className="text-[11px] text-emerald-600 font-semibold">
@@ -130,10 +130,10 @@ export default function AdminPage() {
       </div>
 
       {/* Visual Transaction & Escrow Graph (Figma 107:2635 Graph & transaction graph) */}
-      <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm space-y-4">
+      <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-100 pb-4">
           <div>
-            <h3 className="text-base font-black text-stone-900">
+            <h3 className="text-base font-semibold text-stone-900 tracking-tight">
               Escrow Flow &amp; Trade Velocity
             </h3>
             <p className="text-xs text-stone-500">
@@ -142,10 +142,10 @@ export default function AdminPage() {
           </div>
           <div className="flex items-center gap-2">
             <span className="flex items-center gap-1.5 text-xs text-stone-600 font-semibold">
-              <span className="h-2 w-2 rounded-full bg-brand-700" /> Completed (₦)
+              <span className="h-2 w-2 rounded-full bg-brand-700" /> Completed (â‚¦)
             </span>
             <span className="flex items-center gap-1.5 text-xs text-stone-600 font-semibold">
-              <span className="h-2 w-2 rounded-full bg-amber-500" /> Held in Escrow (₦)
+              <span className="h-2 w-2 rounded-full bg-amber-500" /> Held in Escrow (â‚¦)
             </span>
           </div>
         </div>
@@ -189,7 +189,7 @@ export default function AdminPage() {
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id as any)}
-            className={`py-3 px-4 text-xs font-bold border-b-2 transition-all whitespace-nowrap ${
+            className={`py-3 px-4 text-xs font-medium border-b-2 transition-all whitespace-nowrap ${
               activeTab === tab.id
                 ? "border-brand-700 text-brand-900"
                 : "border-transparent text-stone-500 hover:text-stone-900"
@@ -202,10 +202,10 @@ export default function AdminPage() {
 
       {/* TAB CONTENT: LIVE ESCROW ORDERS TABLE */}
       {activeTab === "overview" && (
-        <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-sm">
+        <div className="rounded-[18px] border border-stone-200 bg-white overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-stone-50 border-b border-stone-200 text-stone-500 font-bold uppercase tracking-wider text-[11px]">
+              <thead className="bg-stone-50 border-b border-stone-200 text-stone-500 font-medium uppercase tracking-wider text-[11px]">
                 <tr>
                   <th className="py-3.5 px-6">Tx ID</th>
                   <th className="py-3.5 px-6">Item (Pre-Loved)</th>
@@ -231,7 +231,7 @@ export default function AdminPage() {
                       {formatNaira(tx.salePriceKobo)}
                     </td>
                     <td className="py-4 px-6">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium uppercase tracking-wider ${
                         tx.status === "COMPLETED"
                           ? "bg-emerald-100 text-emerald-800"
                           : "bg-amber-100 text-amber-800"
@@ -242,7 +242,7 @@ export default function AdminPage() {
                     <td className="py-4 px-6">
                       <Link
                         href="/collection"
-                        className="rounded-lg bg-stone-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-brand-700 transition-colors"
+                        className="rounded-full bg-stone-900 px-3.5 py-1.5 text-[11px] font-medium text-white hover:bg-brand-700 transition-all active:scale-[0.95]"
                       >
                         Inspect OTP
                       </Link>
@@ -257,9 +257,9 @@ export default function AdminPage() {
 
       {/* TAB CONTENT: COMPLIANCE */}
       {activeTab === "compliance" && (
-        <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm space-y-4">
+        <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-stone-900">
+            <h3 className="text-sm font-semibold text-stone-900">
               National Identity Number (NIN) Verification Queue
             </h3>
             <span className="rounded-full bg-brand-50 border border-brand-200 px-3 py-1 text-xs font-bold text-brand-800">
@@ -267,7 +267,7 @@ export default function AdminPage() {
             </span>
           </div>
 
-          <div className="rounded-xl border border-stone-200 p-4 bg-stone-50 flex items-center justify-between">
+          <div className="rounded-[14px] border border-stone-200 p-4 bg-stone-50 flex items-center justify-between">
             <div>
               <div className="text-xs font-bold text-stone-900">
                 Babatunde Adeyemi (Lagos State)
@@ -277,7 +277,7 @@ export default function AdminPage() {
               </div>
             </div>
             <div className="flex gap-2">
-              <button className="rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-800">
+              <button className="rounded-full bg-brand-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-brand-800 transition-all active:scale-[0.95]">
                 Approve NIN
               </button>
             </div>
@@ -287,13 +287,13 @@ export default function AdminPage() {
 
       {/* TAB CONTENT: LEDGER */}
       {activeTab === "ledger" && (
-        <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm space-y-4">
-          <h3 className="text-sm font-bold text-stone-900">
+        <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
+          <h3 className="text-sm font-semibold text-stone-900">
             Immutable Double-Entry Ledger (Integer Kobo Precision)
           </h3>
-          <div className="overflow-x-auto border border-stone-200 rounded-xl">
+          <div className="overflow-x-auto border border-stone-200 rounded-[14px]">
             <table className="w-full text-left text-xs font-mono">
-              <thead className="bg-stone-50 border-b border-stone-200 font-sans text-stone-500 font-bold uppercase tracking-wider text-[11px]">
+              <thead className="bg-stone-50 border-b border-stone-200 font-sans text-stone-500 font-medium uppercase tracking-wider text-[11px]">
                 <tr>
                   <th className="py-3 px-4">Ledger ID</th>
                   <th className="py-3 px-4">Tx Ref</th>
@@ -324,12 +324,12 @@ export default function AdminPage() {
 
       {/* TAB CONTENT: DISPUTES */}
       {activeTab === "disputes" && (
-        <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm space-y-4">
+        <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
           {MOCK_DISPUTES.map((disp) => (
-            <div key={disp.id} className="rounded-xl border border-amber-200 bg-amber-50/40 p-5 space-y-3">
+            <div key={disp.id} className="rounded-[14px] border border-amber-200 bg-amber-50/40 p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="font-mono font-bold text-xs text-stone-900">{disp.id}</span>
-                <span className="rounded bg-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-900 uppercase">
+                <span className="rounded-full bg-amber-200 px-2.5 py-0.5 text-[10px] font-medium text-amber-900 uppercase">
                   {disp.status}
                 </span>
               </div>
@@ -340,7 +340,7 @@ export default function AdminPage() {
                 Claim: &quot;{disp.reason}&quot;
               </p>
               <div className="flex gap-2 pt-2">
-                <button className="rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-800">
+                <button className="rounded-full bg-brand-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-brand-800 transition-all active:scale-[0.95]">
                   Authorize Escrow Refund to Buyer
                 </button>
               </div>
@@ -351,3 +351,4 @@ export default function AdminPage() {
     </DashboardLayout>
   );
 }
+

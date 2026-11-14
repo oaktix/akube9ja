@@ -1,15 +1,15 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { House, MagnifyingGlass } from "@phosphor-icons/react/dist/ssr";
 
 export default function NotFound() {
   return (
     <div className="min-h-[70vh] flex items-center justify-center p-6 bg-stone-50">
-      <div className="max-w-md w-full rounded-3xl border border-stone-200 bg-white p-8 text-center space-y-5 shadow-lg">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 font-mono text-2xl font-black">
+      <div className="max-w-md w-full rounded-[18px] border border-stone-200 bg-white p-8 text-center space-y-5 shadow-lg">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-50 text-brand-700 font-mono text-2xl font-semibold">
           404
         </div>
         <div>
-          <h2 className="text-xl font-black text-stone-900">
+          <h2 className="text-xl font-semibold text-stone-900 tracking-tight">
             Page Not Found
           </h2>
           <p className="text-xs text-stone-500 mt-1 leading-relaxed">
@@ -37,3 +37,4 @@ export default function NotFound() {
     </div>
   );
 }
+

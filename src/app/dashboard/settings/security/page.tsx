@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import {
@@ -113,7 +113,7 @@ export default function SecuritySettingsPage() {
       {/* 4-Digit Wallet PIN Form */}
       <section className="space-y-4">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-50 text-brand-700">
             <Lock className="h-4 w-4" />
           </div>
           <div>
@@ -126,17 +126,17 @@ export default function SecuritySettingsPage() {
           </div>
         </div>
 
-        <form onSubmit={handlePinSubmit} className="rounded-xl border border-stone-200 bg-stone-50/50 p-4 sm:p-5 space-y-4">
+        <form onSubmit={handlePinSubmit} className="rounded-[14px] border border-stone-200 bg-stone-50/50 p-4 sm:p-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1">
               <label className="text-xs font-medium text-stone-700">New 4-Digit PIN</label>
               <input
                 type="password"
                 maxLength={4}
-                placeholder="••••"
+                placeholder="â€¢â€¢â€¢â€¢"
                 value={newPin}
                 onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))}
-                className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-center text-sm tracking-widest text-stone-900 focus:outline-none focus:border-brand-700 font-mono"
+                className="w-full rounded-[14px] border border-stone-300 bg-white px-3.5 py-2.5 text-center text-sm tracking-widest text-stone-900 focus:outline-none focus:border-brand-700 font-mono"
               />
             </div>
 
@@ -145,22 +145,22 @@ export default function SecuritySettingsPage() {
               <input
                 type="password"
                 maxLength={4}
-                placeholder="••••"
+                placeholder="â€¢â€¢â€¢â€¢"
                 value={confirmPin}
                 onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ""))}
-                className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-center text-sm tracking-widest text-stone-900 focus:outline-none focus:border-brand-700 font-mono"
+                className="w-full rounded-[14px] border border-stone-300 bg-white px-3.5 py-2.5 text-center text-sm tracking-widest text-stone-900 focus:outline-none focus:border-brand-700 font-mono"
               />
             </div>
           </div>
 
           {pinError && (
-            <div className="rounded-xl bg-red-50 p-3 text-xs text-red-700 border border-red-200">
+            <div className="rounded-[12px] bg-red-50 p-3 text-xs text-red-700 border border-red-200">
               {pinError}
             </div>
           )}
 
           {pinStatus === "success" && (
-            <div className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800 border border-emerald-200 font-medium">
+            <div className="flex items-center gap-2 rounded-[12px] bg-emerald-50 p-3 text-xs text-emerald-800 border border-emerald-200 font-medium">
               <CheckCircle weight="fill" className="h-4 w-4 text-emerald-600" />
               <span>Wallet PIN updated successfully</span>
             </div>
@@ -170,7 +170,7 @@ export default function SecuritySettingsPage() {
             <button
               type="submit"
               disabled={pinStatus === "saving" || newPin.length !== 4 || confirmPin.length !== 4}
-              className="rounded-xl bg-brand-700 px-5 py-2 text-xs font-medium text-white hover:bg-brand-800 transition-colors disabled:opacity-50 active:scale-[0.98]"
+              className="rounded-full bg-brand-500 px-6 py-2 text-xs font-medium text-white hover:bg-brand-600 transition-all disabled:opacity-50 active:scale-[0.96]"
             >
               {pinStatus === "saving" ? "Updating PIN..." : "Save Wallet PIN"}
             </button>
@@ -181,7 +181,7 @@ export default function SecuritySettingsPage() {
       {/* Password Change Form */}
       <section className="space-y-4 pt-4 border-t border-stone-100">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-100 text-stone-700">
+          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-stone-100 text-stone-700">
             <Key className="h-4 w-4" />
           </div>
           <div>
@@ -199,10 +199,10 @@ export default function SecuritySettingsPage() {
             <label className="text-xs font-medium text-stone-700">Current Password</label>
             <input
               type="password"
-              placeholder="••••••••"
+              placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full max-w-md rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+              className="w-full max-w-md rounded-[14px] border border-stone-300 bg-white px-3.5 py-2.5 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
             />
           </div>
 
@@ -214,7 +214,7 @@ export default function SecuritySettingsPage() {
                 placeholder="At least 6 characters"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                className="w-full rounded-[14px] border border-stone-300 bg-white px-3.5 py-2.5 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
               />
             </div>
 
@@ -225,19 +225,19 @@ export default function SecuritySettingsPage() {
                 placeholder="Repeat new password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                className="w-full rounded-[14px] border border-stone-300 bg-white px-3.5 py-2.5 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
               />
             </div>
           </div>
 
           {passwordError && (
-            <div className="rounded-xl bg-red-50 p-3 text-xs text-red-700 border border-red-200">
+            <div className="rounded-[12px] bg-red-50 p-3 text-xs text-red-700 border border-red-200">
               {passwordError}
             </div>
           )}
 
           {passwordStatus === "success" && (
-            <div className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800 border border-emerald-200 font-medium">
+            <div className="flex items-center gap-2 rounded-[12px] bg-emerald-50 p-3 text-xs text-emerald-800 border border-emerald-200 font-medium">
               <CheckCircle weight="fill" className="h-4 w-4 text-emerald-600" />
               <span>Password updated successfully</span>
             </div>
@@ -247,7 +247,7 @@ export default function SecuritySettingsPage() {
             <button
               type="submit"
               disabled={passwordStatus === "saving"}
-              className="rounded-xl bg-stone-900 px-5 py-2 text-xs font-medium text-white hover:bg-stone-800 transition-colors disabled:opacity-50 active:scale-[0.98]"
+              className="rounded-full bg-stone-900 px-6 py-2 text-xs font-medium text-white hover:bg-stone-800 transition-all disabled:opacity-50 active:scale-[0.96]"
             >
               {passwordStatus === "saving" ? "Updating..." : "Update Password"}
             </button>
@@ -261,10 +261,10 @@ export default function SecuritySettingsPage() {
           Government Identity Records
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="rounded-2xl border border-stone-200 bg-stone-50/70 p-4 space-y-1.5">
+          <div className="rounded-[18px] border border-stone-200 bg-stone-50/70 p-4 space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-stone-800">NIN Verification</span>
-              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200">
                 <ShieldCheck weight="fill" className="h-3 w-3" />
                 Verified
               </span>
@@ -274,10 +274,10 @@ export default function SecuritySettingsPage() {
             </p>
           </div>
 
-          <div className="rounded-2xl border border-stone-200 bg-stone-50/70 p-4 space-y-1.5">
+          <div className="rounded-[18px] border border-stone-200 bg-stone-50/70 p-4 space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-stone-800">BVN & Settlement Rails</span>
-              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200">
                 <ShieldCheck weight="fill" className="h-3 w-3" />
                 Active
               </span>
@@ -291,3 +291,4 @@ export default function SecuritySettingsPage() {
     </div>
   );
 }
+

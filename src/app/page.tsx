@@ -224,17 +224,17 @@ export default function LandingPage() {
               </div>
             </div>
 
-            {/* Quick Actions */}
+            {/* Quick Actions: Apple Pill Buttons */}
             <div className="hero-anim flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
               <Link href="/marketplace">
-                <MagneticButton className="h-12 px-7 rounded-xl bg-brand-700 text-white font-medium hover:bg-brand-800 shadow-sm transition-all active:scale-[0.98] gap-2">
+                <MagneticButton className="h-11 px-6 rounded-full bg-brand-500 text-white font-normal text-[15px] hover:bg-brand-600 shadow-xs transition-all active:scale-[0.96] gap-2">
                   <span>Explore Marketplace</span>
                   <ArrowRight weight="bold" className="h-4 w-4" />
                 </MagneticButton>
               </Link>
               <Link href="/dashboard/sell">
-                <button className="h-12 px-7 rounded-xl border border-stone-300 bg-white text-stone-800 font-medium hover:bg-stone-50 transition-all active:scale-[0.98] flex items-center gap-2">
-                  <Tag className="h-4 w-4 text-brand-700" />
+                <button className="h-11 px-6 rounded-full border border-stone-300 bg-white text-stone-800 font-normal text-[15px] hover:bg-stone-50 transition-all active:scale-[0.96] flex items-center gap-2">
+                  <Tag className="h-4 w-4 text-brand-600" />
                   <span>List a Pre-Loved Item</span>
                 </button>
               </Link>
@@ -508,28 +508,28 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Bottom Conversion Banner */}
+      {/* Bottom Conversion Banner: Apple Near-Black Tile */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="rounded-2xl bg-stone-900 p-8 sm:p-12 text-white flex flex-col md:flex-row items-center justify-between gap-6 shadow-sm">
-          <div className="space-y-2 max-w-xl">
-            <h3 className="text-xl sm:text-2xl font-semibold">
+        <div className="rounded-[22px] bg-[#1d1d1f] p-8 sm:p-14 text-white flex flex-col md:flex-row items-center justify-between gap-8 shadow-sm">
+          <div className="space-y-3 max-w-xl">
+            <h3 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">
               Ready to buy or sell fairly used items without payment anxiety?
             </h3>
-            <p className="text-xs sm:text-sm text-stone-400 leading-relaxed font-normal">
-              List an iPhone, MacBook, television, or wardrobe in two minutes and trade directly with verified members across Nigeria.
+            <p className="text-[15px] text-stone-300 leading-relaxed font-normal">
+              List an iPhone, MacBook, camera, or wardrobe in two minutes and trade directly with verified members across Nigeria.
             </p>
           </div>
-          <div className="flex flex-col sm:flex-row gap-3 shrink-0">
+          <div className="flex flex-col sm:flex-row gap-3.5 shrink-0">
             <Link
               href="/marketplace"
-              className="rounded-xl bg-brand-700 px-6 py-3 text-xs font-medium text-white hover:bg-brand-600 transition-all text-center shadow-xs flex items-center justify-center gap-1.5 active:scale-[0.98]"
+              className="rounded-full bg-brand-500 hover:bg-brand-600 px-6 py-3 text-[14px] font-normal text-white shadow-xs active:scale-[0.96] transition-all flex items-center justify-center gap-1.5"
             >
               <span>Explore Marketplace</span>
               <ArrowUpRight className="h-4 w-4" />
             </Link>
             <Link
               href="/dashboard/sell"
-              className="rounded-xl border border-stone-700 bg-stone-800/80 px-6 py-3 text-xs font-medium text-stone-200 hover:bg-stone-700 transition-all text-center active:scale-[0.98]"
+              className="rounded-full border border-stone-600 bg-white/10 hover:bg-white/15 px-6 py-3 text-[14px] font-normal text-white transition-all text-center active:scale-[0.96]"
             >
               Start Selling
             </Link>

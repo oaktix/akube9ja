@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -255,7 +255,7 @@ export function AiSearchBar({
                             className="h-14 w-14 rounded-xl object-cover border border-stone-200 shrink-0"
                           />
                           <div className="min-w-0">
-                            <h5 className="text-xs font-black text-stone-900 truncate">
+                            <h5 className="text-xs font-semibold text-stone-900 truncate">
                               {item.title}
                             </h5>
                             <p className="text-[11px] text-stone-500 flex items-center gap-1.5 mt-0.5">
@@ -264,7 +264,7 @@ export function AiSearchBar({
                               <span>&bull;</span>
                               <span className="font-bold text-stone-700">{item.condition}</span>
                             </p>
-                            <span className="text-xs font-black text-brand-700 mt-1 block">
+                            <span className="text-xs font-semibold text-brand-700 mt-1 block">
                               {formatNaira(item.priceKobo)}
                             </span>
                           </div>
@@ -310,4 +310,5 @@ export function AiSearchBar({
     </>
   );
 }
+
 

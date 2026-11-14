@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React from "react";
 
@@ -17,7 +17,7 @@ export function Skeleton({
 // Product Card Skeleton for Marketplace and Listings
 export function ProductCardSkeleton() {
   return (
-    <div className="rounded-3xl border border-stone-200 bg-white p-4 space-y-3 shadow-xs">
+    <div className="rounded-[18px] border border-stone-200 bg-white p-4 space-y-3 shadow-xs">
       <Skeleton className="h-44 w-full rounded-2xl" />
       <div className="space-y-2 pt-1">
         <div className="flex items-center justify-between">
@@ -38,7 +38,7 @@ export function ProductCardSkeleton() {
 // Metric Stat Card Skeleton for Dashboards
 export function MetricCardSkeleton() {
   return (
-    <div className="rounded-3xl border border-stone-200 bg-white p-5 space-y-2 shadow-xs">
+    <div className="rounded-[18px] border border-stone-200 bg-white p-5 space-y-2 shadow-xs">
       <div className="flex items-center justify-between">
         <Skeleton className="h-3 w-28 rounded-md" />
         <Skeleton className="h-8 w-8 rounded-xl" />
@@ -105,13 +105,13 @@ export function DashboardPageSkeleton() {
         {/* Operational Grid skeleton */}
         <div className="p-6 lg:p-8 grid grid-cols-1 xl:grid-cols-12 gap-8">
           <div className="xl:col-span-8 space-y-6">
-            <Skeleton className="h-28 w-full rounded-3xl" />
+            <Skeleton className="h-28 w-full rounded-[18px]" />
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <MetricCardSkeleton />
               <MetricCardSkeleton />
               <MetricCardSkeleton />
             </div>
-            <div className="rounded-3xl border border-stone-200 bg-white p-6 space-y-4">
+            <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
               <Skeleton className="h-6 w-48 rounded-md" />
               <div className="space-y-3">
                 <Skeleton className="h-16 w-full rounded-2xl" />
@@ -122,12 +122,13 @@ export function DashboardPageSkeleton() {
           </div>
 
           <div className="xl:col-span-4 space-y-6">
-            <Skeleton className="h-48 w-full rounded-3xl" />
-            <Skeleton className="h-64 w-full rounded-3xl" />
+            <Skeleton className="h-48 w-full rounded-[18px]" />
+            <Skeleton className="h-64 w-full rounded-[18px]" />
           </div>
         </div>
       </div>
     </div>
   );
 }
+
 

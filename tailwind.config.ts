@@ -9,11 +9,16 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["var(--font-inter)", "Inter", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
-        brand: ["Exatron", "var(--font-brand)", "Syne", "Plus Jakarta Sans", "system-ui", "sans-serif"],
-        display: ["Exatron", "var(--font-brand)", "Inter", "sans-serif"],
+        sans: ["-apple-system", "BlinkMacSystemFont", "SF Pro Text", "SF Pro Display", "var(--font-inter)", "system-ui", "sans-serif"],
+        brand: ["Exatron", "var(--font-brand)", "-apple-system", "BlinkMacSystemFont", "SF Pro Display", "sans-serif"],
+        display: ["-apple-system", "BlinkMacSystemFont", "SF Pro Display", "var(--font-brand)", "sans-serif"],
       },
       colors: {
+        parchment: "#f5f5f7",
+        ink: "#1d1d1f",
+        "surface-pearl": "#fafafc",
+        "tile-dark": "#1d1d1f",
+        "tile-dark-2": "#272729",
         brand: {
           50: "#fff7ed",
           100: "#ffedd5",

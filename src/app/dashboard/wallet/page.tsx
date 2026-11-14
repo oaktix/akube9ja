@@ -164,11 +164,11 @@ export default function WalletPage() {
       subtitle="Dedicated settlement accounts, double-entry ledger audits, and instant bank withdrawals."
       showRightRail={true}
     >
-      {/* In-app navigation for mobile / iOS devices */}
-      <div className="flex items-center gap-2 mb-3">
+      {/* Sub-nav back pill */}
+      <div className="flex items-center gap-2 mb-2">
         <Link
           href="/dashboard"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-600 hover:text-stone-900 bg-white border border-stone-200 px-3 py-1.5 rounded-xl shadow-xs"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 hover:text-[#1d1d1f] bg-white border border-[#e0e0e0] px-3.5 py-1.5 rounded-full active:scale-[0.95] transition-all"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Back to Dashboard</span>
@@ -180,134 +180,134 @@ export default function WalletPage() {
         <div className="space-y-4 animate-pulse">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {[1, 2, 3].map(i => (
-              <div key={i} className="rounded-3xl border border-stone-200 bg-stone-100 h-28" />
+              <div key={i} className="rounded-[18px] border border-[#e0e0e0] bg-stone-100 h-28" />
             ))}
           </div>
-          <div className="rounded-3xl bg-stone-900/20 h-36" />
-          <div className="rounded-3xl border border-stone-200 bg-stone-100 h-48" />
+          <div className="rounded-[18px] bg-stone-900/20 h-36" />
+          <div className="rounded-[18px] border border-[#e0e0e0] bg-stone-100 h-48" />
         </div>
       ) : (
         <>
           {/* 3 Metric Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {/* Available Balance */}
-            <div className="rounded-3xl border border-stone-200 bg-white p-5 shadow-xs space-y-2">
-              <div className="flex items-center justify-between text-xs font-bold text-stone-500 uppercase tracking-wider">
+            <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-2">
+              <div className="flex items-center justify-between text-xs font-medium text-stone-500 uppercase tracking-wider">
                 <span>Available Balance</span>
-                <div className="rounded-xl bg-emerald-50 p-2 text-emerald-700">
+                <div className="rounded-full bg-emerald-50 p-2 text-emerald-700 border border-emerald-200">
                   <NairaIcon className="h-4 w-4" />
                 </div>
               </div>
-              <div className="text-2xl font-black text-stone-900">
+              <div className="text-2xl sm:text-3xl font-semibold text-[#1d1d1f] tracking-tight">
                 {formatNaira(availableBalanceKobo)}
               </div>
-              <p className="text-[11px] text-stone-400">
+              <p className="text-[11px] text-stone-500">
                 Cleared from completed physical collections
               </p>
             </div>
 
             {/* Escrow Locked Balance */}
-            <div className="rounded-3xl border border-stone-200 bg-white p-5 shadow-xs space-y-2">
-              <div className="flex items-center justify-between text-xs font-bold text-stone-500 uppercase tracking-wider">
+            <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-2">
+              <div className="flex items-center justify-between text-xs font-medium text-stone-500 uppercase tracking-wider">
                 <span>Escrow In Transit</span>
-                <div className="rounded-xl bg-amber-50 p-2 text-amber-700">
+                <div className="rounded-full bg-amber-50 p-2 text-amber-900 border border-amber-200">
                   <Clock className="h-4 w-4" />
                 </div>
               </div>
-              <div className="text-2xl font-black text-stone-900">
+              <div className="text-2xl sm:text-3xl font-semibold text-[#1d1d1f] tracking-tight">
                 {formatNaira(escrowLockedKobo)}
               </div>
-              <p className="text-[11px] text-stone-400">
+              <p className="text-[11px] text-stone-500">
                 Held in secure settlement pending OTP release
               </p>
             </div>
 
             {/* Lifetime Earnings */}
-            <div className="rounded-3xl border border-stone-200 bg-white p-5 shadow-xs space-y-2">
-              <div className="flex items-center justify-between text-xs font-bold text-stone-500 uppercase tracking-wider">
+            <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-2">
+              <div className="flex items-center justify-between text-xs font-medium text-stone-500 uppercase tracking-wider">
                 <span>Lifetime Settled</span>
-                <div className="rounded-xl bg-brand-50 p-2 text-brand-700">
+                <div className="rounded-full bg-brand-50 p-2 text-brand-700 border border-brand-200">
                   <ShieldCheck className="h-4 w-4" />
                 </div>
               </div>
-              <div className="text-2xl font-black text-stone-900">
+              <div className="text-2xl sm:text-3xl font-semibold text-[#1d1d1f] tracking-tight">
                 {formatNaira(lifetimeSettledKobo)}
               </div>
-              <p className="text-[11px] text-stone-400">
+              <p className="text-[11px] text-stone-500">
                 100% verified without disputes
               </p>
             </div>
           </div>
 
-          {/* Dedicated Payment Account Card */}
-          <div className="rounded-3xl border border-brand-200 bg-gradient-to-br from-brand-900 to-stone-900 text-white p-6 shadow-md space-y-4">
+          {/* Dedicated Payment Account Card (Apple Near-Black Tile) */}
+          <div className="rounded-[18px] border border-[#2a2a2c] bg-[#1d1d1f] text-white p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-brand-300">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
                   Personalized Dedicated Account
                 </span>
-                <h3 className="text-lg font-black mt-0.5">
+                <h3 className="text-lg font-semibold mt-0.5 tracking-tight">
                   Instant Bank Transfer Deposit
                 </h3>
-                <p className="text-xs text-stone-300 mt-1 max-w-xl">
-                  Pay into this dedicated account from any Nigerian bank (GTBank, Zenith, Kuda, OPay, etc.) to instantly fund protected purchases.
+                <p className="text-xs text-stone-400 mt-1 max-w-xl leading-relaxed">
+                  Pay into this dedicated account from any Nigerian bank (GTBank, Zenith, Kuda, OPay, Moniepoint) to instantly fund protected purchases.
                 </p>
               </div>
-              <span className="self-start rounded-full bg-brand-700/80 px-3 py-1 text-xs font-mono font-bold text-brand-200 border border-brand-500/50 shrink-0">
+              <span className="self-start rounded-full bg-white/10 px-3 py-1 text-xs font-mono font-medium text-stone-300 border border-white/10 shrink-0">
                 Active 24/7
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-              <div className="rounded-2xl bg-white/10 backdrop-blur-md p-3.5 border border-white/10">
-                <span className="text-[10px] text-stone-300 uppercase font-bold block">Bank Name</span>
-                <span className="text-sm font-black mt-1 block">{virtualBankName}</span>
+              <div className="rounded-[14px] bg-[#272729] p-3.5 border border-white/5">
+                <span className="text-[10px] text-stone-400 uppercase font-medium block">Bank Name</span>
+                <span className="text-sm font-semibold mt-1 block">{virtualBankName}</span>
               </div>
 
-              <div className="rounded-2xl bg-white/10 backdrop-blur-md p-3.5 border border-white/10 flex items-center justify-between">
+              <div className="rounded-[14px] bg-[#272729] p-3.5 border border-white/5 flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] text-stone-300 uppercase font-bold block">Account Number</span>
-                  <span className="text-base font-mono font-black mt-1 block tracking-wider">{virtualAccountNumber}</span>
+                  <span className="text-[10px] text-stone-400 uppercase font-medium block">Account Number</span>
+                  <span className="text-base font-mono font-semibold mt-1 block tracking-wider">{virtualAccountNumber}</span>
                 </div>
                 <button
                   onClick={handleCopyAccount}
-                  className="rounded-xl bg-white/20 p-2 text-white hover:bg-white/30 transition-colors"
+                  className="rounded-full bg-white/10 p-2 text-white hover:bg-white/20 active:scale-[0.95] transition-all"
                   title="Copy account number"
                 >
                   {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
                 </button>
               </div>
 
-              <div className="rounded-2xl bg-white/10 backdrop-blur-md p-3.5 border border-white/10">
-                <span className="text-[10px] text-stone-300 uppercase font-bold block">Account Name</span>
-                <span className="text-sm font-black mt-1 block truncate">Akube9ja / {user?.name || "Member"}</span>
+              <div className="rounded-[14px] bg-[#272729] p-3.5 border border-white/5">
+                <span className="text-[10px] text-stone-400 uppercase font-medium block">Account Name</span>
+                <span className="text-sm font-semibold mt-1 block truncate">Akube9ja / {user?.name || "Member"}</span>
               </div>
             </div>
           </div>
 
           {/* Bank Withdrawal Form */}
-          <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-xs space-y-5">
+          <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-6 space-y-5">
             <div>
-              <h3 className="text-sm font-black text-stone-900">
+              <h3 className="text-sm font-semibold text-[#1d1d1f]">
                 Withdraw Funds to Bank Account
               </h3>
               <p className="text-xs text-stone-500 mt-0.5">
-                Processed instantly via NIBSS. Account must match your verified legal name.
+                Processed via NIBSS. Destination account must match your verified legal name.
               </p>
             </div>
 
             <form onSubmit={handleWithdraw} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-stone-700">Withdrawal Amount (₦)</label>
+                  <label className="text-xs font-medium text-stone-700">Withdrawal Amount (₦)</label>
                   <div className="relative">
-                    <span className="absolute left-3.5 top-2.5 text-xs font-bold text-stone-400">₦</span>
+                    <span className="absolute left-3.5 top-2.5 text-xs font-semibold text-stone-400">₦</span>
                     <input
                       type="number"
                       max={availableBalanceKobo / 100}
                       value={withdrawAmount}
                       onChange={(e) => setWithdrawAmount(e.target.value)}
-                      className="w-full rounded-xl border border-stone-300 bg-white pl-8 pr-3.5 py-2 text-xs font-bold text-stone-900 focus:outline-none focus:border-brand-700"
+                      className="w-full rounded-full border border-[#e0e0e0] bg-[#fafafc] pl-8 pr-4 py-2 text-xs font-semibold text-[#1d1d1f] focus:bg-white focus:border-[#1d1d1f] focus:outline-none transition-colors"
                     />
                   </div>
                   <span className="text-[11px] text-stone-400">
@@ -316,11 +316,11 @@ export default function WalletPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-stone-700">Destination Nigerian Bank</label>
+                  <label className="text-xs font-medium text-stone-700">Destination Nigerian Bank</label>
                   <select
                     value={selectedBank}
                     onChange={(e) => setSelectedBank(e.target.value)}
-                    className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-bold text-stone-900 focus:outline-none focus:border-brand-700"
+                    className="w-full rounded-full border border-[#e0e0e0] bg-[#fafafc] px-4 py-2 text-xs font-medium text-[#1d1d1f] focus:bg-white focus:border-[#1d1d1f] focus:outline-none transition-colors"
                   >
                     <option value="GTBank">Guaranty Trust Bank (GTBank)</option>
                     <option value="Access">Access Bank PLC</option>
@@ -334,40 +334,40 @@ export default function WalletPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-stone-700">10-Digit NUBAN Account Number</label>
+                  <label className="text-xs font-medium text-stone-700">10-Digit NUBAN Account Number</label>
                   <input
                     type="text"
                     maxLength={10}
                     value={accountNumber}
                     onChange={(e) => setAccountNumber(e.target.value)}
-                    className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-mono font-bold text-stone-900 focus:outline-none focus:border-brand-700"
+                    className="w-full rounded-full border border-[#e0e0e0] bg-[#fafafc] px-4 py-2 text-xs font-mono font-semibold text-[#1d1d1f] focus:bg-white focus:border-[#1d1d1f] focus:outline-none transition-colors"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-stone-700">Verified Account Name</label>
+                  <label className="text-xs font-medium text-stone-700">Verified Account Name</label>
                   <input
                     type="text"
                     disabled
                     value={accountName}
-                    className="w-full rounded-xl border border-stone-200 bg-stone-100 px-3.5 py-2 text-xs font-bold text-stone-600 cursor-not-allowed"
+                    className="w-full rounded-full border border-[#e0e0e0] bg-[#f5f5f7] px-4 py-2 text-xs font-medium text-stone-500 cursor-not-allowed"
                   />
                 </div>
               </div>
 
               {withdrawError && (
-                <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 flex items-center gap-3 text-xs text-rose-800 font-bold">
-                  <WarningCircle className="h-5 w-5 text-rose-600 shrink-0" />
+                <div className="rounded-full bg-rose-50 border border-rose-200 py-2.5 px-4 flex items-center gap-2.5 text-xs text-rose-800 font-medium">
+                  <WarningCircle className="h-4 w-4 text-rose-600 shrink-0" />
                   <span>{withdrawError}</span>
                 </div>
               )}
 
               {withdrawStatus === "success" && (
-                <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex items-center gap-3">
+                <div className="rounded-[14px] bg-emerald-50 border border-emerald-200 p-4 flex items-center gap-3">
                   <CheckCircle className="h-5 w-5 text-emerald-600 shrink-0" />
                   <div>
-                    <span className="text-xs font-bold text-emerald-900 block">
-                      Withdrawal Initiated (Instant NIBSS Credit)!
+                    <span className="text-xs font-semibold text-emerald-900 block">
+                      Withdrawal Initiated (Instant NIBSS Credit)
                     </span>
                     <span className="text-[11px] text-emerald-700">
                       Funds dispatched to {selectedBank} ({accountNumber}). Recorded in ledger statement below.
@@ -380,7 +380,7 @@ export default function WalletPage() {
                 <button
                   type="submit"
                   disabled={availableBalanceKobo <= 0}
-                  className="flex items-center gap-2 rounded-xl bg-brand-700 px-6 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-brand-800 disabled:opacity-50 transition-colors"
+                  className="flex items-center gap-2 rounded-full bg-brand-600 px-6 py-2.5 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50 active:scale-[0.95] transition-all"
                 >
                   <CreditCard className="h-4 w-4" />
                   <span>Withdraw to Bank (BVN)</span>
@@ -390,11 +390,11 @@ export default function WalletPage() {
           </div>
 
           {/* Double-Entry Ledger Statement Table */}
-          <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-xs space-y-4">
+          <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <BookOpen className="h-4 w-4 text-brand-700" />
-                <h3 className="text-sm font-black text-stone-900">
+                <BookOpen className="h-4 w-4 text-stone-600" />
+                <h3 className="text-sm font-semibold text-[#1d1d1f]">
                   Double-Entry Ledger Audit Trail
                 </h3>
               </div>
@@ -406,7 +406,7 @@ export default function WalletPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-stone-100 text-stone-400 uppercase text-[10px] font-bold">
+                  <tr className="border-b border-[#e0e0e0] text-stone-400 uppercase text-[10px] font-medium">
                     <th className="py-2.5 px-3">Timestamp</th>
                     <th className="py-2.5 px-3">Transaction Ref</th>
                     <th className="py-2.5 px-3">Account Ledger Head</th>
@@ -414,22 +414,22 @@ export default function WalletPage() {
                     <th className="py-2.5 px-3 text-right">Credit</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-stone-100 font-medium">
+                <tbody className="divide-y divide-[#e0e0e0]/60 font-normal">
                   {ledgerEntries.map((entry) => (
-                    <tr key={entry.id} className="hover:bg-stone-50/50">
+                    <tr key={entry.id} className="hover:bg-[#f5f5f7]">
                       <td className="py-2.5 px-3 text-stone-500 whitespace-nowrap">
                         {new Date(entry.timestamp).toLocaleDateString()} {new Date(entry.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                       </td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-stone-800">
+                      <td className="py-2.5 px-3 font-mono font-medium text-[#1d1d1f]">
                         {entry.reference}
                       </td>
                       <td className="py-2.5 px-3 text-stone-700">
                         {entry.account}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-red-600">
+                      <td className="py-2.5 px-3 text-right font-mono text-rose-600">
                         {entry.debitKobo > 0 ? formatNaira(entry.debitKobo) : "—"}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-emerald-700 font-bold">
+                      <td className="py-2.5 px-3 text-right font-mono text-emerald-700 font-semibold">
                         {entry.creditKobo > 0 ? formatNaira(entry.creditKobo) : "—"}
                       </td>
                     </tr>
@@ -441,23 +441,23 @@ export default function WalletPage() {
 
           {/* First-Time BVN Verification Final Check Modal */}
           {showBvnModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/60 p-4 backdrop-blur-xs animate-in fade-in">
-              <div className="relative w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl border border-stone-200 space-y-4">
-                <div className="flex items-center justify-between border-b border-stone-100 pb-3">
-                  <div className="flex items-center gap-2">
-                    <div className="rounded-xl bg-brand-50 p-2 text-brand-700">
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm animate-in fade-in">
+              <div className="relative w-full max-w-md rounded-[22px] bg-white p-7 border border-[#e0e0e0] space-y-5">
+                <div className="flex items-center justify-between border-b border-[#e0e0e0]/70 pb-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="rounded-full bg-emerald-50 p-2 text-emerald-700 border border-emerald-200">
                       <ShieldCheck className="h-5 w-5" />
                     </div>
                     <div>
-                      <h3 className="text-sm font-black text-stone-900">Final Check: BVN Verification</h3>
-                      <span className="text-[10px] text-brand-700 font-bold uppercase">Required for First Withdrawal</span>
+                      <h3 className="text-sm font-semibold text-[#1d1d1f]">Identity Check: BVN Verification</h3>
+                      <span className="text-[10px] text-stone-500 font-medium uppercase">Required for First Withdrawal</span>
                     </div>
                   </div>
                   <button
                     onClick={() => setShowBvnModal(false)}
-                    className="rounded-full p-1.5 text-stone-400 hover:bg-stone-100"
+                    className="h-8 w-8 rounded-full flex items-center justify-center text-stone-400 hover:text-stone-700 hover:bg-[#f5f5f7] active:scale-[0.95] transition-all"
                   >
-                    <X className="h-5 w-5" />
+                    <X className="h-4 w-4" />
                   </button>
                 </div>
 
@@ -465,15 +465,15 @@ export default function WalletPage() {
                   In accordance with Central Bank of Nigeria (CBN) regulations, your 11-digit Bank Verification Number (BVN) must match your verified legal name on this first withdrawal.
                 </p>
 
-                <div className="rounded-2xl border border-stone-200 bg-stone-50 p-3.5 space-y-1">
-                  <span className="text-[10px] font-bold uppercase text-stone-400 block">Verified Legal Name (from NIN)</span>
-                  <span className="text-xs font-black text-stone-900 block">{user?.name || "Emeka Okafor"}</span>
-                  <span className="text-[10px] text-emerald-700 font-bold block">✓ Matches NIMC Records</span>
+                <div className="rounded-[14px] border border-[#e0e0e0] bg-[#fafafc] p-4 space-y-1">
+                  <span className="text-[10px] font-medium uppercase text-stone-400 block">Verified Legal Name (from NIMC/NIN)</span>
+                  <span className="text-xs font-semibold text-[#1d1d1f] block">{user?.name || "Emeka Okafor"}</span>
+                  <span className="text-[10px] text-emerald-700 font-medium block">✓ Matches NIMC Records</span>
                 </div>
 
                 <form onSubmit={handleVerifyBvnAndPayout} className="space-y-4">
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-stone-700">Enter Your 11-Digit BVN</label>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-stone-700">Enter Your 11-Digit BVN</label>
                     <input
                       type="text"
                       maxLength={11}
@@ -483,28 +483,28 @@ export default function WalletPage() {
                         setBvnInput(e.target.value.replace(/[^0-9]/g, ""));
                         setBvnError("");
                       }}
-                      className="w-full rounded-xl border border-stone-300 px-3.5 py-2 font-mono text-sm font-black tracking-widest text-stone-900 focus:outline-none focus:border-brand-700"
+                      className="w-full rounded-full border border-[#e0e0e0] bg-[#fafafc] px-4 py-2.5 font-mono text-sm font-semibold tracking-widest text-[#1d1d1f] focus:bg-white focus:border-[#1d1d1f] focus:outline-none transition-colors"
                     />
                   </div>
 
                   {bvnError && (
-                    <div className="rounded-xl bg-red-50 p-2 text-xs text-red-700 font-bold">
+                    <div className="rounded-full bg-rose-50 border border-rose-200 py-2 px-3 text-xs text-rose-700 font-medium text-center">
                       {bvnError}
                     </div>
                   )}
 
-                  <div className="flex items-center justify-end gap-2 pt-2">
+                  <div className="flex items-center justify-end gap-2.5 pt-2">
                     <button
                       type="button"
                       onClick={() => setShowBvnModal(false)}
-                      className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-bold text-stone-600 hover:bg-stone-50"
+                      className="rounded-full border border-[#d2d2d7] bg-white px-4 py-2 text-xs font-medium text-stone-600 hover:border-stone-400 active:scale-[0.95] transition-all"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
                       disabled={bvnInput.length !== 11}
-                      className="rounded-xl bg-brand-700 px-5 py-2 text-xs font-bold text-white hover:bg-brand-800 disabled:opacity-50 shadow-sm"
+                      className="rounded-full bg-brand-600 px-5 py-2 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-40 active:scale-[0.95] transition-all"
                     >
                       Verify BVN &amp; Release Payout
                     </button>

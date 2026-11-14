@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { X, SlidersHorizontal, Check } from "@phosphor-icons/react";
@@ -67,7 +67,7 @@ export function FilterDrawer({ isOpen, onClose, onApply }: FilterDrawerProps) {
           <div className="flex items-center justify-between border-b border-stone-200 px-6 py-4">
             <div className="flex items-center gap-2">
               <SlidersHorizontal className="h-5 w-5 text-brand-700" />
-              <h2 className="text-lg font-black text-stone-900">Filters</h2>
+              <h2 className="text-lg font-semibold text-stone-900">Filters</h2>
             </div>
             <button
               onClick={onClose}
@@ -85,8 +85,8 @@ export function FilterDrawer({ isOpen, onClose, onApply }: FilterDrawerProps) {
                 <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
                   Price Range (Max)
                 </label>
-                <span className="text-sm font-black text-brand-700">
-                  ₦{maxPrice.toLocaleString("en-NG")}
+                <span className="text-sm font-semibold text-brand-700">
+                  â‚¦{maxPrice.toLocaleString("en-NG")}
                 </span>
               </div>
               <input
@@ -99,8 +99,8 @@ export function FilterDrawer({ isOpen, onClose, onApply }: FilterDrawerProps) {
                 className="mt-3 w-full accent-brand-700 cursor-pointer"
               />
               <div className="mt-1 flex justify-between text-[11px] text-stone-400">
-                <span>₦10,000</span>
-                <span>₦3,000,000+</span>
+                <span>â‚¦10,000</span>
+                <span>â‚¦3,000,000+</span>
               </div>
             </div>
 
@@ -221,4 +221,5 @@ export function FilterDrawer({ isOpen, onClose, onApply }: FilterDrawerProps) {
     </div>
   );
 }
+
 

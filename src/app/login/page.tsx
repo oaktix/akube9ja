@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, Suspense } from "react";
 import Link from "next/link";
@@ -62,7 +62,7 @@ function LoginForm() {
   };
 
   return (
-    <div className="min-h-[85vh] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-[85vh] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 bg-[#f5f5f7]">
       {/* Centered Payce-style card */}
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         {/* Brand Logo */}
@@ -70,7 +70,7 @@ function LoginForm() {
           <AkubeLogo variant="on-light" size="lg" href="/" />
         </div>
 
-        <h2 className="mt-6 text-center text-2xl sm:text-3xl font-black tracking-tight text-stone-900">
+        <h2 className="mt-6 text-center text-2xl sm:text-3xl font-semibold tracking-tight text-stone-900">
           Sign In
         </h2>
         <p className="mt-1 text-center text-xs text-stone-500">
@@ -79,22 +79,22 @@ function LoginForm() {
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-8 px-6 sm:px-10 rounded-3xl border border-stone-200 shadow-xl space-y-6">
+        <div className="bg-white py-8 px-6 sm:px-10 rounded-[22px] border border-stone-200 space-y-6">
           {errorMsg === "admin_required" && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 font-semibold">
+            <div className="rounded-[12px] border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 font-medium">
               Admin privileges required to access the Platform Command Center.
             </div>
           )}
 
           {errorMessage && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 font-semibold">
+            <div className="rounded-[12px] border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 font-medium">
               {errorMessage}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block mb-1">
+              <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-1">
                 Email Address
               </label>
               <div className="relative flex items-center">
@@ -105,14 +105,14 @@ function LoginForm() {
                   placeholder="name@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-4 text-xs font-semibold text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none"
+                  className="w-full rounded-full border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-4 text-xs text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                <label className="text-xs font-medium uppercase tracking-wider text-stone-500">
                   Password
                 </label>
                 <Link href="#" className="text-xs font-semibold text-brand-700 hover:underline">
@@ -124,10 +124,10 @@ function LoginForm() {
                 <input
                   type={showPassword ? "text" : "password"}
                   required
-                  placeholder="••••••••••••"
+                  placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-10 text-xs font-semibold text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none"
+                  className="w-full rounded-full border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-10 text-xs text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none"
                 />
                 <button
                   type="button"
@@ -158,7 +158,7 @@ function LoginForm() {
               <button
                 type="button"
                 onClick={() => handleSelectAccount("seller@akube9ja.com", "Seller123!")}
-                className={`p-2 rounded-xl border text-left transition-colors ${
+                className={`p-2 rounded-[12px] border text-left transition-colors ${
                   email === "seller@akube9ja.com"
                     ? "border-brand-700 bg-brand-50 text-brand-900 font-bold"
                     : "border-stone-200 text-stone-700 hover:bg-stone-50"
@@ -171,7 +171,7 @@ function LoginForm() {
               <button
                 type="button"
                 onClick={() => handleSelectAccount("buyer@akube9ja.com", "Buyer123!")}
-                className={`p-2 rounded-xl border text-left transition-colors ${
+                className={`p-2 rounded-[12px] border text-left transition-colors ${
                   email === "buyer@akube9ja.com"
                     ? "border-brand-700 bg-brand-50 text-brand-900 font-bold"
                     : "border-stone-200 text-stone-700 hover:bg-stone-50"
@@ -184,7 +184,7 @@ function LoginForm() {
               <button
                 type="button"
                 onClick={() => handleSelectAccount("admin@akube9ja.com", "Admin123!")}
-                className={`p-2 rounded-xl border text-left transition-colors ${
+                className={`p-2 rounded-[12px] border text-left transition-colors ${
                   email === "admin@akube9ja.com"
                     ? "border-brand-700 bg-brand-50 text-brand-900 font-bold"
                     : "border-stone-200 text-stone-700 hover:bg-stone-50"
@@ -197,7 +197,7 @@ function LoginForm() {
               <button
                 type="button"
                 onClick={() => handleSelectAccount("user@akube9ja.com", "User123!")}
-                className={`p-2 rounded-xl border text-left transition-colors ${
+                className={`p-2 rounded-[12px] border text-left transition-colors ${
                   email === "user@akube9ja.com"
                     ? "border-brand-700 bg-brand-50 text-brand-900 font-bold"
                     : "border-stone-200 text-stone-700 hover:bg-stone-50"
@@ -228,3 +228,4 @@ export default function LoginPage() {
     </Suspense>
   );
 }
+

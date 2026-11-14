@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
@@ -21,7 +21,7 @@ import { useAuth } from "@/context/AuthContext";
 import { getLiveOfferById } from "@/lib/supabase/data";
 import { Offer } from "@/lib/types";
 
-// ─── Inner component (needs useSearchParams) ──────────────────────────────────
+// â”€â”€â”€ Inner component (needs useSearchParams) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function CollectionOtpInner() {
   const { role: authRole } = useAuth();
   const searchParams = useSearchParams();
@@ -74,17 +74,16 @@ function CollectionOtpInner() {
     }, 1000);
   };
 
-  // ── Guest gate ───────────────────────────────────────────────────────────────
+  // â”€â”€ Guest gate â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   if (authRole === "guest") {
     return (
       <div className="min-h-[calc(100vh-160px)] flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-3xl border border-stone-200 bg-white p-8 text-center space-y-5 shadow-lg">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-100 text-brand-700">
+        <div className="max-w-md w-full rounded-[18px] border border-stone-200 bg-white p-8 text-center space-y-5">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-brand-100 text-brand-700">
             <Key weight="bold" className="h-8 w-8" />
           </div>
           <div>
-            <h2 className="text-xl font-black text-stone-900">
-              Sign In to Access Collection Terminal
+            <h2 className="text-xl font-semibold text-stone-900 tracking-tight">Sign In to Access Collection Terminal
             </h2>
             <p className="text-xs text-stone-500 mt-1">
               You must be logged in as either the verified buyer or seller to generate or verify collection OTP codes.
@@ -103,7 +102,7 @@ function CollectionOtpInner() {
     );
   }
 
-  // ── Loading ──────────────────────────────────────────────────────────────────
+  // â”€â”€ Loading â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   if (isLoading) {
     return (
       <div className="flex min-h-[400px] items-center justify-center">
@@ -112,15 +111,15 @@ function CollectionOtpInner() {
     );
   }
 
-  // ── No offer found ───────────────────────────────────────────────────────────
+  // â”€â”€ No offer found â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   if (!offer) {
     return (
       <div className="mx-auto max-w-md px-4 py-16 text-center space-y-5">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-stone-100 text-stone-400">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-stone-100 text-stone-400">
           <Lock weight="bold" className="h-8 w-8" />
         </div>
         <div>
-          <h2 className="text-lg font-black text-stone-900">No Active Transaction Found</h2>
+          <h2 className="text-lg font-semibold text-stone-900 tracking-tight">No Active Transaction Found</h2>
           <p className="text-xs text-stone-500 mt-1">
             {offerId
               ? "This collection session could not be loaded. It may have already been completed or the link is invalid."
@@ -138,12 +137,12 @@ function CollectionOtpInner() {
     );
   }
 
-  // ── Main page ────────────────────────────────────────────────────────────────
+  // â”€â”€ Main page â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const commissionKobo = Math.round(offer.amountKobo * 0.1);
   const sellerPayoutKobo = offer.amountKobo - commissionKobo;
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
+    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8 space-y-6 bg-[#f5f5f7] min-h-screen">
       {/* In-app navigation */}
       <div className="flex items-center gap-2">
         <Link
@@ -161,7 +160,7 @@ function CollectionOtpInner() {
           <div>
             <div className="flex items-center gap-2">
               <Key weight="bold" className="h-6 w-6 text-brand-700" />
-              <h1 className="text-xl sm:text-2xl font-black text-stone-900">
+              <h1 className="text-xl sm:text-2xl font-semibold text-stone-900 tracking-tight">
                 Collection &amp; OTP Authentication Terminal
               </h1>
             </div>
@@ -171,13 +170,13 @@ function CollectionOtpInner() {
           </div>
 
           {/* Role Switcher */}
-          <div className="flex rounded-xl border border-stone-200 bg-stone-100 p-1">
+          <div className="flex rounded-full border border-stone-200 bg-stone-100 p-1">
             <button
               onClick={() => {
                 setRole("buyer");
                 setVerificationResult("idle");
               }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+              className={`rounded-full px-4 py-1.5 text-xs font-medium transition-all ${
                 role === "buyer"
                   ? "bg-white text-brand-700 shadow-sm"
                   : "text-stone-600 hover:text-stone-900"
@@ -190,7 +189,7 @@ function CollectionOtpInner() {
                 setRole("seller");
                 setVerificationResult("idle");
               }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+              className={`rounded-full px-4 py-1.5 text-xs font-medium transition-all ${
                 role === "seller"
                   ? "bg-white text-brand-700 shadow-sm"
                   : "text-stone-600 hover:text-stone-900"
@@ -203,9 +202,9 @@ function CollectionOtpInner() {
       </div>
 
       {/* Transaction Summary Card */}
-      <div className="rounded-2xl border border-stone-200 bg-white p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
+      <div className="rounded-[18px] border border-stone-200 bg-white p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
         <div className="flex items-center gap-3.5">
-          <div className="relative h-14 w-14 rounded-xl overflow-hidden bg-stone-100 border border-stone-200 shrink-0">
+          <div className="relative h-14 w-14 rounded-[12px] overflow-hidden bg-stone-100 border border-stone-200 shrink-0">
             {offer.listingImage ? (
               <img
                 src={offer.listingImage}
@@ -220,14 +219,14 @@ function CollectionOtpInner() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-mono text-xs font-bold text-stone-400">
+              <span className="font-mono text-xs text-stone-400">
                 {offer.id.slice(0, 12).toUpperCase()}
               </span>
-              <span className="rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-medium text-amber-900">
                 Awaiting Collection
               </span>
             </div>
-            <h3 className="text-sm font-bold text-stone-900 line-clamp-1">
+            <h3 className="text-sm font-medium text-stone-900 line-clamp-1">
               {offer.listingTitle}
             </h3>
             <div className="flex items-center gap-3 text-xs text-stone-500 mt-0.5">
@@ -248,7 +247,7 @@ function CollectionOtpInner() {
 
         <div className="text-right sm:border-l sm:border-stone-100 sm:pl-4">
           <div className="text-xs text-stone-400">Escrow Value</div>
-          <div className="text-base font-black text-brand-700">
+          <div className="text-base font-semibold text-brand-700">
             {formatNaira(offer.amountKobo)}
           </div>
         </div>
@@ -256,13 +255,11 @@ function CollectionOtpInner() {
 
       {/* BUYER INTERFACE */}
       {role === "buyer" && (
-        <div className="rounded-2xl border border-stone-200 bg-white p-6 sm:p-8 space-y-6 shadow-sm">
+        <div className="rounded-[18px] border border-stone-200 bg-white p-6 sm:p-8 space-y-6">
           <div>
-            <span className="text-xs font-black uppercase tracking-wider text-brand-700">
-              Buyer Collection Protocol
+            <span className="text-xs font-medium uppercase tracking-widest text-brand-700">Buyer Collection Protocol
             </span>
-            <h2 className="text-lg font-black text-stone-900 mt-1">
-              Step 1: Complete Physical Item Inspection
+            <h2 className="text-lg font-semibold text-stone-900 mt-1 tracking-tight">Step 1: Complete Physical Item Inspection
             </h2>
             <p className="text-xs text-stone-500 mt-1">
               Do not reveal your OTP until you have personally handled, powered on, and inspected the item.
@@ -270,9 +267,8 @@ function CollectionOtpInner() {
           </div>
 
           {/* Interactive Inspection Checklist */}
-          <div className="rounded-xl border border-stone-200 bg-stone-50 p-4 space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-stone-700">
-              Required Buyer Verification Checklist:
+          <div className="rounded-[14px] border border-stone-200 bg-stone-50 p-4 space-y-3">
+            <h4 className="text-xs font-medium uppercase tracking-widest text-stone-700">Required Buyer Verification Checklist:
             </h4>
             <label className="flex items-center gap-3 text-xs text-stone-800 cursor-pointer">
               <input
@@ -319,7 +315,7 @@ function CollectionOtpInner() {
               )}
             </div>
           ) : (
-            <div className="rounded-2xl border-2 border-brand-600 bg-brand-50/50 p-6 text-center space-y-4">
+            <div className="rounded-[18px] border border-brand-300 bg-brand-50/50 p-6 text-center space-y-4">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-brand-200/80 px-3 py-1 text-xs font-bold text-brand-900">
                 <Clock className="h-3.5 w-3.5 text-brand-700" />
                 <span>Valid for 10 minutes (Single-Use)</span>
@@ -329,7 +325,7 @@ function CollectionOtpInner() {
                 <div className="text-xs font-bold uppercase tracking-wider text-stone-500">
                   Your 6-Digit Collection OTP
                 </div>
-                <div className="mt-2 text-4xl sm:text-5xl font-mono font-black tracking-widest text-brand-900">
+                <div className="mt-2 text-4xl sm:text-5xl font-mono font-semibold tracking-widest text-brand-900">
                   {offer.otpCode}
                 </div>
               </div>
@@ -353,13 +349,11 @@ function CollectionOtpInner() {
 
       {/* SELLER INTERFACE */}
       {role === "seller" && (
-        <div className="rounded-2xl border border-stone-200 bg-white p-6 sm:p-8 space-y-6 shadow-sm">
+        <div className="rounded-[18px] border border-stone-200 bg-white p-6 sm:p-8 space-y-6">
           <div>
-            <span className="text-xs font-black uppercase tracking-wider text-brand-700">
-              Seller Authentication Terminal
+            <span className="text-xs font-medium uppercase tracking-widest text-brand-700">Seller Authentication Terminal
             </span>
-            <h2 className="text-lg font-black text-stone-900 mt-1">
-              Input Buyer&apos;s 6-Digit OTP
+            <h2 className="text-lg font-semibold text-stone-900 mt-1 tracking-tight">Input Buyer&apos;s 6-Digit OTP
             </h2>
             <p className="text-xs text-stone-500 mt-1">
               Ask the buyer for the OTP generated on their phone after they inspect the item.
@@ -367,19 +361,18 @@ function CollectionOtpInner() {
           </div>
 
           {verificationResult === "success" ? (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-8 text-center space-y-4">
+            <div className="rounded-[18px] border border-emerald-200 bg-emerald-50/60 p-8 text-center space-y-4">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
                 <CheckCircle weight="fill" className="h-8 w-8" />
               </div>
-              <h3 className="text-xl font-black text-stone-900">
-                OTP Verified! Collection Completed.
+              <h3 className="text-xl font-semibold text-stone-900 tracking-tight">OTP Verified. Collection Complete.
               </h3>
               <p className="text-xs text-stone-600 max-w-md mx-auto">
                 The settlement has been recorded in the immutable double-entry ledger. Your earnings have been credited to your wallet.
               </p>
 
               {/* Payout breakdown */}
-              <div className="rounded-xl border border-emerald-200 bg-white p-4 max-w-sm mx-auto text-xs space-y-2">
+              <div className="rounded-[14px] border border-emerald-200 bg-white p-4 max-w-sm mx-auto text-xs space-y-2">
                 <div className="flex justify-between text-stone-500">
                   <span>Gross Sale:</span>
                   <span>{formatNaira(offer.amountKobo)}</span>
@@ -388,7 +381,7 @@ function CollectionOtpInner() {
                   <span>10% Platform Fee:</span>
                   <span>-{formatNaira(commissionKobo)}</span>
                 </div>
-                <div className="flex justify-between pt-2 border-t border-stone-200 text-sm font-black text-emerald-800">
+                <div className="flex justify-between pt-2 border-t border-stone-200 text-sm font-semibold text-emerald-800">
                   <span>Your Net Payout:</span>
                   <span>{formatNaira(sellerPayoutKobo)}</span>
                 </div>
@@ -413,7 +406,7 @@ function CollectionOtpInner() {
                 <input
                   type="text"
                   maxLength={6}
-                  placeholder="••••••"
+                  placeholder="â€¢â€¢â€¢â€¢â€¢â€¢"
                   value={sellerInputCode}
                   onChange={(e) => setSellerInputCode(e.target.value.replace(/\D/g, ""))}
                   required
@@ -426,7 +419,7 @@ function CollectionOtpInner() {
               </div>
 
               {verificationResult === "error" && (
-                <div className="flex items-center gap-2 rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-700 border border-rose-200">
+                <div className="flex items-center gap-2 rounded-[12px] bg-rose-50 p-3 text-xs font-medium text-rose-700 border border-rose-200">
                   <Warning weight="bold" className="h-4 w-4 shrink-0" />
                   <span>Invalid OTP code. Please check with the buyer and try again.</span>
                 </div>
@@ -457,7 +450,7 @@ function CollectionOtpInner() {
   );
 }
 
-// ─── Suspense wrapper (required for useSearchParams in Next.js 15) ────────────
+// â”€â”€â”€ Suspense wrapper (required for useSearchParams in Next.js 15) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export default function CollectionOtpPage() {
   return (
     <Suspense fallback={
@@ -469,3 +462,4 @@ export default function CollectionOtpPage() {
     </Suspense>
   );
 }
+

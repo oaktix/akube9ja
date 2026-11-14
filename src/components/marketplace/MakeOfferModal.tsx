@@ -21,12 +21,12 @@ export function MakeOfferModal({
   const askingPriceNaira = listing.priceKobo / 100;
   const [offerPrice, setOfferPrice] = useState(
     Math.round(askingPriceNaira * 0.9)
-  ); // Suggest 10% below asking by default
+  );
   const [submitted, setSubmitted] = useState(false);
 
   if (!isOpen) return null;
 
-  const commission = Math.round(offerPrice * 0.1); // 10% platform fee
+  const commission = Math.round(offerPrice * 0.1);
   const sellerNet = offerPrice - commission;
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -40,41 +40,43 @@ export function MakeOfferModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 backdrop-blur-sm p-4 animate-fadeIn">
-      <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-stone-200 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-in fade-in">
+      <div className="w-full max-w-lg rounded-[22px] bg-white border border-[#e0e0e0] overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-stone-200 px-6 py-4">
+        <div className="flex items-center justify-between border-b border-[#e0e0e0] px-6 py-4 bg-[#fafafc]">
           <div className="flex items-center gap-2">
-            <Tag className="h-5 w-5 text-brand-700" />
-            <h3 className="text-base font-black text-stone-900">
+            <Tag className="h-4 w-4 text-brand-600" />
+            <h3 className="text-base font-semibold text-[#1d1d1f] tracking-tight">
               Submit Structured Offer
             </h3>
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700 transition-colors"
+            className="h-7 w-7 rounded-full flex items-center justify-center bg-[#f5f5f7] text-stone-500 hover:text-[#1d1d1f] active:scale-[0.95] transition-all"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
         {submitted ? (
           <div className="p-8 text-center space-y-3">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand-100 text-brand-700">
-              <ShieldCheck className="h-6 w-6" />
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700">
+              <ShieldCheck className="h-7 w-7" />
             </div>
-            <h4 className="text-lg font-bold text-stone-900">
-              Offer Sent to {listing.seller.name}!
-            </h4>
-            <p className="text-xs text-stone-500 max-w-sm mx-auto">
-              The seller will review your offer of ₦{offerPrice.toLocaleString("en-NG")}. You will be notified when they accept, counter, or decline.
-            </p>
+            <div className="space-y-1">
+              <h4 className="text-lg font-semibold text-[#1d1d1f] tracking-tight">
+                Offer Sent to {listing.seller.name}
+              </h4>
+              <p className="text-xs text-stone-500 max-w-sm mx-auto leading-relaxed">
+                The seller will review your offer of ₦{offerPrice.toLocaleString("en-NG")}. You will be notified when they accept, counter, or decline.
+              </p>
+            </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-6 space-y-5">
             {/* Item summary */}
-            <div className="flex items-center gap-3 rounded-xl bg-stone-50 p-3 border border-stone-200">
-              <div className="relative h-12 w-12 rounded-lg overflow-hidden bg-stone-200 shrink-0">
+            <div className="flex items-center gap-3 rounded-[14px] bg-[#f5f5f7] p-3.5 border border-[#e0e0e0]">
+              <div className="relative h-12 w-12 rounded-[10px] overflow-hidden bg-stone-200 shrink-0">
                 <img
                   src={listing.images[0]}
                   alt={listing.title}
@@ -82,22 +84,22 @@ export function MakeOfferModal({
                 />
               </div>
               <div className="flex-1 min-w-0">
-                <h4 className="text-xs font-bold text-stone-900 truncate">
+                <h4 className="text-xs font-semibold text-[#1d1d1f] truncate">
                   {listing.title}
                 </h4>
-                <div className="text-[11px] text-stone-500">
-                  Asking Price: <span className="font-bold text-stone-900">{formatNaira(listing.priceKobo)}</span>
+                <div className="text-[11px] text-stone-500 mt-0.5">
+                  Asking: <span className="font-semibold text-[#1d1d1f]">{formatNaira(listing.priceKobo)}</span>
                 </div>
               </div>
             </div>
 
             {/* Offer Input */}
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block mb-1.5">
+              <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-2">
                 Your Offer Amount (₦)
               </label>
               <div className="relative flex items-center">
-                <span className="absolute left-3.5 text-base font-black text-stone-400">
+                <span className="absolute left-4 text-base font-semibold text-stone-400">
                   ₦
                 </span>
                 <input
@@ -107,10 +109,10 @@ export function MakeOfferModal({
                   value={offerPrice}
                   onChange={(e) => setOfferPrice(Number(e.target.value))}
                   required
-                  className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2.5 pl-9 pr-4 text-base font-black text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-700"
+                  className="w-full rounded-full border border-[#e0e0e0] bg-[#fafafc] py-3 pl-9 pr-5 text-base font-semibold text-[#1d1d1f] focus:border-[#1d1d1f] focus:bg-white focus:outline-none transition-colors"
                 />
               </div>
-              <p className="mt-1 text-[11px] text-stone-400">
+              <p className="mt-1.5 text-[11px] text-stone-400">
                 Realistic offers close faster. Lowball offers below seller reserve are auto-declined.
               </p>
             </div>
@@ -124,19 +126,19 @@ export function MakeOfferModal({
                     key={factor}
                     type="button"
                     onClick={() => setOfferPrice(val)}
-                    className="flex-1 rounded-lg border border-stone-200 py-1.5 text-xs font-semibold text-stone-700 hover:border-brand-600 hover:bg-brand-50 hover:text-brand-800 transition-all"
+                    className="flex-1 rounded-full border border-[#d2d2d7] py-2 text-xs font-medium text-stone-700 hover:border-[#1d1d1f] hover:text-[#1d1d1f] active:scale-[0.95] transition-all"
                   >
-                    ₦{val.toLocaleString("en-NG")} (-{(100 - factor * 100).toFixed(0)}%)
+                    ₦{val.toLocaleString("en-NG")} ({-(100 - factor * 100).toFixed(0)}%)
                   </button>
                 );
               })}
             </div>
 
-            {/* Transparent Commission Breakdown (PRD Section 7.1) */}
-            <div className="rounded-xl border border-stone-200 bg-stone-50/80 p-3.5 space-y-1.5 text-xs">
+            {/* Transparent Commission Breakdown */}
+            <div className="rounded-[14px] border border-[#e0e0e0] bg-[#fafafc] p-4 space-y-1.5 text-xs">
               <div className="flex justify-between text-stone-600">
                 <span>Proposed Sale Price:</span>
-                <span className="font-bold text-stone-900">
+                <span className="font-semibold text-[#1d1d1f]">
                   ₦{offerPrice.toLocaleString("en-NG")}
                 </span>
               </div>
@@ -144,9 +146,9 @@ export function MakeOfferModal({
                 <span>Platform Commission (10% Seller Fee):</span>
                 <span>-₦{commission.toLocaleString("en-NG")}</span>
               </div>
-              <div className="flex justify-between pt-1.5 border-t border-stone-200 text-stone-700 font-medium">
+              <div className="flex justify-between pt-1.5 border-t border-[#e0e0e0]/70 text-stone-700 font-medium">
                 <span>Seller Net Settlement:</span>
-                <span className="font-bold text-brand-700">
+                <span className="font-semibold text-brand-600">
                   ₦{sellerNet.toLocaleString("en-NG")}
                 </span>
               </div>
@@ -154,7 +156,7 @@ export function MakeOfferModal({
 
             {/* Escrow Trust note */}
             <div className="flex items-start gap-2 text-[11px] text-stone-500">
-              <ShieldCheck className="h-4 w-4 text-brand-700 shrink-0 mt-0.5" />
+              <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
               <span>
                 No prepayment is charged until the seller accepts. If accepted, payment is safely held until physical OTP collection.
               </span>
@@ -165,13 +167,13 @@ export function MakeOfferModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="flex-1 rounded-xl border border-stone-300 py-2.5 text-xs font-bold text-stone-700 hover:bg-stone-50 transition-colors"
+                className="flex-1 rounded-full border border-[#d2d2d7] py-3 text-xs font-medium text-stone-700 hover:border-stone-400 active:scale-[0.95] transition-all"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-700 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-brand-800 transition-colors"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-brand-600 py-3 text-xs font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all"
               >
                 <span>Send Offer</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -183,4 +185,3 @@ export function MakeOfferModal({
     </div>
   );
 }
-

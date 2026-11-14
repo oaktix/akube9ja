@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import gsap from "gsap";
@@ -64,7 +64,7 @@ export function EscrowSimulator() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-      <div className="rounded-3xl border border-stone-200/90 bg-white p-6 sm:p-10 shadow-xs">
+      <div className="rounded-[18px] border border-stone-200/90 bg-white p-6 sm:p-10">
         <div className="max-w-2xl mb-8 space-y-2">
           <div className="inline-flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-800 border border-brand-200/60">
             <Sparkle weight="fill" className="h-3.5 w-3.5 text-brand-600" />
@@ -142,7 +142,7 @@ export function EscrowSimulator() {
                     className="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-5 py-2.5 text-xs font-medium text-white hover:bg-brand-800 transition-all active:scale-[0.98] disabled:opacity-50 shadow-xs"
                   >
                     <Lock className="h-4 w-4" />
-                    <span>{isLocked ? "Funds Locked in Escrow" : "Simulate Escrow Lock (₦750,000)"}</span>
+                    <span>{isLocked ? "Funds Locked in Escrow" : "Simulate Escrow Lock (â‚¦750,000)"}</span>
                   </button>
                 </div>
               </div>
@@ -168,7 +168,7 @@ export function EscrowSimulator() {
                         : "bg-white border-stone-200 text-stone-700 hover:bg-stone-50"
                     }`}
                   >
-                    {testResults.battery ? "✓ Battery Health: 92%" : "Test Battery Health"}
+                    {testResults.battery ? "âœ“ Battery Health: 92%" : "Test Battery Health"}
                   </button>
 
                   <button
@@ -179,7 +179,7 @@ export function EscrowSimulator() {
                         : "bg-white border-stone-200 text-stone-700 hover:bg-stone-50"
                     }`}
                   >
-                    {testResults.icloud ? "✓ iCloud: Clean & Ready" : "Check iCloud Lock"}
+                    {testResults.icloud ? "âœ“ iCloud: Clean & Ready" : "Check iCloud Lock"}
                   </button>
 
                   <button
@@ -190,7 +190,7 @@ export function EscrowSimulator() {
                         : "bg-white border-stone-200 text-stone-700 hover:bg-stone-50"
                     }`}
                   >
-                    {testResults.screen ? "✓ Screen: Original OLED" : "Test Screen & Touch"}
+                    {testResults.screen ? "âœ“ Screen: Original OLED" : "Test Screen & Touch"}
                   </button>
                 </div>
               </div>
@@ -248,13 +248,13 @@ export function EscrowSimulator() {
                       </div>
                       <div className="text-xs text-stone-500">Ikeja City Mall &bull; Lagos</div>
                       <div className="text-xl font-bold text-stone-900 pt-1">
-                        ₦750,000
+                        â‚¦750,000
                       </div>
                     </div>
 
                     <div className="rounded-xl border border-stone-200 bg-white p-3.5 text-center space-y-2">
                       <span className="text-[11px] text-stone-500 block">
-                        Wallet Balance: ₦920,000
+                        Wallet Balance: â‚¦920,000
                       </span>
                       <button
                         onClick={handleLockFunds}
@@ -264,7 +264,7 @@ export function EscrowSimulator() {
                             : "bg-brand-700 hover:bg-brand-800 shadow-sm"
                         }`}
                       >
-                        {isLocked ? "✓ Escrow Locked with PIN" : "Sign & Lock Escrow"}
+                        {isLocked ? "âœ“ Escrow Locked with PIN" : "Sign & Lock Escrow"}
                       </button>
                     </div>
                   </div>
@@ -332,7 +332,7 @@ export function EscrowSimulator() {
                           Payment Disbursed!
                         </h4>
                         <p className="text-xs text-stone-500 max-w-[220px] mx-auto">
-                          ₦750,000 sent to Seller&apos;s verified bank account via instant settlement.
+                          â‚¦750,000 sent to Seller&apos;s verified bank account via instant settlement.
                         </p>
                       </div>
                     ) : (
@@ -349,7 +349,7 @@ export function EscrowSimulator() {
                                     : "border-stone-300 bg-white text-stone-400"
                                 }`}
                               >
-                                {otpCode[idx] || "•"}
+                                {otpCode[idx] || "â€¢"}
                               </div>
                             ))}
                           </div>
@@ -387,4 +387,5 @@ export function EscrowSimulator() {
     </div>
   );
 }
+
 

@@ -102,7 +102,7 @@ export function DashboardLayout({
   ];
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] flex flex-col text-stone-900 pb-20 lg:pb-0">
+    <div className="min-h-screen bg-[#f5f5f7] flex flex-col text-stone-900 pb-20 lg:pb-0">
       <div className="flex-1 flex mx-auto w-full max-w-[1600px]">
         {/* DESKTOP SIDEBAR: Auto-collapsed icon rail, smoothly expands on hover */}
         {/* On Mobile: If isAdmin, acts as slide-out drawer. If regular user, hidden because of floating 5-icon bottom nav */}
@@ -198,8 +198,9 @@ export function DashboardLayout({
         {/* MAIN OPERATIONS CANVAS */}
         <div className="flex-1 flex flex-col min-w-0">
           {/* Top Bar Header */}
+          {/* Top Bar Header: Apple Frosted Glass Header */}
           {/* Mobile view requirement: ONLY logo, account icon and notification icon! */}
-          <header className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 backdrop-blur-md px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
+          <header className="sticky top-0 z-30 border-b border-[#e0e0e0]/70 bg-white/80 backdrop-blur-xl px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               {/* For admin on mobile, render drawer trigger; for normal user, NO hamburger menu */}
               {isAdmin && (
@@ -216,12 +217,12 @@ export function DashboardLayout({
                 <AkubeLogo variant="on-light" size="sm" href="/dashboard" />
               </div>
 
-              {/* Desktop Titles */}
+              {/* Desktop Titles: Apple SF Pro Display typography */}
               <div className="hidden lg:block">
-                <h1 className="text-xl font-black text-stone-900">
+                <h1 className="text-xl font-semibold tracking-tight text-stone-900">
                   {title}
                 </h1>
-                <p className="text-[11px] text-stone-500 leading-none mt-0.5">
+                <p className="text-xs text-stone-500 mt-0.5 font-normal">
                   {subtitle}
                 </p>
               </div>
@@ -230,30 +231,30 @@ export function DashboardLayout({
             {/* Right Header items: Notification Bell & Account Avatar */}
             <div className="flex items-center gap-2.5 sm:gap-3">
               <div className="relative hidden md:block w-56 lg:w-64">
-                <MagnifyingGlass weight="bold" className="absolute left-3 top-2.5 h-3.5 w-3.5 text-stone-400" />
+                <MagnifyingGlass className="absolute left-3.5 top-2.5 h-3.5 w-3.5 text-stone-400" />
                 <input
                   type="text"
-                  placeholder="Search listings, orders..."
-                  className="w-full rounded-xl border border-stone-200 bg-stone-50 py-1.5 pl-9 pr-3 text-xs text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none"
+                  placeholder="Search orders, listings..."
+                  className="w-full rounded-full border border-stone-200 bg-white/90 py-1.5 pl-9 pr-3 text-xs text-stone-900 focus:border-brand-500 focus:outline-none transition-all"
                 />
               </div>
 
-              {/* Notification Bell */}
+              {/* Notification Bell: Circular chip */}
               <button
-                className="relative rounded-xl border border-stone-200 bg-white p-2 text-stone-600 hover:bg-stone-50 transition-colors"
+                className="relative rounded-full border border-stone-200/80 bg-white p-2 text-stone-600 hover:bg-stone-50 active:scale-[0.96] transition-all"
                 title="Notifications"
               >
-                <Bell weight="bold" className="h-4 w-4" />
-                <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-terracotta" />
+                <Bell className="h-4 w-4" />
+                <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-brand-500" />
               </button>
 
-              {/* Marketplace Link on Desktop */}
+              {/* Marketplace Link on Desktop: Apple Pill */}
               <Link
                 href="/marketplace"
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-stone-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-700 transition-colors"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-brand-500 hover:bg-brand-600 px-4 py-1.5 text-xs font-medium text-white shadow-xs active:scale-[0.96] transition-all"
               >
                 <span>Marketplace</span>
-                <ArrowUpRight weight="bold" className="h-3.5 w-3.5" />
+                <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
 
               {/* Account Profile Trigger & Dropdown Menu */}

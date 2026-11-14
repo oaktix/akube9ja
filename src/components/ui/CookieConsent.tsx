@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -31,7 +31,7 @@ export function CookieConsent() {
       aria-label="Cookie Consent Banner"
       className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:bottom-6 sm:max-w-md z-50 animate-in fade-in slide-in-from-bottom-5 duration-300"
     >
-      <div className="rounded-3xl border border-stone-200/90 bg-white/95 backdrop-blur-md p-5 sm:p-6 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.18)] space-y-4">
+      <div className="rounded-[22px] border border-stone-200/90 bg-white/95 backdrop-blur-md p-5 sm:p-6 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.18)] space-y-4">
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 ring-4 ring-brand-50/50">
             <Cookie weight="bold" className="h-5 w-5" />
@@ -83,4 +83,5 @@ export function CookieConsent() {
     </aside>
   );
 }
+
 

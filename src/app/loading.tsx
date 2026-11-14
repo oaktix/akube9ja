@@ -1,11 +1,11 @@
-import { Skeleton, ProductCardSkeleton } from "@/components/ui/Skeleton";
+﻿import { Skeleton, ProductCardSkeleton } from "@/components/ui/Skeleton";
 
 export default function RootLoading() {
   return (
     <div className="min-h-screen bg-stone-50 pb-20">
       {/* Top Banner Skeleton */}
       <div className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 space-y-6">
-        <Skeleton className="h-64 sm:h-80 w-full rounded-3xl" />
+        <Skeleton className="h-64 sm:h-80 w-full rounded-[18px]" />
 
         {/* Categories Bar Skeleton */}
         <div className="flex items-center gap-3 overflow-hidden py-2">
@@ -31,4 +31,5 @@ export default function RootLoading() {
     </div>
   );
 }
+
 

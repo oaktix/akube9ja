@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { Bell, X, ShieldCheck, CheckCircle } from "@phosphor-icons/react";
@@ -66,7 +66,7 @@ export function PushNotificationPrompt({ isActive, onClose }: PushNotificationPr
       aria-label="Push Notifications Request"
       className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:bottom-6 sm:max-w-md z-[9990] animate-in fade-in slide-in-from-bottom-6 duration-300"
     >
-      <div className="relative overflow-hidden rounded-3xl border-2 border-brand-500/30 bg-white/95 backdrop-blur-xl p-5 sm:p-6 shadow-[0_20px_50px_-10px_rgba(250,109,16,0.3)] space-y-4">
+      <div className="relative overflow-hidden rounded-[22px] border-2 border-brand-500/30 bg-white/95 backdrop-blur-xl p-5 sm:p-6 shadow-[0_20px_50px_-10px_rgba(250,109,16,0.3)] space-y-4">
         {/* Close Button */}
         <button
           onClick={handleDismiss}
@@ -82,7 +82,7 @@ export function PushNotificationPrompt({ isActive, onClose }: PushNotificationPr
             <Bell weight="fill" className="h-6 w-6" />
           </div>
           <div>
-            <h3 className="text-sm font-black text-stone-900 leading-tight">
+            <h3 className="text-sm font-semibold text-stone-900 leading-tight">
               Enable Push Notifications
             </h3>
             <p className="text-xs text-stone-600 mt-1 leading-relaxed">
@@ -118,4 +118,5 @@ export function PushNotificationPrompt({ isActive, onClose }: PushNotificationPr
     </div>
   );
 }
+
 

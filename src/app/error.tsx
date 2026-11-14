@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect } from "react";
 import Link from "next/link";
@@ -18,7 +18,7 @@ export default function ErrorBoundary({
 
   return (
     <div className="min-h-[75vh] flex items-center justify-center p-6 bg-stone-50">
-      <div className="max-w-md w-full rounded-3xl border border-stone-200 bg-white p-8 text-center space-y-5 shadow-lg">
+      <div className="max-w-md w-full rounded-[18px] border border-stone-200 bg-white p-8 text-center space-y-5 shadow-lg">
         {/* Soft Red Ring Warning Icon */}
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 ring-8 ring-rose-50/50">
           <Warning weight="bold" className="h-8 w-8" />
@@ -62,3 +62,4 @@ export default function ErrorBoundary({
     </div>
   );
 }
+

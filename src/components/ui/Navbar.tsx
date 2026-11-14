@@ -44,24 +44,24 @@ export function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-stone-200/80 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-6 px-4 py-3 sm:px-6">
-          {/* Brand Logo (on white background) */}
-          <div className="flex items-center gap-6">
+      <header className="sticky top-0 z-40 border-b border-[#e0e0e0]/80 bg-white/80 backdrop-blur-xl transition-all">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-6 px-4 py-2.5 sm:px-6">
+          {/* Brand Logo */}
+          <div className="flex items-center gap-7">
             <AkubeLogo variant="on-light" size="md" href="/" />
 
-            {/* Desktop Navigation Menu (Replaced Search Bar as instructed) */}
-            <nav className="hidden md:flex items-center gap-1 lg:gap-2">
+            {/* Desktop Navigation Menu: Apple quiet text links */}
+            <nav className="hidden md:flex items-center gap-1">
               {navLinks.map((link) => {
                 const isActive = pathname === link.href;
                 return (
                   <Link
                     key={link.href}
                     href={link.href}
-                    className={`rounded-xl px-3.5 py-2 text-xs font-bold transition-colors ${
+                    className={`rounded-full px-3.5 py-1.5 text-[13px] tracking-tight transition-colors ${
                       isActive
-                        ? "text-brand-600 bg-brand-50"
-                        : "text-stone-700 hover:text-brand-600 hover:bg-stone-50"
+                        ? "text-brand-600 font-medium bg-brand-50/70"
+                        : "text-stone-600 hover:text-stone-900 font-normal"
                     }`}
                   >
                     {link.label}
@@ -72,24 +72,24 @@ export function Navbar() {
           </div>
 
           {/* Right Action Controls */}
-          <div className="flex items-center gap-2.5 sm:gap-3.5">
-            {/* Sell CTA button */}
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            {/* Sell CTA button: Apple Pill */}
             <Link
               href="/dashboard/sell"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-brand-500/40 bg-brand-50/60 px-3.5 py-2 text-xs font-bold text-brand-700 hover:bg-brand-100/60 transition-colors"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 py-1.5 text-[13px] font-normal text-stone-800 hover:bg-stone-50 transition-all active:scale-[0.96]"
             >
-              <Tag weight="bold" className="h-3.5 w-3.5" />
+              <Tag className="h-3.5 w-3.5 text-brand-600" />
               <span>Sell Pre-Loved</span>
             </Link>
 
-            {/* Bag Icon */}
+            {/* Bag Icon: Apple circular control chip */}
             <Link
               href="/checkout"
-              className="relative flex items-center justify-center rounded-xl border border-stone-200 bg-white p-2.5 text-stone-700 hover:border-stone-300 hover:bg-stone-50 transition-colors"
+              className="relative flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-700 hover:bg-stone-50 active:scale-[0.96] transition-all"
               title="My Bag"
             >
-              <ShoppingBag weight="bold" className="h-4 w-4" />
-              <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-brand-600 text-[10px] font-black text-white">
+              <ShoppingBag className="h-4 w-4" />
+              <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-brand-500 text-[9px] font-medium text-white shadow-2xs">
                 1
               </span>
             </Link>
@@ -98,24 +98,24 @@ export function Navbar() {
             {role === "guest" || !user ? (
               <Link
                 href="/login"
-                className="flex items-center gap-1.5 rounded-xl bg-stone-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-brand-600 transition-colors shadow-xs"
+                className="flex items-center gap-1.5 rounded-full bg-brand-500 hover:bg-brand-600 px-5 py-1.5 text-[13px] font-normal text-white shadow-xs active:scale-[0.96] transition-all"
               >
-                <SignIn weight="bold" className="h-3.5 w-3.5" />
+                <SignIn className="h-3.5 w-3.5" />
                 <span>Sign In</span>
               </Link>
             ) : (
               <Link
                 href="/dashboard"
-                className="flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 py-1.5 hover:bg-stone-50 transition-colors"
+                className="flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-1 hover:bg-stone-50 transition-all active:scale-[0.96]"
               >
-                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-100 text-brand-800 font-bold text-xs overflow-hidden">
+                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-100 text-brand-800 font-semibold text-xs overflow-hidden">
                   {user.avatar ? (
                     <img src={user.avatar} alt="" className="h-full w-full object-cover" />
                   ) : (
                     user.name.charAt(0)
                   )}
                 </div>
-                <span className="text-xs font-semibold text-stone-800 hidden sm:inline truncate max-w-[100px]">
+                <span className="text-[13px] font-normal text-stone-800 hidden sm:inline truncate max-w-[100px]">
                   {user.name.split(" ")[0]}
                 </span>
               </Link>

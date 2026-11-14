@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -175,8 +175,8 @@ export default function OnboardingPage() {
   };
 
   return (
-    <div className="min-h-[85vh] py-12 px-4 sm:px-6 lg:px-8 flex items-center justify-center">
-      <div className="w-full max-w-2xl rounded-3xl border border-stone-200 bg-white p-6 sm:p-10 shadow-xl space-y-8">
+    <div className="min-h-[85vh] py-12 px-4 sm:px-6 lg:px-8 flex items-center justify-center bg-[#f5f5f7]">
+      <div className="w-full max-w-2xl rounded-[22px] border border-stone-200 bg-white p-6 sm:p-10 space-y-8">
         {/* Brand Logo */}
         <div className="flex justify-center">
           <AkubeLogo variant="on-light" size="lg" href="/" />
@@ -186,7 +186,7 @@ export default function OnboardingPage() {
         <div>
           <div className="flex items-center justify-between text-xs font-bold text-stone-500 mb-2">
             <span>Step {step} of 6</span>
-            <span className="text-brand-700 font-black">
+            <span className="text-brand-700 font-medium">
               {step === 1 && "Account Info & Marketplace Role"}
               {step === 2 && "Email OTP Confirmation"}
               {step === 3 && "Profile Photo & NIN Identity"}
@@ -207,7 +207,7 @@ export default function OnboardingPage() {
         {step === 1 && (
           <div className="space-y-6">
             <div>
-              <h2 className="text-2xl font-black text-stone-900">
+              <h2 className="text-2xl font-semibold text-stone-900 tracking-tight">
                 Let&apos;s Get You Set Up
               </h2>
               <p className="text-xs text-stone-500 mt-1">
@@ -217,7 +217,7 @@ export default function OnboardingPage() {
 
             <div className="space-y-4">
               <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block mb-1">
+                <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-1">
                   Full Legal Name
                 </label>
                 <input
@@ -226,7 +226,7 @@ export default function OnboardingPage() {
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   placeholder="e.g. Babatunde Adeyemi"
-                  className="w-full rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs font-semibold text-stone-900 focus:border-brand-700 focus:outline-none"
+                  className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-3 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none"
                 />
                 <p className="text-[10px] text-stone-400 mt-1">
                   Must match the name on your National Identity Number (NIN).
@@ -235,7 +235,7 @@ export default function OnboardingPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block mb-1">
+                  <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-1">
                     Email Address
                   </label>
                   <input
@@ -243,12 +243,12 @@ export default function OnboardingPage() {
                     required
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    className="w-full rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs font-semibold text-stone-900 focus:border-brand-700 focus:outline-none"
+                    className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-3 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block mb-1">
+                  <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-1">
                     Phone Number
                   </label>
                   <input
@@ -256,13 +256,13 @@ export default function OnboardingPage() {
                     required
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    className="w-full rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs font-semibold text-stone-900 focus:border-brand-700 focus:outline-none"
+                    className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-3 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block mb-2">
+                <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-2">
                   Select Primary Marketplace Intent
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -278,7 +278,7 @@ export default function OnboardingPage() {
                         key={roleOption.id}
                         type="button"
                         onClick={() => setFormData({ ...formData, role: roleOption.id as any })}
-                        className={`rounded-2xl border p-4 text-left transition-all ${isSelected
+                        className={`rounded-[18px] border p-4 text-left transition-all active:scale-[0.98] ${isSelected
                             ? "border-2 border-brand-700 bg-brand-50/50 shadow-sm"
                             : "border-stone-200 hover:bg-stone-50"
                           }`}
@@ -296,7 +296,7 @@ export default function OnboardingPage() {
             <button
               onClick={handleProceedToEmailStep}
               disabled={isSendingEmail}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-brand-700 py-3.5 text-xs font-bold text-white shadow-md hover:bg-brand-800 disabled:opacity-50 transition-colors"
+              className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-700 py-3.5 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-50 transition-all active:scale-[0.95]"
             >
               <span>{isSendingEmail ? "Sending Verification Email..." : "Continue to Email Confirmation"}</span>
               <ArrowRight className="h-4 w-4" />
@@ -308,10 +308,10 @@ export default function OnboardingPage() {
         {step === 2 && (
           <form onSubmit={handleVerifyEmailOtp} className="space-y-6">
             <div className="text-center max-w-md mx-auto space-y-2">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-100 text-brand-700">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand-100 text-brand-700">
                 <EnvelopeSimple weight="bold" className="h-6 w-6" />
               </div>
-              <h2 className="text-2xl font-black text-stone-900">
+              <h2 className="text-2xl font-semibold text-stone-900 tracking-tight">
                 Verify Your Email Address
               </h2>
               <p className="text-xs text-stone-500">
@@ -330,7 +330,7 @@ export default function OnboardingPage() {
                   No Delivrie API key connected yet. Your mock verification code is:
                 </p>
                 <div className="flex items-center justify-center gap-2 pt-1">
-                  <span className="font-mono text-base font-black text-amber-900 bg-white px-3 py-1 rounded-lg border border-amber-200">
+                  <span className="font-mono text-base font-semibold text-amber-900 bg-white px-3 py-1 rounded-full border border-amber-200">
                     {mockEmailCode || "719402"}
                   </span>
                   <button
@@ -346,12 +346,12 @@ export default function OnboardingPage() {
 
             {emailSentNotice && !isMockMode && (
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 max-w-sm mx-auto text-center text-xs font-bold text-emerald-800">
-                ✓ Verification email dispatched to {formData.email}
+                âœ“ Verification email dispatched to {formData.email}
               </div>
             )}
 
             <div className="max-w-xs mx-auto space-y-2">
-              <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block text-center">
+              <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block text-center">
                 Enter 6-Digit Email Code
               </label>
               <input
@@ -361,7 +361,7 @@ export default function OnboardingPage() {
                 placeholder={mockEmailCode || "719402"}
                 value={emailOtp}
                 onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, ""))}
-                className="w-full text-center text-3xl font-mono font-black tracking-widest rounded-2xl border-2 border-stone-300 py-3 text-stone-900 focus:border-brand-700 focus:outline-none"
+                className="w-full text-center text-3xl font-mono font-semibold tracking-widest rounded-[14px] border border-stone-300 py-3 text-stone-900 focus:border-brand-700 focus:outline-none"
               />
               <div className="flex items-center justify-between text-[11px] text-stone-400 pt-1">
                 <span>Didn&apos;t receive it?</span>
@@ -385,7 +385,7 @@ export default function OnboardingPage() {
             <button
               type="submit"
               disabled={emailOtp.length !== 6}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-brand-700 py-3.5 text-xs font-bold text-white shadow-md hover:bg-brand-800 disabled:opacity-40 transition-colors"
+              className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-700 py-3.5 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-40 transition-all active:scale-[0.95]"
             >
               <span>Confirm Email &amp; Proceed to NIN</span>
               <ArrowRight className="h-4 w-4" />
@@ -399,7 +399,7 @@ export default function OnboardingPage() {
             <div>
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-6 w-6 text-brand-700" />
-                <h2 className="text-xl font-black text-stone-900">
+                <h2 className="text-xl font-semibold text-stone-900 tracking-tight">
                   Profile Photo &amp; National Identity Verification
                 </h2>
               </div>
@@ -409,7 +409,7 @@ export default function OnboardingPage() {
             </div>
 
             {/* Profile Photo Upload Requirement */}
-            <div className="rounded-2xl border border-stone-200 bg-stone-50 p-4 space-y-3">
+            <div className="rounded-[18px] border border-stone-200 bg-stone-50 p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div>
                   <h4 className="text-xs font-bold text-stone-900">
@@ -423,11 +423,11 @@ export default function OnboardingPage() {
               </div>
 
               <div className="flex items-center gap-4 pt-1">
-                <div className="relative h-16 w-16 rounded-2xl overflow-hidden bg-stone-200 border-2 border-brand-700 shrink-0">
+                <div className="relative h-16 w-16 rounded-[14px] overflow-hidden bg-stone-200 border-2 border-brand-700 shrink-0">
                   <img src={avatarPreview} alt="Preview" className="h-full w-full object-cover" />
                 </div>
                 <div>
-                  <label className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-bold text-stone-800 cursor-pointer hover:bg-stone-100 transition-colors">
+                  <label className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white px-3.5 py-2 text-xs font-medium text-stone-800 active:scale-[0.95] cursor-pointer hover:bg-stone-100 transition-colors">
                     <UploadSimple weight="bold" className="h-4 w-4 text-brand-700" />
                     <span>Upload New Photo</span>
                     <input
@@ -449,11 +449,11 @@ export default function OnboardingPage() {
 
             {/* NIN Input Form */}
             {ninVerified ? (
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-6 text-center space-y-3">
+              <div className="rounded-[18px] border border-emerald-200 bg-emerald-50/70 p-6 text-center space-y-3">
                 <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
                   <CheckCircle weight="fill" className="h-7 w-7" />
                 </div>
-                <h3 className="text-base font-black text-stone-900">
+                <h3 className="text-base font-semibold text-stone-900 tracking-tight">
                   NIN Identity Verified!
                 </h3>
                 <p className="text-xs text-stone-600">
@@ -462,7 +462,7 @@ export default function OnboardingPage() {
                 <div className="pt-2">
                   <button
                     onClick={() => setStep(4)}
-                    className="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-6 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-brand-800 transition-colors"
+                    className="inline-flex items-center gap-2 rounded-full bg-brand-700 px-6 py-2.5 text-xs font-medium text-white hover:bg-brand-800 transition-all active:scale-[0.95]"
                   >
                     <span>Proceed to Address Settings</span>
                     <ArrowRight className="h-4 w-4" />
@@ -471,7 +471,7 @@ export default function OnboardingPage() {
               </div>
             ) : (
               <form onSubmit={handleVerifyNin} className="space-y-4">
-                <div className="rounded-2xl border border-stone-200 bg-stone-50 p-4 text-xs text-stone-600 space-y-1.5">
+                <div className="rounded-[18px] border border-stone-200 bg-stone-50 p-4 text-xs text-stone-600 space-y-1.5">
                   <div className="font-bold text-stone-900 flex items-center gap-1.5">
                     <Lock className="h-4 w-4 text-brand-700" />
                     <span>Important Legal Policy</span>
@@ -482,7 +482,7 @@ export default function OnboardingPage() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block mb-1">
+                  <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-1">
                     Enter Your 11-Digit NIN
                   </label>
                   <input
@@ -492,7 +492,7 @@ export default function OnboardingPage() {
                     placeholder="e.g. 58219401823"
                     value={ninNumber}
                     onChange={(e) => setNinNumber(e.target.value.replace(/\D/g, ""))}
-                    className="w-full text-center text-xl font-mono font-black tracking-widest rounded-xl border border-stone-300 bg-white py-3 text-stone-900 focus:border-brand-700 focus:outline-none"
+                    className="w-full text-center text-xl font-mono font-black tracking-widest rounded-[14px] border border-stone-300 bg-white py-3 text-stone-900 focus:border-brand-700 focus:outline-none"
                   />
                   <p className="text-[10px] text-stone-400 mt-1 text-center">
                     Dial *346# on your registered SIM to retrieve your NIN.
@@ -502,7 +502,7 @@ export default function OnboardingPage() {
                 <button
                   type="submit"
                   disabled={ninNumber.length !== 11 || isVerifyingNin}
-                  className="w-full flex items-center justify-center gap-2 rounded-xl bg-brand-700 py-3.5 text-xs font-bold text-white shadow-md hover:bg-brand-800 disabled:opacity-40 transition-colors"
+                  className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-700 py-3.5 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-40 transition-all active:scale-[0.95]"
                 >
                   {isVerifyingNin ? (
                     <span>Authenticating National Identity...</span>
@@ -524,7 +524,7 @@ export default function OnboardingPage() {
             <div>
               <div className="flex items-center gap-2">
                 <MapPin className="h-6 w-6 text-brand-700" />
-                <h2 className="text-xl font-black text-stone-900">
+                <h2 className="text-xl font-semibold text-stone-900 tracking-tight">
                   Your Address &amp; Handover Location
                 </h2>
               </div>
@@ -534,7 +534,7 @@ export default function OnboardingPage() {
             </div>
 
             {/* Privacy Alert Box */}
-            <div className="rounded-2xl border border-brand-200 bg-brand-50/60 p-4 text-xs text-brand-900 space-y-1">
+            <div className="rounded-[18px] border border-brand-200 bg-brand-50/60 p-4 text-xs text-brand-900 space-y-1">
               <div className="font-bold flex items-center gap-1.5">
                 <Lock className="h-4 w-4 text-brand-700" />
                 <span>Strict Address Privacy Rule</span>
@@ -549,7 +549,7 @@ export default function OnboardingPage() {
                 {/* House Number (PRIVATE) */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                    <label className="text-xs font-medium uppercase tracking-wider text-stone-500">
                       House / Flat Number
                     </label>
                     <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">
@@ -562,14 +562,14 @@ export default function OnboardingPage() {
                     placeholder="e.g. No. 14B or Flat 2"
                     value={address.houseNumber}
                     onChange={(e) => setAddress({ ...address, houseNumber: e.target.value })}
-                    className="w-full rounded-xl border border-stone-200 bg-stone-50 p-2.5 text-xs font-semibold text-stone-900 focus:border-brand-700 focus:outline-none"
+                    className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-2.5 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none"
                   />
                 </div>
 
                 {/* Landmark (PRIVATE) */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                    <label className="text-xs font-medium uppercase tracking-wider text-stone-500">
                       Nearest Landmark
                     </label>
                     <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">
@@ -582,7 +582,7 @@ export default function OnboardingPage() {
                     placeholder="e.g. Near Slot Building"
                     value={address.landmark}
                     onChange={(e) => setAddress({ ...address, landmark: e.target.value })}
-                    className="w-full rounded-xl border border-stone-200 bg-stone-50 p-2.5 text-xs font-semibold text-stone-900 focus:border-brand-700 focus:outline-none"
+                    className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-2.5 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none"
                   />
                 </div>
               </div>
@@ -590,7 +590,7 @@ export default function OnboardingPage() {
               {/* Area (PUBLIC) */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                  <label className="text-xs font-medium uppercase tracking-wider text-stone-500">
                     Area / Neighbourhood
                   </label>
                   <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
@@ -603,7 +603,7 @@ export default function OnboardingPage() {
                   placeholder="e.g. Computer Village, Lekki Phase 1, Bodija"
                   value={address.area}
                   onChange={(e) => setAddress({ ...address, area: e.target.value })}
-                  className="w-full rounded-xl border border-stone-200 bg-stone-50 p-2.5 text-xs font-semibold text-stone-900 focus:border-brand-700 focus:outline-none"
+                  className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-2.5 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none"
                 />
               </div>
 
@@ -611,7 +611,7 @@ export default function OnboardingPage() {
                 {/* City (PUBLIC) */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                    <label className="text-xs font-medium uppercase tracking-wider text-stone-500">
                       City / LGA
                     </label>
                     <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
@@ -624,14 +624,14 @@ export default function OnboardingPage() {
                     placeholder="e.g. Ikeja, Ibadan, Port Harcourt"
                     value={address.city}
                     onChange={(e) => setAddress({ ...address, city: e.target.value })}
-                    className="w-full rounded-xl border border-stone-200 bg-stone-50 p-2.5 text-xs font-semibold text-stone-900 focus:border-brand-700 focus:outline-none"
+                    className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-2.5 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none"
                   />
                 </div>
 
                 {/* State (PUBLIC DROPDOWN) */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                    <label className="text-xs font-medium uppercase tracking-wider text-stone-500">
                       State (Dropdown)
                     </label>
                     <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
@@ -641,7 +641,7 @@ export default function OnboardingPage() {
                   <select
                     value={address.state}
                     onChange={(e) => setAddress({ ...address, state: e.target.value })}
-                    className="w-full rounded-xl border border-stone-200 bg-stone-50 p-2.5 text-xs font-semibold text-stone-800 focus:outline-none focus:border-brand-700"
+                    className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-2.5 text-xs font-normal text-stone-800 focus:outline-none focus:border-brand-700"
                   >
                     {NIGERIAN_STATES.map((st) => (
                       <option key={st} value={st}>
@@ -655,7 +655,7 @@ export default function OnboardingPage() {
 
             <button
               type="submit"
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-brand-700 py-3.5 text-xs font-bold text-white shadow-md hover:bg-brand-800 transition-colors"
+              className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-700 py-3.5 text-xs font-medium text-white hover:bg-brand-800 transition-all active:scale-[0.95]"
             >
               <span>Save Address &amp; Continue to Wallet PIN</span>
               <ArrowRight className="h-4 w-4" />
@@ -667,10 +667,10 @@ export default function OnboardingPage() {
         {step === 5 && (
           <form onSubmit={handleSaveWalletPin} className="space-y-6">
             <div className="text-center max-w-md mx-auto space-y-2">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-100 text-brand-700">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-brand-100 text-brand-700">
                 <Key weight="bold" className="h-7 w-7" />
               </div>
-              <h2 className="text-2xl font-black text-stone-900">
+              <h2 className="text-2xl font-semibold text-stone-900 tracking-tight">
                 Set Your 4-Digit Wallet PIN
               </h2>
               <p className="text-xs text-stone-500 max-w-sm mx-auto">
@@ -680,7 +680,7 @@ export default function OnboardingPage() {
 
             <div className="max-w-xs mx-auto space-y-4">
               <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block text-center mb-1">
+                <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block text-center mb-1">
                   Create 4-Digit PIN
                 </label>
                 <input
@@ -688,36 +688,36 @@ export default function OnboardingPage() {
                   maxLength={4}
                   required
                   autoFocus
-                  placeholder="••••"
+                  placeholder="â€¢â€¢â€¢â€¢"
                   value={newPin}
                   onChange={(e) => {
                     setNewPin(e.target.value.replace(/\D/g, ""));
                     setWalletPinError("");
                   }}
-                  className="w-full text-center text-3xl font-mono font-black tracking-widest rounded-2xl border-2 border-stone-300 py-2.5 text-stone-900 focus:border-brand-700 focus:outline-none"
+                  className="w-full text-center text-3xl font-mono font-semibold tracking-widest rounded-[14px] border border-stone-300 py-2.5 text-stone-900 focus:border-brand-700 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block text-center mb-1">
+                <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block text-center mb-1">
                   Confirm 4-Digit PIN
                 </label>
                 <input
                   type="password"
                   maxLength={4}
                   required
-                  placeholder="••••"
+                  placeholder="â€¢â€¢â€¢â€¢"
                   value={confirmPin}
                   onChange={(e) => {
                     setConfirmPin(e.target.value.replace(/\D/g, ""));
                     setWalletPinError("");
                   }}
-                  className="w-full text-center text-3xl font-mono font-black tracking-widest rounded-2xl border-2 border-stone-300 py-2.5 text-stone-900 focus:border-brand-700 focus:outline-none"
+                  className="w-full text-center text-3xl font-mono font-semibold tracking-widest rounded-[14px] border border-stone-300 py-2.5 text-stone-900 focus:border-brand-700 focus:outline-none"
                 />
               </div>
 
               {walletPinError && (
-                <div className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs text-rose-700 font-bold text-center">
+                <div className="rounded-[14px] bg-rose-50 border border-rose-200 p-2.5 text-xs text-rose-700 font-bold text-center">
                   {walletPinError}
                 </div>
               )}
@@ -725,7 +725,7 @@ export default function OnboardingPage() {
               <button
                 type="submit"
                 disabled={newPin.length !== 4 || confirmPin.length !== 4 || isSavingPin}
-                className="w-full flex items-center justify-center gap-2 rounded-xl bg-brand-700 py-3.5 text-xs font-bold text-white shadow-md hover:bg-brand-800 disabled:opacity-40 transition-colors"
+                className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-700 py-3.5 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-40 transition-all active:scale-[0.95]"
               >
                 <span>{isSavingPin ? "Saving Wallet PIN..." : "Save Wallet PIN & Finish Setup"}</span>
                 <ArrowRight className="h-4 w-4" />
@@ -737,12 +737,12 @@ export default function OnboardingPage() {
         {/* STEP 6: WELCOME & FIRST VALUE */}
         {step === 6 && (
           <div className="text-center space-y-6">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-100 text-brand-700">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-100 text-brand-700">
               <Sparkle weight="bold" className="h-8 w-8" />
             </div>
 
             <div className="space-y-2">
-              <h2 className="text-2xl font-black text-stone-900">
+              <h2 className="text-2xl font-semibold text-stone-900 tracking-tight">
                 Welcome to Akube9ja, {formData.name}!
               </h2>
               <p className="text-xs text-stone-500 max-w-md mx-auto">
@@ -751,13 +751,13 @@ export default function OnboardingPage() {
             </div>
 
             {/* Public Profile Preview Card */}
-            <div className="rounded-3xl border border-stone-200 bg-stone-50 p-5 max-w-sm mx-auto space-y-3 text-left">
+            <div className="rounded-[18px] border border-stone-200 bg-stone-50 p-5 max-w-sm mx-auto space-y-3 text-left">
               <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
                 Your Public Profile Preview:
               </div>
 
               <div className="flex items-center gap-3">
-                <div className="relative h-12 w-12 rounded-xl overflow-hidden bg-stone-200 border border-brand-700 shrink-0">
+                <div className="relative h-12 w-12 rounded-[12px] overflow-hidden bg-stone-200 border border-brand-700 shrink-0">
                   <img src={avatarPreview} alt="" className="h-full w-full object-cover" />
                 </div>
                 <div>
@@ -766,27 +766,27 @@ export default function OnboardingPage() {
                     <ShimmerBadge text="NIN Verified" variant="emerald" />
                   </div>
                   <div className="text-[11px] text-stone-600 mt-0.5">
-                    📍 {formatPublicLocation(address)}
+                    ðŸ“ {formatPublicLocation(address)}
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-stone-200 bg-white p-2.5 text-[10px] text-stone-500">
-                🛡️ House number ({address.houseNumber}) and landmark ({address.landmark}) are kept confidential.
+              <div className="rounded-[14px] border border-stone-200 bg-white p-2.5 text-[10px] text-stone-500">
+                ðŸ›¡ï¸ House number ({address.houseNumber}) and landmark ({address.landmark}) are kept confidential.
               </div>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-3 pt-2">
               <Link
                 href="/dashboard"
-                className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-brand-700 py-3.5 text-xs font-bold text-white shadow-md hover:bg-brand-800 transition-colors"
+                className="flex-1 flex items-center justify-center gap-2 rounded-full bg-brand-700 py-3.5 text-xs font-medium text-white hover:bg-brand-800 transition-all active:scale-[0.95]"
               >
                 <span>Go to My Dashboard</span>
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/marketplace"
-                className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white py-3.5 text-xs font-bold text-stone-800 hover:bg-stone-50 transition-colors"
+                className="flex-1 flex items-center justify-center gap-2 rounded-full border border-stone-300 bg-white py-3.5 text-xs font-medium text-stone-800 hover:bg-stone-50 transition-all active:scale-[0.95]"
               >
                 <span>Browse Pre-Loved Marketplace</span>
               </Link>
@@ -797,3 +797,4 @@ export default function OnboardingPage() {
     </div>
   );
 }
+

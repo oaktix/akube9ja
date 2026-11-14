@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -50,14 +50,14 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="min-h-[85vh] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-[85vh] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 bg-[#f5f5f7]">
       {/* Centered Payce-style card */}
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
           <AkubeLogo variant="on-light" size="lg" href="/" />
         </div>
 
-        <h2 className="mt-6 text-center text-2xl sm:text-3xl font-black tracking-tight text-stone-900">
+        <h2 className="mt-6 text-center text-2xl sm:text-3xl font-semibold tracking-tight text-stone-900">
           Create an Account
         </h2>
         <p className="mt-1 text-center text-xs text-stone-500">
@@ -66,10 +66,10 @@ export default function SignupPage() {
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-8 px-6 sm:px-10 rounded-3xl border border-stone-200 shadow-xl space-y-6">
+        <div className="bg-white py-8 px-6 sm:px-10 rounded-[22px] border border-stone-200 space-y-6">
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block mb-1">
+              <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-1">
                 Full Legal Name
               </label>
               <div className="relative flex items-center">
@@ -80,7 +80,7 @@ export default function SignupPage() {
                   placeholder="e.g. Babatunde Adeyemi"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-4 text-xs font-semibold text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none"
+                  className="w-full rounded-full border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-4 text-xs text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none"
                 />
               </div>
               <p className="text-[10px] text-stone-400 mt-1">
@@ -89,7 +89,7 @@ export default function SignupPage() {
             </div>
 
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block mb-1">
+              <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-1">
                 Email Address
               </label>
               <div className="relative flex items-center">
@@ -100,13 +100,13 @@ export default function SignupPage() {
                   placeholder="name@example.com"
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-4 text-xs font-semibold text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none"
+                  className="w-full rounded-full border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-4 text-xs text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block mb-1">
+              <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-1">
                 Phone Number
               </label>
               <div className="relative flex items-center">
@@ -117,13 +117,13 @@ export default function SignupPage() {
                   placeholder="08012345678"
                   value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-4 text-xs font-semibold text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none"
+                  className="w-full rounded-full border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-4 text-xs text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block mb-1">
+              <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-1">
                 Create Password
               </label>
               <div className="relative flex items-center">
@@ -134,13 +134,13 @@ export default function SignupPage() {
                   placeholder="Minimum 8 characters"
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-4 text-xs font-semibold text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none"
+                  className="w-full rounded-full border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-4 text-xs text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
 
             {/* Mandatory Terms & Privacy Checkbox */}
-            <div className="rounded-2xl border border-stone-200 bg-stone-50/60 p-3.5 pt-3">
+            <div className="rounded-[14px] border border-stone-200 bg-stone-50/60 p-3.5 pt-3">
               <label className="flex items-start gap-2.5 text-xs text-stone-700 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -184,3 +184,4 @@ export default function SignupPage() {
     </div>
   );
 }
+
