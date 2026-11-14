@@ -28,11 +28,16 @@ import {
   ArrowUpRight,
   Key,
   CaretDown,
-  Storefront
+  Storefront,
+  ChatCircleDots
 } from "@phosphor-icons/react";
 import { NairaIcon } from "@/components/ui/NairaIcon";
 import { AkubeLogo } from "@/components/ui/AkubeLogo";
 import { useAuth } from "@/context/AuthContext";
+import { getLiveOffers } from "@/lib/supabase/data";
+import { playNotificationSound } from "@/lib/sound";
+import { formatNaira } from "@/lib/utils";
+import { Offer } from "@/lib/types";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -53,18 +58,46 @@ export function DashboardLayout({
   const { user, logout } = useAuth();
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [notifications, setNotifications] = useState<Offer[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
+  const prevNotifCountRef = useRef<number>(0);
 
-  // Close dropdown when clicking outside
+  // Close dropdowns when clicking outside
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setIsAccountDropdownOpen(false);
       }
+      if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
+        setIsNotificationsOpen(false);
+      }
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  // Poll live in-app notifications
+  useEffect(() => {
+    async function fetchNotifs() {
+      try {
+        const live = await getLiveOffers(user?.id, "all");
+        if (live && Array.isArray(live)) {
+          if (live.length > prevNotifCountRef.current && prevNotifCountRef.current > 0) {
+            playNotificationSound();
+          }
+          prevNotifCountRef.current = live.length;
+          setNotifications(live.slice(0, 10));
+        }
+      } catch (e) {
+        // silent
+      }
+    }
+    fetchNotifs();
+    const interval = setInterval(fetchNotifs, 4000);
+    return () => clearInterval(interval);
+  }, [user?.id]);
 
   // Admin Navigation Items (> 5 items, keeps side menu on mobile)
   const adminNav = [
@@ -239,14 +272,99 @@ export function DashboardLayout({
                 />
               </div>
 
-              {/* Notification Bell: Circular chip */}
-              <button
-                className="relative rounded-full border border-stone-200/80 bg-white p-2 text-stone-600 hover:bg-stone-50 active:scale-[0.96] transition-all"
-                title="Notifications"
-              >
-                <Bell className="h-4 w-4" />
-                <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-brand-500" />
-              </button>
+              {/* Notification Bell: Interactive Flyout & Live Badging */}
+              <div className="relative" ref={notifRef}>
+                <button
+                  onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
+                  className="relative rounded-full border border-stone-200/80 bg-white p-2 text-stone-600 hover:bg-stone-50 active:scale-[0.96] transition-all"
+                  title="Notifications"
+                >
+                  <Bell className="h-4 w-4" />
+                  {notifications.length > 0 && (
+                    <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-brand-600 px-1 text-[9px] font-bold text-white shadow-xs animate-in zoom-in-75">
+                      {notifications.length}
+                    </span>
+                  )}
+                </button>
+
+                {/* Notifications Dropdown Panel */}
+                {isNotificationsOpen && (
+                  <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-stone-200 bg-white shadow-xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2">
+                    <div className="flex items-center justify-between border-b border-stone-100 px-4 py-3 bg-[#fafafc]">
+                      <div className="flex items-center gap-2">
+                        <Bell weight="bold" className="h-4 w-4 text-brand-600" />
+                        <span className="text-xs font-semibold text-stone-900">Live Transaction Alerts</span>
+                      </div>
+                      <span className="text-[10px] font-medium text-stone-400 bg-stone-100 px-2 py-0.5 rounded-full">
+                        {notifications.length} Live
+                      </span>
+                    </div>
+
+                    <div className="max-h-80 overflow-y-auto divide-y divide-stone-100">
+                      {notifications.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-stone-400">
+                          No recent transaction alerts.
+                        </div>
+                      ) : (
+                        notifications.map((n) => {
+                          const isInCollection = n.status === "in_collection" || n.status === "escrow_funded";
+                          const isCompleted = n.status === "completed";
+                          return (
+                            <Link
+                              key={n.id}
+                              href={isInCollection ? `/collection?offer=${n.id}` : "/dashboard/sell"}
+                              onClick={() => setIsNotificationsOpen(false)}
+                              className="flex items-start gap-3 p-3.5 hover:bg-stone-50/80 transition-colors block text-left"
+                            >
+                              <div className="h-10 w-10 rounded-xl overflow-hidden bg-stone-100 border border-stone-200 shrink-0">
+                                {n.listingImage ? (
+                                  <img src={n.listingImage} alt="" className="h-full w-full object-cover" />
+                                ) : (
+                                  <div className="flex h-full w-full items-center justify-center text-stone-400">
+                                    <Tag className="h-4 w-4" />
+                                  </div>
+                                )}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full ${
+                                    isCompleted
+                                      ? "bg-emerald-50 text-emerald-800"
+                                      : isInCollection
+                                      ? "bg-amber-50 text-amber-900"
+                                      : "bg-blue-50 text-blue-800"
+                                  }`}>
+                                    {n.status.replace("_", " ")}
+                                  </span>
+                                  <span className="text-[10px] text-stone-400">
+                                    {new Date(n.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                                  </span>
+                                </div>
+                                <div className="text-xs font-semibold text-stone-900 truncate mt-1">
+                                  {n.listingTitle}
+                                </div>
+                                <div className="text-[11px] text-stone-500 mt-0.5">
+                                  {isInCollection ? "Escrow locked • Handshake OTP active" : `Offer: ${formatNaira(n.amountKobo)} by ${n.buyerName}`}
+                                </div>
+                              </div>
+                            </Link>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    <div className="border-t border-stone-100 p-2 bg-[#fafafc] text-center">
+                      <Link
+                        href="/dashboard/buy"
+                        onClick={() => setIsNotificationsOpen(false)}
+                        className="text-[11px] font-medium text-brand-600 hover:text-brand-700"
+                      >
+                        View all purchases &amp; offers →
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              </div>
 
               {/* Marketplace Link on Desktop: Apple Pill */}
               <Link

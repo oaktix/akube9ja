@@ -96,7 +96,9 @@ export interface Offer {
   sellerName: string;
   buyerId: string;
   buyerName: string;
+  buyerAvatar?: string;
   amountKobo: number;
+  originalPriceKobo?: number;
   counterAmountKobo?: number;
   status: OfferStatus;
   message?: string;

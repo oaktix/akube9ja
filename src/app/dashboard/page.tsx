@@ -92,24 +92,23 @@ export default function DashboardHomePage() {
     loadDashboardData();
   }, [user?.id]);
 
-  // Real-time Supabase subscriptions for dashboard offers and wallet
+  // Real-time Supabase subscriptions and fast polling for dashboard offers and wallet
   useEffect(() => {
-    if (!user?.id || !isSupabaseConfigured()) return;
-
-    const supabase = createClient();
-
     const reloadOffers = async () => {
       try {
-        const live = await getLiveOffers(user.id, "all");
+        const live = await getLiveOffers(user?.id, "all");
         setOffers(live || []);
-        const outgoing = (live || []).filter((o) => o.buyerId === user.id);
-        setOutgoingOffersCount(outgoing.length);
+        if (user?.id) {
+          const outgoing = (live || []).filter((o) => o.buyerId === user.id);
+          setOutgoingOffersCount(outgoing.length);
+        }
       } catch (err) {
         console.error("Error refreshing dashboard offers in real-time:", err);
       }
     };
 
     const reloadWallet = async () => {
+      if (!user?.id) return;
       try {
         const liveWallet = await getLiveWallet(user.id);
         if (liveWallet) {
@@ -124,6 +123,18 @@ export default function DashboardHomePage() {
         console.error("Error refreshing dashboard wallet in real-time:", err);
       }
     };
+
+    // Fast polling fallback to guarantee live data updates
+    const pollInterval = setInterval(() => {
+      reloadOffers();
+      reloadWallet();
+    }, 4000);
+
+    if (!user?.id || !isSupabaseConfigured()) {
+      return () => clearInterval(pollInterval);
+    }
+
+    const supabase = createClient();
 
     // 1. Subscribe to offers changes (as buyer and as seller)
     const offersBuyerChannel = supabase
@@ -170,6 +181,7 @@ export default function DashboardHomePage() {
       .subscribe();
 
     return () => {
+      clearInterval(pollInterval);
       supabase.removeChannel(offersBuyerChannel);
       supabase.removeChannel(offersSellerChannel);
       supabase.removeChannel(walletChannel);

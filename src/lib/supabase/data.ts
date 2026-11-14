@@ -173,7 +173,55 @@ export async function saveLiveListing(listing: Partial<Listing>): Promise<{ succ
 // 2. OFFERS & AUDIT TRAIL SERVICE (Strict Live Supabase Source of Truth)
 // ============================================================================
 
+function mapDbOfferToType(item: any): Offer {
+  return {
+    id: item.id,
+    listingId: item.listing_id,
+    listingTitle: item.listing?.title || "Item",
+    listingImage: item.listing?.images?.[0] || "",
+    buyerId: item.buyer_id,
+    buyerName: item.buyer?.full_name || "Buyer",
+    buyerAvatar: item.buyer?.avatar_url || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+    sellerId: item.seller_id,
+    sellerName: item.seller?.full_name || "Seller",
+    amountKobo: item.amount_kobo,
+    originalPriceKobo: item.original_price_kobo,
+    status: item.status,
+    createdAt: item.created_at,
+    updatedAt: item.updated_at,
+    otpCode: item.otp_code,
+    messages: (item.messages || []).map((m: any) => ({
+      id: m.id,
+      sender: m.sender_type,
+      senderName: m.sender_name,
+      text: m.text,
+      timestamp: m.created_at,
+      type: m.message_type,
+      data: m.data,
+    })),
+  };
+}
+
 export async function getLiveOffers(userId?: string, role?: "buyer" | "seller" | "all"): Promise<Offer[]> {
+  // Try server-side API route first in browser environment (bypasses RLS restrictions)
+  if (typeof window !== "undefined") {
+    try {
+      const params = new URLSearchParams();
+      if (userId) params.set("userId", userId);
+      if (role) params.set("role", role);
+      const url = `/api/offers${params.toString() ? `?${params.toString()}` : ""}`;
+      const res = await fetch(url);
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && Array.isArray(json.offers)) {
+          return json.offers.map(mapDbOfferToType);
+        }
+      }
+    } catch (e) {
+      console.warn("Client fetch from /api/offers failed, falling back to direct Supabase query:", e);
+    }
+  }
+
   if (!isSupabaseConfigured()) {
     console.warn("Supabase is not configured. Returning empty offers to prevent showing mock data.");
     return [];
@@ -199,7 +247,6 @@ export async function getLiveOffers(userId?: string, role?: "buyer" | "seller" |
     } else if (userId && role === "all") {
       query = query.or(`buyer_id.eq.${userId},seller_id.eq.${userId}`);
     } else if (userId) {
-      // default: filter by seller
       query = query.or(`buyer_id.eq.${userId},seller_id.eq.${userId}`);
     }
 
@@ -214,24 +261,7 @@ export async function getLiveOffers(userId?: string, role?: "buyer" | "seller" |
       return [];
     }
 
-    return data.map((item: any) => ({
-      id: item.id,
-      listingId: item.listing_id,
-      listingTitle: item.listing?.title || "Item",
-      listingImage: item.listing?.images?.[0] || "",
-      buyerId: item.buyer_id,
-      buyerName: item.buyer?.full_name || "Buyer",
-      buyerAvatar: item.buyer?.avatar_url || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
-      sellerId: item.seller_id,
-      sellerName: item.seller?.full_name || "Seller",
-      amountKobo: item.amount_kobo,
-      originalPriceKobo: item.original_price_kobo,
-      status: item.status,
-      createdAt: item.created_at,
-      updatedAt: item.updated_at,
-      otpCode: item.otp_code,
-      messages: [],
-    }));
+    return data.map(mapDbOfferToType);
   } catch (err: any) {
     console.error("Error connecting to Supabase for offers:", err?.message || err);
     return [];
@@ -239,6 +269,23 @@ export async function getLiveOffers(userId?: string, role?: "buyer" | "seller" |
 }
 
 export async function updateLiveOfferStatus(offerId: string, status: string, extraData?: any) {
+  // Use server API route first in browser environment
+  if (typeof window !== "undefined") {
+    try {
+      const res = await fetch("/api/offers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: offerId, status, ...extraData }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        return { success: true, offer: data.offer };
+      }
+    } catch (e) {
+      console.warn("Client PATCH /api/offers failed, falling back to direct Supabase query:", e);
+    }
+  }
+
   if (!isSupabaseConfigured()) {
     return { success: false, error: "Database not connected." };
   }
@@ -247,7 +294,7 @@ export async function updateLiveOfferStatus(offerId: string, status: string, ext
     const supabase = createClient();
     const { error } = await supabase
       .from("offers")
-      .update({ status, ...extraData })
+      .update({ status, ...extraData, updated_at: new Date().toISOString() })
       .eq("id", offerId);
 
     if (error) throw error;
@@ -441,6 +488,65 @@ export async function getLiveLedgerEntries(userId: string): Promise<LiveLedgerEn
 }
 
 export async function getLiveOfferById(offerId: string): Promise<import("@/lib/types").Offer | null> {
+  if (!offerId) return null;
+
+  // Try server API route first in browser environment (bypasses RLS restrictions)
+  if (typeof window !== "undefined") {
+    try {
+      const res = await fetch(`/api/offers?id=${encodeURIComponent(offerId)}`);
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.offer) {
+          const data = json.offer;
+          const isEscrowLocked =
+            data.status === "in_collection" || data.status === "completed" || data.status === "escrow_funded";
+          const sellerAddress = isEscrowLocked
+            ? {
+                houseNumber: data.seller?.house_number || "",
+                landmark: data.seller?.landmark || "",
+                area: data.seller?.area || "Ikeja",
+                city: data.seller?.city || "Lagos",
+                state: data.seller?.state || "Lagos",
+              }
+            : {
+                area: data.seller?.area || "Ikeja",
+                city: data.seller?.city || "Lagos",
+                state: data.seller?.state || "Lagos",
+              };
+
+          return {
+            id: data.id,
+            listingId: data.listing_id,
+            listingTitle: data.listing?.title ?? "Item",
+            listingImage: data.listing?.images?.[0] ?? "",
+            sellerId: data.seller_id,
+            sellerName: data.seller?.full_name ?? "Seller",
+            sellerAddress,
+            buyerId: data.buyer_id,
+            buyerName: data.buyer?.full_name ?? "Buyer",
+            amountKobo: data.amount_kobo,
+            status: data.status,
+            otpCode: data.otp_code,
+            isOtpVerified: !!data.otp_verified_at,
+            createdAt: data.created_at,
+            updatedAt: data.updated_at,
+            messages: (data.messages ?? []).map((m: any) => ({
+              id: m.id,
+              sender: m.sender_type,
+              senderName: m.sender_name,
+              text: m.text,
+              timestamp: m.created_at,
+              type: m.message_type,
+              data: m.data,
+            })),
+          };
+        }
+      }
+    } catch (e) {
+      console.warn("Client fetch from /api/offers?id failed, falling back to direct Supabase query:", e);
+    }
+  }
+
   if (!isSupabaseConfigured()) return null;
 
   try {

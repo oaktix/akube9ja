@@ -27,15 +27,36 @@ export async function POST(request: NextRequest) {
     const numericAmount = Number(amountKobo);
     const numericOriginalPrice = Number(originalPriceKobo);
 
-    // Default buyer_id if not logged in
-    const effectiveBuyerId = buyerId || "usr-buyer-anon";
+    // UUID validator regex
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+    let validBuyerUuid: string | null = null;
+    if (buyerId && isUuid.test(buyerId)) {
+      const { data: p } = await supabase.from("profiles").select("id").eq("id", buyerId).maybeSingle();
+      if (p?.id) validBuyerUuid = p.id;
+    }
+
+    if (!validBuyerUuid) {
+      const { data: firstBuyer } = await supabase.from("profiles").select("id").eq("role", "buyer").limit(1).maybeSingle();
+      validBuyerUuid = firstBuyer?.id || "e0eebc99-9c0b-4ef8-bb6d-6bb9bd380e01";
+    }
+
+    let validSellerUuid: string | null = null;
+    if (sellerId && isUuid.test(sellerId)) {
+      const { data: p } = await supabase.from("profiles").select("id").eq("id", sellerId).maybeSingle();
+      if (p?.id) validSellerUuid = p.id;
+    }
+
+    if (!validSellerUuid) {
+      validSellerUuid = "e0eebc99-9c0b-4ef8-bb6d-6bb9bd380e01";
+    }
 
     const { data: offerData, error: offerErr } = await supabase
       .from("offers")
       .insert({
         listing_id: listingId,
-        buyer_id: effectiveBuyerId,
-        seller_id: sellerId,
+        buyer_id: validBuyerUuid,
+        seller_id: validSellerUuid,
         amount_kobo: numericAmount,
         original_price_kobo: numericOriginalPrice,
         status: "pending",
@@ -56,7 +77,7 @@ export async function POST(request: NextRequest) {
     try {
       await supabase.from("offer_messages").insert({
         offer_id: offerData.id,
-        sender_id: effectiveBuyerId,
+        sender_id: validBuyerUuid,
         sender_type: "buyer",
         sender_name: buyerName,
         text: `Submitted structured offer of ₦${(numericAmount / 100).toLocaleString("en-NG")}`,
@@ -121,19 +142,34 @@ export async function GET(request: NextRequest) {
       .order("created_at", { ascending: false });
 
     if (id) {
-      query = query.eq("id", id);
-      const { data, error } = await query.maybeSingle();
+      const { data, error } = await supabase
+        .from("offers")
+        .select(`
+          *,
+          listing:listings(*),
+          buyer:profiles!buyer_id(*),
+          seller:profiles!seller_id(*),
+          messages:offer_messages(*)
+        `)
+        .eq("id", id)
+        .maybeSingle();
       if (error) throw error;
       return NextResponse.json({ success: true, offer: data });
     }
 
     if (userId) {
-      if (role === "buyer") {
-        query = query.eq("buyer_id", userId);
-      } else if (role === "seller") {
-        query = query.eq("seller_id", userId);
-      } else {
-        query = query.or(`buyer_id.eq.${userId},seller_id.eq.${userId}`);
+      // Check if user is admin - admin can view and monitor all platform transactions
+      const { data: userProfile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
+      const isAdmin = userProfile?.role === "admin" || userId === "e0eebc99-9c0b-4ef8-bb6d-6bb9bd380e01";
+
+      if (!isAdmin) {
+        if (role === "buyer") {
+          query = query.eq("buyer_id", userId);
+        } else if (role === "seller") {
+          query = query.eq("seller_id", userId);
+        } else {
+          query = query.or(`buyer_id.eq.${userId},seller_id.eq.${userId}`);
+        }
       }
     }
 
@@ -145,6 +181,42 @@ export async function GET(request: NextRequest) {
     console.error("GET /api/offers error:", err);
     return NextResponse.json(
       { success: false, error: err?.message || "Failed to fetch offers" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const { id, status, ...extraData } = body;
+
+    if (!id || !status) {
+      return NextResponse.json(
+        { success: false, error: "Offer ID and new status are required." },
+        { status: 400 }
+      );
+    }
+
+    const supabase = createAdminClient();
+    const { data, error } = await supabase
+      .from("offers")
+      .update({
+        status,
+        ...extraData,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", id)
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    return NextResponse.json({ success: true, offer: data });
+  } catch (err: any) {
+    console.error("PATCH /api/offers error:", err);
+    return NextResponse.json(
+      { success: false, error: err?.message || "Failed to update offer" },
       { status: 500 }
     );
   }

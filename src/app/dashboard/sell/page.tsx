@@ -40,6 +40,7 @@ import { TextViolationAlert, WatermarkViolationCard } from "@/components/dashboa
 import { DeleteListingModal } from "@/components/dashboard/DeleteListingModal";
 import { getLiveListings, saveLiveListing, getLiveOffers, isSupabaseConfigured } from "@/lib/supabase/data";
 import { createClient } from "@/lib/supabase/client";
+import { playNotificationSound } from "@/lib/sound";
 
 export default function SellListingsPage() {
   const { user } = useAuth();
@@ -102,9 +103,33 @@ export default function SellListingsPage() {
     loadData();
   }, [user?.id]);
 
-  // Real-time Supabase subscriptions for seller offers and listings
+  // Real-time Supabase subscriptions and fast polling for live updates without reloading
   useEffect(() => {
-    if (!user?.id || !isSupabaseConfigured()) return;
+    let prevOfferCount = offers.length;
+
+    // Fast polling fallback to guarantee live updates without reloading
+    const pollInterval = setInterval(async () => {
+      try {
+        const [liveListings, liveOffers] = await Promise.all([
+          getLiveListings(),
+          getLiveOffers(user?.id, "seller"),
+        ]);
+        if (liveListings) setListings(liveListings);
+        if (liveOffers) {
+          if (liveOffers.length > prevOfferCount && prevOfferCount > 0) {
+            playNotificationSound();
+          }
+          prevOfferCount = liveOffers.length;
+          setOffers(liveOffers);
+        }
+      } catch (e) {
+        // quiet poll
+      }
+    }, 4000);
+
+    if (!user?.id || !isSupabaseConfigured()) {
+      return () => clearInterval(pollInterval);
+    }
 
     const supabase = createClient();
 
@@ -122,7 +147,13 @@ export default function SellListingsPage() {
         async () => {
           try {
             const updated = await getLiveOffers(user.id, "seller");
-            setOffers(updated || []);
+            if (updated) {
+              if (updated.length > prevOfferCount) {
+                playNotificationSound();
+              }
+              prevOfferCount = updated.length;
+              setOffers(updated);
+            }
           } catch (err) {
             console.error("Failed to refresh seller offers in real-time:", err);
           }
@@ -153,6 +184,7 @@ export default function SellListingsPage() {
       .subscribe();
 
     return () => {
+      clearInterval(pollInterval);
       supabase.removeChannel(offersChannel);
       supabase.removeChannel(listingsChannel);
     };
@@ -494,20 +526,11 @@ export default function SellListingsPage() {
   const confirmDelete = async (listing: Listing, reason?: string) => {
     setIsDeletingListing(true);
     try {
-      if (reason) {
-        // Record deletion reason before deleting
-        await fetch("/api/listings", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            id: listing.id,
-            status: "deleted",
-            deletion_reason: reason,
-          }),
-        }).catch((err) => console.warn("Failed to set deletion reason:", err));
-      }
+      const deleteUrl = reason
+        ? `/api/listings?id=${encodeURIComponent(listing.id)}&reason=${encodeURIComponent(reason)}`
+        : `/api/listings?id=${encodeURIComponent(listing.id)}`;
 
-      const res = await fetch(`/api/listings?id=${encodeURIComponent(listing.id)}`, {
+      const res = await fetch(deleteUrl, {
         method: "DELETE",
       });
       const data = await res.json();

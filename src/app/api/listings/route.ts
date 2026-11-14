@@ -244,12 +244,66 @@ export async function DELETE(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
+    const reason = searchParams.get("reason");
 
     if (!id) {
       return NextResponse.json({ success: false, error: "ID is required" }, { status: 400 });
     }
 
+    if (reason) {
+      console.log(`[Listing Telemetry] Listing ${id} deletion reason: "${reason}"`);
+    }
+
     const supabase = createAdminClient();
+
+    // 1. Fetch any offers associated with this listing
+    const { data: offers } = await supabase
+      .from("offers")
+      .select("id")
+      .eq("listing_id", id);
+
+    if (offers && offers.length > 0) {
+      const offerIds = offers.map((o) => o.id);
+
+      // 2. Unlink foreign key in ledger_transactions to preserve accounting audit records without constraint blocks
+      const { error: unlinkErr } = await supabase
+        .from("ledger_transactions")
+        .update({ offer_id: null })
+        .in("offer_id", offerIds);
+
+      if (unlinkErr) {
+        console.warn("Ledger transaction unlink notice, purging reference:", unlinkErr.message);
+        await supabase
+          .from("ledger_transactions")
+          .delete()
+          .in("offer_id", offerIds);
+      }
+
+      // 3. Purge conversation logs for these offers
+      await supabase
+        .from("offer_messages")
+        .delete()
+        .in("offer_id", offerIds);
+
+      // 4. Purge disputes tied to these offers if any
+      await supabase
+        .from("disputes")
+        .delete()
+        .in("offer_id", offerIds);
+
+      // 5. Delete the offers themselves
+      const { error: offErr } = await supabase
+        .from("offers")
+        .delete()
+        .in("id", offerIds);
+
+      if (offErr) {
+        console.error("Failed to delete offers:", offErr);
+        throw offErr;
+      }
+    }
+
+    // 6. Delete the listing
     const { error } = await supabase.from("listings").delete().eq("id", id);
     if (error) throw error;
 

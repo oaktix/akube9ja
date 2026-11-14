@@ -48,9 +48,21 @@ export default function BuyPurchasesPage() {
     loadOffers();
   }, [user?.id]);
 
-  // Real-time Supabase subscription for buyer offers
+  // Real-time Supabase subscription and fast polling for live buyer offers
   useEffect(() => {
-    if (!user?.id || !isSupabaseConfigured()) return;
+    // Fast polling fallback to guarantee live updates without reloading
+    const pollInterval = setInterval(async () => {
+      try {
+        const live = await getLiveOffers(user?.id, "buyer");
+        if (live) setOffers(live);
+      } catch (e) {
+        // quiet poll
+      }
+    }, 4000);
+
+    if (!user?.id || !isSupabaseConfigured()) {
+      return () => clearInterval(pollInterval);
+    }
 
     const supabase = createClient();
     const channel = supabase
@@ -75,6 +87,7 @@ export default function BuyPurchasesPage() {
       .subscribe();
 
     return () => {
+      clearInterval(pollInterval);
       supabase.removeChannel(channel);
     };
   }, [user?.id]);
