@@ -61,6 +61,15 @@ const config: Config = {
           "0%": { transform: "translateX(-100%)" },
           "100%": { transform: "translateX(100%)" },
         },
+        float: {
+          "0%, 100%": { transform: "translateY(0px)" },
+          "50%": { transform: "translateY(-6px)" },
+        },
+        popIn: {
+          "0%": { transform: "scale(0.8)", opacity: "0" },
+          "70%": { transform: "scale(1.08)" },
+          "100%": { transform: "scale(1)", opacity: "1" },
+        },
         pulseSlow: {
           "0%, 100%": { opacity: "1" },
           "50%": { opacity: "0.6" },
@@ -69,6 +78,8 @@ const config: Config = {
       animation: {
         marquee: "marquee 32s linear infinite",
         shimmer: "shimmer 2.5s infinite",
+        float: "float 3s ease-in-out infinite",
+        "pop-in": "popIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards",
         "pulse-slow": "pulseSlow 3s cubic-bezier(0.4, 0, 0.6, 1) infinite",
       },
     },

@@ -3,13 +3,13 @@
 import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { 
-  ShieldCheck, 
-  Lock, 
-  MapPin, 
-  Wallet, 
-  Copy, 
-  CheckCircle, 
+import {
+  ShieldCheck,
+  Lock,
+  MapPin,
+  Wallet,
+  Copy,
+  CheckCircle,
   ArrowRight,
   ArrowLeft,
   Key,
@@ -22,13 +22,13 @@ import {
 import { Listing } from "@/lib/types";
 import { formatNaira } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
-import { 
-  getLiveListings, 
-  getLiveListingById, 
-  getLiveWallet, 
-  createLiveEscrowPayment, 
-  fundLiveWallet, 
-  WalletData 
+import {
+  getLiveListings,
+  getLiveListingById,
+  getLiveWallet,
+  createLiveEscrowPayment,
+  fundLiveWallet,
+  WalletData
 } from "@/lib/supabase/data";
 
 function CheckoutContent() {
@@ -422,209 +422,212 @@ function CheckoutContent() {
             {paymentStep === "confirmed" && (
               <div className="rounded-[18px] border border-emerald-200 bg-white p-7 sm:p-8 space-y-6">
                 <div className="text-center space-y-1.5">
-                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
-                    <CheckCircle weight="fill" className="h-8 w-8" />
-                  </div>
-                  <h2 className="text-xl font-semibold text-[#1d1d1f] tracking-tight">
-                    Escrow Funds Locked Successfully
-                  </h2>
-                  <p className="text-[13px] text-stone-500">
-                    {formatNaira(itemPriceKobo)} is held safely in escrow. Meet the seller to inspect the item.
-                  </p>
-                </div>
-
-                {/* REVEALED SELLER ADDRESS */}
-                <div className="rounded-[18px] border border-emerald-200 bg-emerald-50/40 p-5 space-y-3">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-900">
-                    <MapPin className="h-4 w-4 text-emerald-700" />
-                    <span>Seller Handover Address (Unlocked)</span>
-                  </div>
-
-                  <div className="bg-white rounded-[14px] border border-emerald-200/80 p-4 space-y-1">
-                    <div className="text-sm font-semibold text-[#1d1d1f]">
-                      {listing.seller.address?.houseNumber || "Block 4, Flat B"}
+                    <div className="relative mx-auto flex items-center justify-center">
+                      <div className="relative z-10 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 shadow-sm animate-pop-in">
+                        <CheckCircle weight="fill" className="h-9 w-9" />
+                      </div>
+                      <div className="absolute h-24 w-24 rounded-full bg-emerald-200/50 animate-ping opacity-25" />
                     </div>
-                    <div className="text-xs text-stone-600">
-                      {listing.seller.address?.landmark ? `Landmark: ${listing.seller.address.landmark}` : "Behind Slot Tech Hub"}
-                    </div>
-                    <div className="text-xs font-medium text-stone-800">
-                      {listing.seller.location}, {listing.seller.state}
-                    </div>
+                    <h2 className="text-xl font-semibold text-[#1d1d1f] tracking-tight">
+                      Escrow Funds Locked Successfully
+                    </h2>
+                    <p className="text-[13px] text-stone-500">
+                      {formatNaira(itemPriceKobo)} is held safely in escrow. Meet the seller to inspect the item.
+                    </p>
                   </div>
 
-                  <p className="text-[12px] text-emerald-800 leading-relaxed">
-                    Proceed to this verified location to inspect, power on, and test the item with <strong>{listing.seller.name}</strong>.
-                  </p>
-                </div>
+                  {/* REVEALED SELLER ADDRESS */}
+                  <div className="rounded-[18px] border border-emerald-200 bg-emerald-50/40 p-5 space-y-3">
+                    <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-900">
+                      <MapPin className="h-4 w-4 text-emerald-700" />
+                      <span>Seller Handover Address (Unlocked)</span>
+                    </div>
 
-                {/* 6-DIGIT OTP DISPLAY */}
-                <div className="rounded-[18px] border border-[#e0e0e0] bg-[#fafafc] p-6 text-center space-y-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                    Single-Use Handshake OTP
-                  </span>
-                  <div className="text-4xl font-mono font-semibold tracking-widest text-[#1d1d1f]">
-                    {confirmedOtp || "849203"}
+                    <div className="bg-white rounded-[14px] border border-emerald-200/80 p-4 space-y-1">
+                      <div className="text-sm font-semibold text-[#1d1d1f]">
+                        {listing.seller.address?.houseNumber || "Block 4, Flat B"}
+                      </div>
+                      <div className="text-xs text-stone-600">
+                        {listing.seller.address?.landmark ? `Landmark: ${listing.seller.address.landmark}` : "Behind Slot Tech Hub"}
+                      </div>
+                      <div className="text-xs font-medium text-stone-800">
+                        {listing.seller.location}, {listing.seller.state}
+                      </div>
+                    </div>
+
+                    <p className="text-[12px] text-emerald-800 leading-relaxed">
+                      Proceed to this verified location to inspect, power on, and test the item with <strong>{listing.seller.name}</strong>.
+                    </p>
                   </div>
-                  <p className="text-xs text-stone-500 max-w-sm mx-auto">
-                    Only read this code to {listing.seller.name} AFTER you have physically tested the item.
-                  </p>
-                </div>
 
-                <div className="pt-2">
-                  <Link
-                    href={confirmedOfferId ? `/collection?offer=${confirmedOfferId}` : "/collection"}
-                    className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-600 py-3.5 px-6 text-[15px] font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all"
-                  >
-                    <span>Open Collection Terminal</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
+                  {/* 6-DIGIT OTP DISPLAY */}
+                  <div className="rounded-[18px] border border-[#e0e0e0] bg-[#fafafc] p-6 text-center space-y-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                      Single-Use Handshake OTP
+                    </span>
+                    <div className="text-4xl font-mono font-semibold tracking-widest text-[#1d1d1f]">
+                      {confirmedOtp || "849203"}
+                    </div>
+                    <p className="text-xs text-stone-500 max-w-sm mx-auto">
+                      Only read this code to {listing.seller.name} AFTER you have physically tested the item.
+                    </p>
+                  </div>
+
+                  <div className="pt-2">
+                    <Link
+                      href={confirmedOfferId ? `/collection?offer=${confirmedOfferId}` : "/collection"}
+                      className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-600 py-3.5 px-6 text-[15px] font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all"
+                    >
+                      <span>Open Collection Terminal</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  </div>
                 </div>
-              </div>
             )}
-          </div>
+              </div>
 
           {/* Right Rail: Order Summary */}
-          <div className="lg:col-span-5 space-y-6">
-            <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-6 space-y-5">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-400">
-                Order Summary
-              </h3>
+            <div className="lg:col-span-5 space-y-6">
+              <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-6 space-y-5">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-400">
+                  Order Summary
+                </h3>
 
-              <div className="flex items-start gap-4">
-                <div className="relative h-20 w-20 rounded-[12px] overflow-hidden bg-[#f5f5f7] border border-[#e0e0e0] shrink-0">
-                  <img
-                    src={listing.images[0]}
-                    alt={listing.title}
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-                <div>
-                  <h4 className="text-sm font-semibold text-[#1d1d1f] line-clamp-2">
-                    {listing.title}
-                  </h4>
-                  <div className="mt-1 flex items-center gap-2">
-                    <span className="text-[11px] font-medium text-stone-600 bg-[#f5f5f7] px-2 py-0.5 rounded-full border border-[#e0e0e0]">
-                      {listing.condition}
-                    </span>
-                    <span className="text-xs text-stone-300">&bull;</span>
-                    <span className="text-xs text-stone-500">{listing.seller.name}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="border-t border-[#e0e0e0]/70 pt-4 space-y-2.5 text-xs">
-                <div className="flex justify-between text-stone-600">
-                  <span>Agreed Escrow Value</span>
-                  <span className="font-semibold text-[#1d1d1f]">{formatNaira(itemPriceKobo)}</span>
-                </div>
-                <div className="flex justify-between text-stone-600">
-                  <span>Buyer Protection Fee</span>
-                  <span className="font-semibold text-emerald-700">FREE</span>
-                </div>
-                <div className="flex justify-between text-stone-600">
-                  <span>Physical Handover Protocol</span>
-                  <span className="font-semibold text-[#1d1d1f]">2-Factor OTP</span>
-                </div>
-
-                <div className="border-t border-[#e0e0e0]/70 pt-3 flex justify-between text-sm font-semibold text-[#1d1d1f]">
-                  <span>Total Escrow Lock</span>
-                  <span className="text-base text-brand-600">{formatNaira(itemPriceKobo)}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* FUND WALLET MODAL */}
-        {showFundModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm animate-in fade-in">
-            <div className="relative w-full max-w-md rounded-[22px] bg-white p-7 border border-[#e0e0e0] space-y-5">
-              <div className="flex items-center justify-between border-b border-[#e0e0e0]/70 pb-3">
-                <div className="flex items-center gap-2">
-                  <Wallet className="h-5 w-5 text-[#1d1d1f]" />
-                  <h3 className="text-base font-semibold text-[#1d1d1f]">Pre-Fund Escrow Wallet</h3>
-                </div>
-                <button
-                  onClick={() => setShowFundModal(false)}
-                  className="h-8 w-8 rounded-full flex items-center justify-center text-stone-400 hover:text-stone-700 hover:bg-[#f5f5f7] active:scale-[0.95] transition-all"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <p className="text-xs text-stone-600 leading-relaxed">
-                Transfer funds to your dedicated account from any Nigerian bank (GTBank, Zenith, Kuda, OPay, Moniepoint) to top up your balance.
-              </p>
-
-              {/* Dedicated Account Card */}
-              <div className="rounded-[16px] bg-[#1d1d1f] text-white p-5 space-y-3">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
-                  Dedicated Settlement Account
-                </span>
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div>
-                    <span className="text-[10px] text-stone-400 block">Bank</span>
-                    <span className="text-xs font-semibold text-white">{wallet?.virtualBankName || "Wema Bank"}</span>
+                <div className="flex items-start gap-4">
+                  <div className="relative h-20 w-20 rounded-[12px] overflow-hidden bg-[#f5f5f7] border border-[#e0e0e0] shrink-0">
+                    <img
+                      src={listing.images[0]}
+                      alt={listing.title}
+                      className="h-full w-full object-cover"
+                    />
                   </div>
                   <div>
-                    <span className="text-[10px] text-stone-400 block">Account Number</span>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-mono font-semibold text-white">
-                        {wallet?.virtualAccountNumber || "9921401823"}
+                    <h4 className="text-sm font-semibold text-[#1d1d1f] line-clamp-2">
+                      {listing.title}
+                    </h4>
+                    <div className="mt-1 flex items-center gap-2">
+                      <span className="text-[11px] font-medium text-stone-600 bg-[#f5f5f7] px-2 py-0.5 rounded-full border border-[#e0e0e0]">
+                        {listing.condition}
                       </span>
-                      <button
-                        onClick={() => handleCopyAccount(wallet?.virtualAccountNumber || "9921401823")}
-                        className="text-stone-400 hover:text-white"
-                      >
-                        {isCopied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                      </button>
+                      <span className="text-xs text-stone-300">&bull;</span>
+                      <span className="text-xs text-stone-500">{listing.seller.name}</span>
                     </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Simulated instant deposit */}
-              <div className="rounded-[16px] border border-[#e0e0e0] bg-[#fafafc] p-4 space-y-3">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1d1d1f]">
-                  <Sparkle weight="bold" className="h-4 w-4 text-brand-600" />
-                  <span>Instant Test Deposit Mode</span>
-                </div>
-                <p className="text-[11px] text-stone-500">
-                  Instantly credit your balance for testing:
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    disabled={isFunding}
-                    onClick={() => handleFundWallet(deficitKobo > 0 ? deficitKobo : 50000000)}
-                    className="flex-1 rounded-full bg-brand-600 py-2.5 px-4 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50 active:scale-[0.95] transition-all"
-                  >
-                    {isFunding ? "Funding..." : `Deposit Deficit: ${formatNaira(deficitKobo > 0 ? deficitKobo : 50000000)}`}
-                  </button>
-                  <button
-                    disabled={isFunding}
-                    onClick={() => handleFundWallet(100000000)}
-                    className="rounded-full border border-[#d2d2d7] bg-white px-4 py-2.5 text-xs font-medium text-[#1d1d1f] hover:border-stone-400 active:scale-[0.95] transition-all"
-                  >
-                    +₦1M
-                  </button>
+                <div className="border-t border-[#e0e0e0]/70 pt-4 space-y-2.5 text-xs">
+                  <div className="flex justify-between text-stone-600">
+                    <span>Agreed Escrow Value</span>
+                    <span className="font-semibold text-[#1d1d1f]">{formatNaira(itemPriceKobo)}</span>
+                  </div>
+                  <div className="flex justify-between text-stone-600">
+                    <span>Buyer Protection Fee</span>
+                    <span className="font-semibold text-emerald-700">FREE</span>
+                  </div>
+                  <div className="flex justify-between text-stone-600">
+                    <span>Physical Handover Protocol</span>
+                    <span className="font-semibold text-[#1d1d1f]">2-Factor OTP</span>
+                  </div>
+
+                  <div className="border-t border-[#e0e0e0]/70 pt-3 flex justify-between text-sm font-semibold text-[#1d1d1f]">
+                    <span>Total Escrow Lock</span>
+                    <span className="text-base text-brand-600">{formatNaira(itemPriceKobo)}</span>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        )}
+
+          {/* FUND WALLET MODAL */}
+          {showFundModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm animate-in fade-in">
+              <div className="relative w-full max-w-md rounded-[22px] bg-white p-7 border border-[#e0e0e0] space-y-5">
+                <div className="flex items-center justify-between border-b border-[#e0e0e0]/70 pb-3">
+                  <div className="flex items-center gap-2">
+                    <Wallet className="h-5 w-5 text-[#1d1d1f]" />
+                    <h3 className="text-base font-semibold text-[#1d1d1f]">Pre-Fund Escrow Wallet</h3>
+                  </div>
+                  <button
+                    onClick={() => setShowFundModal(false)}
+                    className="h-8 w-8 rounded-full flex items-center justify-center text-stone-400 hover:text-stone-700 hover:bg-[#f5f5f7] active:scale-[0.95] transition-all"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <p className="text-xs text-stone-600 leading-relaxed">
+                  Transfer funds to your dedicated account from any Nigerian bank (GTBank, Zenith, Kuda, OPay, Moniepoint) to top up your balance.
+                </p>
+
+                {/* Dedicated Account Card */}
+                <div className="rounded-[16px] bg-[#1d1d1f] text-white p-5 space-y-3">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+                    Dedicated Settlement Account
+                  </span>
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <span className="text-[10px] text-stone-400 block">Bank</span>
+                      <span className="text-xs font-semibold text-white">{wallet?.virtualBankName || "Wema Bank"}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-stone-400 block">Account Number</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-sm font-mono font-semibold text-white">
+                          {wallet?.virtualAccountNumber || "9921401823"}
+                        </span>
+                        <button
+                          onClick={() => handleCopyAccount(wallet?.virtualAccountNumber || "9921401823")}
+                          className="text-stone-400 hover:text-white"
+                        >
+                          {isCopied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Simulated instant deposit */}
+                <div className="rounded-[16px] border border-[#e0e0e0] bg-[#fafafc] p-4 space-y-3">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1d1d1f]">
+                    <Sparkle weight="bold" className="h-4 w-4 text-brand-600" />
+                    <span>Instant Test Deposit Mode</span>
+                  </div>
+                  <p className="text-[11px] text-stone-500">
+                    Instantly credit your balance for testing:
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      disabled={isFunding}
+                      onClick={() => handleFundWallet(deficitKobo > 0 ? deficitKobo : 50000000)}
+                      className="flex-1 rounded-full bg-brand-600 py-2.5 px-4 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50 active:scale-[0.95] transition-all"
+                    >
+                      {isFunding ? "Funding..." : `Deposit Deficit: ${formatNaira(deficitKobo > 0 ? deficitKobo : 50000000)}`}
+                    </button>
+                    <button
+                      disabled={isFunding}
+                      onClick={() => handleFundWallet(100000000)}
+                      className="rounded-full border border-[#d2d2d7] bg-white px-4 py-2.5 text-xs font-medium text-[#1d1d1f] hover:border-stone-400 active:scale-[0.95] transition-all"
+                    >
+                      +₦1M
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
-    </div>
-  );
+      );
 }
 
-export default function CheckoutPage() {
+      export default function CheckoutPage() {
   return (
-    <Suspense fallback={
-      <div className="flex min-h-screen items-center justify-center bg-[#f5f5f7]">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" />
-      </div>
-    }>
-      <CheckoutContent />
-    </Suspense>
-  );
+      <Suspense fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#f5f5f7]">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" />
+        </div>
+      }>
+        <CheckoutContent />
+      </Suspense>
+      );
 }

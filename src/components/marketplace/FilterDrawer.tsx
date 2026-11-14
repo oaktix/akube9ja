@@ -86,7 +86,7 @@ export function FilterDrawer({ isOpen, onClose, onApply }: FilterDrawerProps) {
                   Price Range (Max)
                 </label>
                 <span className="text-sm font-semibold text-brand-700">
-                  â‚¦{maxPrice.toLocaleString("en-NG")}
+                  ₦{maxPrice.toLocaleString("en-NG")}
                 </span>
               </div>
               <input
@@ -99,8 +99,8 @@ export function FilterDrawer({ isOpen, onClose, onApply }: FilterDrawerProps) {
                 className="mt-3 w-full accent-brand-700 cursor-pointer"
               />
               <div className="mt-1 flex justify-between text-[11px] text-stone-400">
-                <span>â‚¦10,000</span>
-                <span>â‚¦3,000,000+</span>
+                <span>₦10,000</span>
+                <span>₦3,000,000+</span>
               </div>
             </div>
 

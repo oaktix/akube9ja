@@ -346,7 +346,7 @@ export default function OnboardingPage() {
 
             {emailSentNotice && !isMockMode && (
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 max-w-sm mx-auto text-center text-xs font-bold text-emerald-800">
-                âœ“ Verification email dispatched to {formData.email}
+                ✓ Verification email dispatched to {formData.email}
               </div>
             )}
 
@@ -688,7 +688,7 @@ export default function OnboardingPage() {
                   maxLength={4}
                   required
                   autoFocus
-                  placeholder="â€¢â€¢â€¢â€¢"
+                  placeholder="••••"
                   value={newPin}
                   onChange={(e) => {
                     setNewPin(e.target.value.replace(/\D/g, ""));
@@ -706,7 +706,7 @@ export default function OnboardingPage() {
                   type="password"
                   maxLength={4}
                   required
-                  placeholder="â€¢â€¢â€¢â€¢"
+                  placeholder="••••"
                   value={confirmPin}
                   onChange={(e) => {
                     setConfirmPin(e.target.value.replace(/\D/g, ""));

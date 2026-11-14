@@ -82,7 +82,7 @@ export default function AdminPage() {
             <NairaIcon className="h-4 w-4 text-brand-700" />
           </div>
           <div className="text-2xl font-semibold text-stone-900 tracking-tight">
-            â‚¦233,000,000
+            ₦233,000,000
           </div>
           <div className="text-[11px] font-semibold text-emerald-600">
             +14.2% this month
@@ -95,7 +95,7 @@ export default function AdminPage() {
             <Lock className="h-4 w-4 text-brand-700" />
           </div>
           <div className="text-2xl font-semibold text-brand-700 tracking-tight">
-            â‚¦18,450,000
+            ₦18,450,000
           </div>
           <div className="text-[11px] text-stone-400">
             Locked awaiting OTP
@@ -108,7 +108,7 @@ export default function AdminPage() {
             <CreditCard className="h-4 w-4 text-brand-700" />
           </div>
           <div className="text-2xl font-semibold text-stone-900 tracking-tight">
-            â‚¦23,300,000
+            ₦23,300,000
           </div>
           <div className="text-[11px] text-stone-400">
             Retained fee earnings
@@ -142,10 +142,10 @@ export default function AdminPage() {
           </div>
           <div className="flex items-center gap-2">
             <span className="flex items-center gap-1.5 text-xs text-stone-600 font-semibold">
-              <span className="h-2 w-2 rounded-full bg-brand-700" /> Completed (â‚¦)
+              <span className="h-2 w-2 rounded-full bg-brand-700" /> Completed (₦)
             </span>
             <span className="flex items-center gap-1.5 text-xs text-stone-600 font-semibold">
-              <span className="h-2 w-2 rounded-full bg-amber-500" /> Held in Escrow (â‚¦)
+              <span className="h-2 w-2 rounded-full bg-amber-500" /> Held in Escrow (₦)
             </span>
           </div>
         </div>

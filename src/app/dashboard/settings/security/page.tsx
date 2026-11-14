@@ -133,7 +133,7 @@ export default function SecuritySettingsPage() {
               <input
                 type="password"
                 maxLength={4}
-                placeholder="â€¢â€¢â€¢â€¢"
+                placeholder="••••"
                 value={newPin}
                 onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))}
                 className="w-full rounded-[14px] border border-stone-300 bg-white px-3.5 py-2.5 text-center text-sm tracking-widest text-stone-900 focus:outline-none focus:border-brand-700 font-mono"
@@ -145,7 +145,7 @@ export default function SecuritySettingsPage() {
               <input
                 type="password"
                 maxLength={4}
-                placeholder="â€¢â€¢â€¢â€¢"
+                placeholder="••••"
                 value={confirmPin}
                 onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ""))}
                 className="w-full rounded-[14px] border border-stone-300 bg-white px-3.5 py-2.5 text-center text-sm tracking-widest text-stone-900 focus:outline-none focus:border-brand-700 font-mono"
@@ -199,7 +199,7 @@ export default function SecuritySettingsPage() {
             <label className="text-xs font-medium text-stone-700">Current Password</label>
             <input
               type="password"
-              placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
+              placeholder="••••••••"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               className="w-full max-w-md rounded-[14px] border border-stone-300 bg-white px-3.5 py-2.5 text-xs text-stone-900 focus:outline-none focus:border-brand-700"

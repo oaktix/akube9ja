@@ -51,6 +51,7 @@ export function Footer() {
           <div>
             <h4 className="text-xs font-medium uppercase tracking-wider text-stone-300">Company &amp; Legal</h4>
             <ul className="mt-3 space-y-2 text-xs text-stone-400">
+              <li><Link href="/how-it-works" className="hover:text-white transition-colors">How It Works</Link></li>
               <li><Link href="/about" className="hover:text-white transition-colors">About Akube9ja</Link></li>
               <li><Link href="/pricing" className="hover:text-white transition-colors">Transparent Pricing</Link></li>
               <li><Link href="/terms" className="hover:text-white transition-colors">Terms of Service</Link></li>

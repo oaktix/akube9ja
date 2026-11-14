@@ -1,14 +1,14 @@
-﻿"use client";
+"use client";
 
 import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { 
-  Key, 
-  ShieldCheck, 
-  CheckCircle, 
-  Warning, 
-  Clock, 
+import {
+  Key,
+  ShieldCheck,
+  CheckCircle,
+  Warning,
+  Clock,
   ArrowRight,
   ArrowLeft,
   ArrowsClockwise,
@@ -21,7 +21,7 @@ import { useAuth } from "@/context/AuthContext";
 import { getLiveOfferById } from "@/lib/supabase/data";
 import { Offer } from "@/lib/types";
 
-// â”€â”€â”€ Inner component (needs useSearchParams) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── Inner component (needs useSearchParams) ──────────────────────────────────
 function CollectionOtpInner() {
   const { role: authRole } = useAuth();
   const searchParams = useSearchParams();
@@ -74,7 +74,7 @@ function CollectionOtpInner() {
     }, 1000);
   };
 
-  // â”€â”€ Guest gate â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Guest gate ───────────────────────────────────────────────────────────────
   if (authRole === "guest") {
     return (
       <div className="min-h-[calc(100vh-160px)] flex items-center justify-center p-6">
@@ -102,7 +102,7 @@ function CollectionOtpInner() {
     );
   }
 
-  // â”€â”€ Loading â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Loading ──────────────────────────────────────────────────────────────────
   if (isLoading) {
     return (
       <div className="flex min-h-[400px] items-center justify-center">
@@ -111,7 +111,7 @@ function CollectionOtpInner() {
     );
   }
 
-  // â”€â”€ No offer found â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── No offer found ───────────────────────────────────────────────────────────
   if (!offer) {
     return (
       <div className="mx-auto max-w-md px-4 py-16 text-center space-y-5">
@@ -137,7 +137,7 @@ function CollectionOtpInner() {
     );
   }
 
-  // â”€â”€ Main page â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Main page ────────────────────────────────────────────────────────────────
   const commissionKobo = Math.round(offer.amountKobo * 0.1);
   const sellerPayoutKobo = offer.amountKobo - commissionKobo;
 
@@ -176,11 +176,10 @@ function CollectionOtpInner() {
                 setRole("buyer");
                 setVerificationResult("idle");
               }}
-              className={`rounded-full px-4 py-1.5 text-xs font-medium transition-all ${
-                role === "buyer"
+              className={`rounded-full px-4 py-1.5 text-xs font-medium transition-all ${role === "buyer"
                   ? "bg-white text-brand-700 shadow-sm"
                   : "text-stone-600 hover:text-stone-900"
-              }`}
+                }`}
             >
               Buyer View (Generate OTP)
             </button>
@@ -189,11 +188,10 @@ function CollectionOtpInner() {
                 setRole("seller");
                 setVerificationResult("idle");
               }}
-              className={`rounded-full px-4 py-1.5 text-xs font-medium transition-all ${
-                role === "seller"
+              className={`rounded-full px-4 py-1.5 text-xs font-medium transition-all ${role === "seller"
                   ? "bg-white text-brand-700 shadow-sm"
                   : "text-stone-600 hover:text-stone-900"
-              }`}
+                }`}
             >
               Seller View (Input OTP)
             </button>
@@ -362,104 +360,107 @@ function CollectionOtpInner() {
 
           {verificationResult === "success" ? (
             <div className="rounded-[18px] border border-emerald-200 bg-emerald-50/60 p-8 text-center space-y-4">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                <CheckCircle weight="fill" className="h-8 w-8" />
-              </div>
-              <h3 className="text-xl font-semibold text-stone-900 tracking-tight">OTP Verified. Collection Complete.
-              </h3>
-              <p className="text-xs text-stone-600 max-w-md mx-auto">
-                The settlement has been recorded in the immutable double-entry ledger. Your earnings have been credited to your wallet.
-              </p>
+                <div className="relative mx-auto flex items-center justify-center">
+                  <div className="relative z-10 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 shadow-sm animate-pop-in">
+                    <CheckCircle weight="fill" className="h-9 w-9" />
+                  </div>
+                  <div className="absolute h-24 w-24 rounded-full bg-emerald-200/50 animate-ping opacity-25" />
+                </div>
+                <h3 className="text-xl font-semibold text-stone-900 tracking-tight">OTP Verified. Collection Complete.
+                </h3>
+                <p className="text-xs text-stone-600 max-w-md mx-auto">
+                  The settlement has been recorded in the immutable double-entry ledger. Your earnings have been credited to your wallet.
+                </p>
 
-              {/* Payout breakdown */}
-              <div className="rounded-[14px] border border-emerald-200 bg-white p-4 max-w-sm mx-auto text-xs space-y-2">
-                <div className="flex justify-between text-stone-500">
-                  <span>Gross Sale:</span>
-                  <span>{formatNaira(offer.amountKobo)}</span>
+                {/* Payout breakdown */}
+                <div className="rounded-[14px] border border-emerald-200 bg-white p-4 max-w-sm mx-auto text-xs space-y-2">
+                  <div className="flex justify-between text-stone-500">
+                    <span>Gross Sale:</span>
+                    <span>{formatNaira(offer.amountKobo)}</span>
+                  </div>
+                  <div className="flex justify-between text-stone-500">
+                    <span>10% Platform Fee:</span>
+                    <span>-{formatNaira(commissionKobo)}</span>
+                  </div>
+                  <div className="flex justify-between pt-2 border-t border-stone-200 text-sm font-semibold text-emerald-800">
+                    <span>Your Net Payout:</span>
+                    <span>{formatNaira(sellerPayoutKobo)}</span>
+                  </div>
                 </div>
-                <div className="flex justify-between text-stone-500">
-                  <span>10% Platform Fee:</span>
-                  <span>-{formatNaira(commissionKobo)}</span>
-                </div>
-                <div className="flex justify-between pt-2 border-t border-stone-200 text-sm font-semibold text-emerald-800">
-                  <span>Your Net Payout:</span>
-                  <span>{formatNaira(sellerPayoutKobo)}</span>
-                </div>
-              </div>
 
-              <div className="pt-2">
-                <Link
-                  href="/dashboard/wallet"
-                  className="inline-flex items-center gap-2 rounded-xl bg-brand-700 px-6 py-3 text-xs font-bold text-white hover:bg-brand-800 transition-colors"
-                >
-                  <span>View Wallet &amp; Withdraw (BVN)</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <form onSubmit={handleSellerVerify} className="space-y-5 max-w-md mx-auto">
-              <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block mb-2 text-center">
-                  Enter 6-Digit Buyer Code
-                </label>
-                <input
-                  type="text"
-                  maxLength={6}
-                  placeholder="â€¢â€¢â€¢â€¢â€¢â€¢"
-                  value={sellerInputCode}
-                  onChange={(e) => setSellerInputCode(e.target.value.replace(/\D/g, ""))}
-                  required
-                  className="w-full text-center text-3xl font-mono font-black tracking-widest rounded-2xl border-2 border-stone-300 py-3 text-stone-900 focus:border-brand-700 focus:outline-none"
-                />
-                <div className="flex justify-between text-[11px] text-stone-400 mt-2 px-1">
-                  <span>Attempts remaining: {attemptsRemaining}</span>
-                  <span>Code format: 6 numeric digits</span>
+                <div className="pt-2">
+                  <Link
+                    href="/dashboard/wallet"
+                    className="inline-flex items-center gap-2 rounded-full bg-brand-700 px-6 py-3 text-xs font-medium text-white hover:bg-brand-800 transition-all active:scale-[0.95]"
+                  >
+                    <span>View Wallet &amp; Withdraw (BVN)</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
                 </div>
               </div>
-
-              {verificationResult === "error" && (
-                <div className="flex items-center gap-2 rounded-[12px] bg-rose-50 p-3 text-xs font-medium text-rose-700 border border-rose-200">
-                  <Warning weight="bold" className="h-4 w-4 shrink-0" />
-                  <span>Invalid OTP code. Please check with the buyer and try again.</span>
+              ) : (
+              <form onSubmit={handleSellerVerify} className="space-y-5 max-w-md mx-auto">
+                <div>
+                  <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block mb-2 text-center">
+                    Enter 6-Digit Buyer Code
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={6}
+                    placeholder="••••••"
+                    value={sellerInputCode}
+                    onChange={(e) => setSellerInputCode(e.target.value.replace(/\D/g, ""))}
+                    required
+                    className="w-full text-center text-3xl font-mono font-black tracking-widest rounded-2xl border-2 border-stone-300 py-3 text-stone-900 focus:border-brand-700 focus:outline-none"
+                  />
+                  <div className="flex justify-between text-[11px] text-stone-400 mt-2 px-1">
+                    <span>Attempts remaining: {attemptsRemaining}</span>
+                    <span>Code format: 6 numeric digits</span>
+                  </div>
                 </div>
-              )}
 
-              <button
-                type="submit"
-                disabled={sellerInputCode.length !== 6 || isVerifying || attemptsRemaining === 0}
-                className="w-full flex items-center justify-center gap-2 rounded-xl bg-brand-700 py-3.5 text-xs font-bold text-white shadow-md hover:bg-brand-800 disabled:opacity-40 transition-colors"
-              >
-                {isVerifying ? (
-                  <>
-                    <ArrowsClockwise weight="bold" className="h-4 w-4 animate-spin" />
-                    <span>Verifying with Escrow Ledger...</span>
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck weight="bold" className="h-4 w-4" />
-                    <span>Authenticate Collection &amp; Claim Settlement</span>
-                  </>
+                {verificationResult === "error" && (
+                  <div className="flex items-center gap-2 rounded-[12px] bg-rose-50 p-3 text-xs font-medium text-rose-700 border border-rose-200">
+                    <Warning weight="bold" className="h-4 w-4 shrink-0" />
+                    <span>Invalid OTP code. Please check with the buyer and try again.</span>
+                  </div>
                 )}
-              </button>
-            </form>
+
+                <button
+                  type="submit"
+                  disabled={sellerInputCode.length !== 6 || isVerifying || attemptsRemaining === 0}
+                  className="w-full flex items-center justify-center gap-2 rounded-xl bg-brand-700 py-3.5 text-xs font-bold text-white shadow-md hover:bg-brand-800 disabled:opacity-40 transition-colors"
+                >
+                  {isVerifying ? (
+                    <>
+                      <ArrowsClockwise weight="bold" className="h-4 w-4 animate-spin" />
+                      <span>Verifying with Escrow Ledger...</span>
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck weight="bold" className="h-4 w-4" />
+                      <span>Authenticate Collection &amp; Claim Settlement</span>
+                    </>
+                  )}
+                </button>
+              </form>
+          )}
+            </div>
           )}
         </div>
-      )}
-    </div>
-  );
+      );
 }
 
-// â”€â”€â”€ Suspense wrapper (required for useSearchParams in Next.js 15) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-export default function CollectionOtpPage() {
+      // ─── Suspense wrapper (required for useSearchParams in Next.js 15) ────────────
+      export default function CollectionOtpPage() {
   return (
-    <Suspense fallback={
-      <div className="flex min-h-[400px] items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-brand-700 border-t-transparent" />
-      </div>
-    }>
-      <CollectionOtpInner />
-    </Suspense>
-  );
+      <Suspense fallback={
+        <div className="flex min-h-[400px] items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-brand-700 border-t-transparent" />
+        </div>
+      }>
+        <CollectionOtpInner />
+      </Suspense>
+      );
 }
 

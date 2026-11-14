@@ -124,7 +124,7 @@ function LoginForm() {
                 <input
                   type={showPassword ? "text" : "password"}
                   required
-                  placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
+                  placeholder="••••••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full rounded-full border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-10 text-xs text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none"

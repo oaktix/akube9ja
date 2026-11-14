@@ -569,7 +569,7 @@ export default function SellListingsPage() {
                         {offer.listingTitle}
                       </h4>
                       <p className="text-xs text-stone-500 mt-0.5">
-                        Buyer: <strong>{offer.buyerName}</strong> â€¢ Offered: <strong className="text-[#1d1d1f]">{formatNaira(offer.amountKobo)}</strong>
+                        Buyer: <strong>{offer.buyerName}</strong> • Offered: <strong className="text-[#1d1d1f]">{formatNaira(offer.amountKobo)}</strong>
                       </p>
                     </div>
                   </div>
@@ -637,7 +637,7 @@ export default function SellListingsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-stone-700">Price (â‚¦)</label>
+                  <label className="text-xs font-medium text-stone-700">Price (₦)</label>
                   <input
                     type="number"
                     value={formPriceNaira}
@@ -812,7 +812,7 @@ export default function SellListingsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-stone-700">Price (â‚¦)</label>
+                  <label className="text-xs font-bold text-stone-700">Price (₦)</label>
                   <input
                     type="number"
                     placeholder="e.g. 750000"
