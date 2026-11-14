@@ -18,18 +18,27 @@ import {
   UploadSimple,
   EnvelopeSimple,
   UserCheck,
-  WarningCircle
+  WarningCircle,
+  Key
 } from "@phosphor-icons/react";
 import { NIGERIAN_STATES } from "@/lib/data";
 import { useAuth } from "@/context/AuthContext";
 import { UserAddress, formatPublicLocation } from "@/lib/users";
 import { ShimmerBadge } from "@/components/ui/ShimmerBadge";
+import { setLiveWalletPin } from "@/lib/supabase/data";
+import { AkubeLogo } from "@/components/ui/AkubeLogo";
 
 export default function OnboardingPage() {
   const router = useRouter();
   const { user, signup, updateProfile, switchRole } = useAuth();
 
-  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
+
+  // Step 5: Wallet PIN
+  const [newPin, setNewPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
+  const [walletPinError, setWalletPinError] = useState("");
+  const [isSavingPin, setIsSavingPin] = useState(false);
 
   // Step 1: Info & Role
   const [formData, setFormData] = useState({
@@ -138,37 +147,58 @@ export default function OnboardingPage() {
     setStep(5);
   };
 
+  // Handle Step 5 Wallet PIN Setup
+  const handleSaveWalletPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setWalletPinError("");
+
+    if (newPin.trim().length !== 4) {
+      setWalletPinError("PIN must be exactly 4 digits.");
+      return;
+    }
+    if (newPin !== confirmPin) {
+      setWalletPinError("PINs do not match. Please re-enter.");
+      return;
+    }
+
+    setIsSavingPin(true);
+    try {
+      if (user?.id) {
+        await setLiveWalletPin(user.id, newPin.trim());
+      }
+      setStep(6);
+    } catch (err: any) {
+      setWalletPinError(err.message || "Failed to set PIN");
+    } finally {
+      setIsSavingPin(false);
+    }
+  };
+
   return (
     <div className="min-h-[85vh] py-12 px-4 sm:px-6 lg:px-8 flex items-center justify-center">
       <div className="w-full max-w-2xl rounded-3xl border border-stone-200 bg-white p-6 sm:p-10 shadow-xl space-y-8">
-        {/* Brand Lockup */}
+        {/* Brand Logo */}
         <div className="flex justify-center">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand-700 text-white font-black text-lg shadow-md group-hover:bg-brand-800 transition-colors">
-              A
-            </div>
-            <span className="text-2xl font-brand font-black tracking-tight text-stone-900">
-              Akube<span className="text-brand-700">9ja</span>
-            </span>
-          </Link>
+          <AkubeLogo variant="on-light" size="lg" href="/" />
         </div>
 
-        {/* Progress Bar (5 Steps) */}
+        {/* Progress Bar (6 Steps) */}
         <div>
           <div className="flex items-center justify-between text-xs font-bold text-stone-500 mb-2">
-            <span>Step {step} of 5</span>
+            <span>Step {step} of 6</span>
             <span className="text-brand-700 font-black">
               {step === 1 && "Account Info & Marketplace Role"}
               {step === 2 && "Email OTP Confirmation"}
               {step === 3 && "Profile Photo & NIN Identity"}
               {step === 4 && "Physical Address & Privacy"}
-              {step === 5 && "Account Ready!"}
+              {step === 5 && "Set 4-Digit Wallet Security PIN"}
+              {step === 6 && "Account Ready!"}
             </span>
           </div>
           <div className="h-2 w-full rounded-full bg-stone-100 overflow-hidden">
             <div
               className="h-full bg-brand-700 transition-all duration-300"
-              style={{ width: `${(step / 5) * 100}%` }}
+              style={{ width: `${(step / 6) * 100}%` }}
             />
           </div>
         </div>
@@ -627,14 +657,85 @@ export default function OnboardingPage() {
               type="submit"
               className="w-full flex items-center justify-center gap-2 rounded-xl bg-brand-700 py-3.5 text-xs font-bold text-white shadow-md hover:bg-brand-800 transition-colors"
             >
-              <span>Save Address &amp; Finalize Account</span>
+              <span>Save Address &amp; Continue to Wallet PIN</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
         )}
 
-        {/* STEP 5: WELCOME & FIRST VALUE */}
+        {/* STEP 5: SETUP 4-DIGIT WALLET PIN */}
         {step === 5 && (
+          <form onSubmit={handleSaveWalletPin} className="space-y-6">
+            <div className="text-center max-w-md mx-auto space-y-2">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-100 text-brand-700">
+                <Key weight="bold" className="h-7 w-7" />
+              </div>
+              <h2 className="text-2xl font-black text-stone-900">
+                Set Your 4-Digit Wallet PIN
+              </h2>
+              <p className="text-xs text-stone-500 max-w-sm mx-auto">
+                This security PIN is required to authorize escrow payments, sign transactions, and withdraw earnings.
+              </p>
+            </div>
+
+            <div className="max-w-xs mx-auto space-y-4">
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block text-center mb-1">
+                  Create 4-Digit PIN
+                </label>
+                <input
+                  type="password"
+                  maxLength={4}
+                  required
+                  autoFocus
+                  placeholder="••••"
+                  value={newPin}
+                  onChange={(e) => {
+                    setNewPin(e.target.value.replace(/\D/g, ""));
+                    setWalletPinError("");
+                  }}
+                  className="w-full text-center text-3xl font-mono font-black tracking-widest rounded-2xl border-2 border-stone-300 py-2.5 text-stone-900 focus:border-brand-700 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-stone-500 block text-center mb-1">
+                  Confirm 4-Digit PIN
+                </label>
+                <input
+                  type="password"
+                  maxLength={4}
+                  required
+                  placeholder="••••"
+                  value={confirmPin}
+                  onChange={(e) => {
+                    setConfirmPin(e.target.value.replace(/\D/g, ""));
+                    setWalletPinError("");
+                  }}
+                  className="w-full text-center text-3xl font-mono font-black tracking-widest rounded-2xl border-2 border-stone-300 py-2.5 text-stone-900 focus:border-brand-700 focus:outline-none"
+                />
+              </div>
+
+              {walletPinError && (
+                <div className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs text-rose-700 font-bold text-center">
+                  {walletPinError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={newPin.length !== 4 || confirmPin.length !== 4 || isSavingPin}
+                className="w-full flex items-center justify-center gap-2 rounded-xl bg-brand-700 py-3.5 text-xs font-bold text-white shadow-md hover:bg-brand-800 disabled:opacity-40 transition-colors"
+              >
+                <span>{isSavingPin ? "Saving Wallet PIN..." : "Save Wallet PIN & Finish Setup"}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* STEP 6: WELCOME & FIRST VALUE */}
+        {step === 6 && (
           <div className="text-center space-y-6">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-100 text-brand-700">
               <Sparkle weight="bold" className="h-8 w-8" />

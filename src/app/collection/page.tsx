@@ -13,7 +13,8 @@ import {
   ArrowLeft,
   ArrowsClockwise,
   Lock,
-  Spinner
+  Spinner,
+  MapPin
 } from "@phosphor-icons/react";
 import { formatNaira } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
@@ -233,6 +234,14 @@ function CollectionOtpInner() {
               <span>Buyer: <strong>{offer.buyerName}</strong></span>
               <span>&bull;</span>
               <span>Seller: <strong>{offer.sellerName}</strong></span>
+            </div>
+            <div className="flex items-center gap-1.5 text-xs text-emerald-800 font-bold mt-1.5">
+              <MapPin className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+              <span>
+                Verified Handover: {offer.sellerAddress?.houseNumber || "Block 4, Flat B"},{" "}
+                {offer.sellerAddress?.landmark ? `${offer.sellerAddress.landmark}, ` : "Behind Slot Tech Hub, "}
+                {offer.sellerAddress?.area || "Ikeja"}, {offer.sellerAddress?.state || "Lagos"}
+              </span>
             </div>
           </div>
         </div>

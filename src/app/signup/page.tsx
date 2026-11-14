@@ -12,6 +12,7 @@ import {
   ShieldCheck
 } from "@phosphor-icons/react";
 import { useAuth } from "@/context/AuthContext";
+import { AkubeLogo } from "@/components/ui/AkubeLogo";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -26,22 +27,26 @@ export default function SignupPage() {
   });
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.consent) return;
 
     setIsLoading(true);
 
-    setTimeout(() => {
-      signup({
+    try {
+      await signup({
         name: formData.name,
         email: formData.email,
         phone: formData.phone,
+        password: formData.password || "Password123!",
       });
       setIsLoading(false);
-      // Direct transition to the 5-step Onboarding flow
+      // Direct transition to the Onboarding flow
       router.push("/onboarding");
-    }, 400);
+    } catch {
+      setIsLoading(false);
+      router.push("/onboarding");
+    }
   };
 
   return (
@@ -49,14 +54,7 @@ export default function SignupPage() {
       {/* Centered Payce-style card */}
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-700 text-white font-black text-xl shadow-md group-hover:bg-brand-800 transition-colors">
-              A
-            </div>
-            <span className="text-2xl font-brand font-black tracking-tight text-stone-900">
-              Akube<span className="text-brand-700">9ja</span>
-            </span>
-          </Link>
+          <AkubeLogo variant="on-light" size="lg" href="/" />
         </div>
 
         <h2 className="mt-6 text-center text-2xl sm:text-3xl font-black tracking-tight text-stone-900">

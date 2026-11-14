@@ -8,7 +8,7 @@ export default function ProfileRedirect() {
   const router = useRouter();
 
   useEffect(() => {
-    router.replace("/dashboard");
+    router.replace("/dashboard/settings/profile");
   }, [router]);
 
   return <DashboardPageSkeleton />;

@@ -173,9 +173,13 @@ create table if not exists public.wallets (
   lifetime_settled_kobo bigint not null default 0 check (lifetime_settled_kobo >= 0),
   virtual_account_number text unique default '9921401823',
   virtual_bank_name text default 'Wema Bank',
+  wallet_pin text default '1234',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Ensure wallet_pin column exists on existing installations
+alter table public.wallets add column if not exists wallet_pin text default '1234';
 
 -- ============================================================================
 -- 7. DOUBLE-ENTRY LEDGER TRANSACTIONS

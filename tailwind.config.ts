@@ -48,6 +48,10 @@ const config: Config = {
         },
       },
       keyframes: {
+        marquee: {
+          "0%": { transform: "translateX(0%)" },
+          "100%": { transform: "translateX(-50%)" },
+        },
         shimmer: {
           "0%": { transform: "translateX(-100%)" },
           "100%": { transform: "translateX(100%)" },
@@ -58,6 +62,7 @@ const config: Config = {
         },
       },
       animation: {
+        marquee: "marquee 32s linear infinite",
         shimmer: "shimmer 2.5s infinite",
         "pulse-slow": "pulseSlow 3s cubic-bezier(0.4, 0, 0.6, 1) infinite",
       },

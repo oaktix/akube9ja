@@ -17,7 +17,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Akube9ja — Nigeria's Verified Home for Pre-loved Items",
+  title: "Akube9ja | Nigeria's Verified Home for Pre-loved Items",
   description:
     "Nigeria's verified marketplace for pre-loved and fairly used items. Buy and sell phones, MacBooks, fashion, and home goods with 100% protected payments and verified identity.",
   manifest: "/manifest.json",

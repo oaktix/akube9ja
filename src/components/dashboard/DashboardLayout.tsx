@@ -27,11 +27,12 @@ import {
   Shield,
   ArrowUpRight,
   Key,
-  CaretDown
+  CaretDown,
+  Storefront
 } from "@phosphor-icons/react";
 import { NairaIcon } from "@/components/ui/NairaIcon";
+import { AkubeLogo } from "@/components/ui/AkubeLogo";
 import { useAuth } from "@/context/AuthContext";
-import { AccountProfileModal, ProfileTab } from "./AccountProfileModal";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -51,8 +52,6 @@ export function DashboardLayout({
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
-  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
-  const [activeProfileTab, setActiveProfileTab] = useState<ProfileTab>("account");
   const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -67,12 +66,6 @@ export function DashboardLayout({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const openSettingsTab = (tab: ProfileTab) => {
-    setActiveProfileTab(tab);
-    setIsProfileModalOpen(true);
-    setIsAccountDropdownOpen(false);
-  };
-
   // Admin Navigation Items (> 5 items, keeps side menu on mobile)
   const adminNav = [
     { label: "Executive Overview", href: "/admin", icon: TrendUp },
@@ -83,9 +76,10 @@ export function DashboardLayout({
     { label: "Violations & Bans", href: "/admin?tab=violations", icon: Stack },
   ];
 
-  // User Navigation Items (Home, Listings, Offers, Wallet)
+  // User Navigation Items (Home, Marketplace, Listings, Offers, Wallet)
   const userNav = [
     { label: "Dashboard Hub", href: "/dashboard", icon: SquaresFour },
+    { label: "Marketplace", href: "/marketplace", icon: Storefront },
     { label: "Listings", href: "/dashboard/sell", icon: Tag },
     { label: "Offers", href: "/dashboard/buy", icon: ShoppingBag },
     { label: "Wallet", href: "/dashboard/wallet", icon: Wallet },
@@ -93,24 +87,22 @@ export function DashboardLayout({
 
   const navItems = isAdmin ? adminNav : userNav;
 
-  // Mobile Bottom Pill Items (5 items exactly)
-  const mobilePillItems = [
+  // Mobile Bottom Pill Items (5 items: Home, Market, Sell, Offers, Wallet)
+  const mobilePillItems: Array<{
+    label: string;
+    href?: string;
+    action?: () => void;
+    icon: any;
+  }> = [
     { label: "Home", href: "/dashboard", icon: SquaresFour },
-    { label: "Listings", href: "/dashboard/sell", icon: Tag },
+    { label: "Market", href: "/marketplace", icon: Storefront },
+    { label: "Sell", href: "/dashboard/sell", icon: Tag },
     { label: "Offers", href: "/dashboard/buy", icon: ShoppingBag },
     { label: "Wallet", href: "/dashboard/wallet", icon: Wallet },
-    { label: "Account", action: () => openSettingsTab("account"), icon: User },
   ];
 
   return (
     <div className="min-h-screen bg-[#F8F9FA] flex flex-col text-stone-900 pb-20 lg:pb-0">
-      {/* Account Settings / Profile Modal */}
-      <AccountProfileModal
-        isOpen={isProfileModalOpen}
-        onClose={() => setIsProfileModalOpen(false)}
-        initialTab={activeProfileTab}
-      />
-
       <div className="flex-1 flex mx-auto w-full max-w-[1600px]">
         {/* DESKTOP SIDEBAR: Auto-collapsed icon rail, smoothly expands on hover */}
         {/* On Mobile: If isAdmin, acts as slide-out drawer. If regular user, hidden because of floating 5-icon bottom nav */}
@@ -124,18 +116,11 @@ export function DashboardLayout({
         >
           <div>
             {/* Brand Header */}
-            <div className="flex items-center justify-between p-4 border-b border-stone-100 h-16">
-              <Link href="/dashboard" className="flex items-center gap-3 overflow-hidden">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-white font-black text-lg shadow-sm">
-                  A
-                </div>
+            <div className="flex items-center justify-between p-3.5 border-b border-stone-100 h-16">
+              <Link href="/dashboard" className="flex items-center gap-2.5 overflow-hidden">
+                <img src="/icons/icon-192.png" alt="Akube9ja" className="h-9 w-9 rounded-xl object-contain shrink-0 shadow-xs" />
                 <div className="opacity-0 group-hover/sidebar:opacity-100 transition-opacity duration-200 whitespace-nowrap">
-                  <div className="text-base font-brand font-black text-stone-900 leading-tight">
-                    Akube<span className="text-brand-700">9ja</span>
-                  </div>
-                  <span className="text-[10px] font-semibold text-stone-400 uppercase tracking-wider block">
-                    {isAdmin ? "Admin Console" : "Marketplace"}
-                  </span>
+                  <AkubeLogo variant="on-light" size="sm" href="" />
                 </div>
               </Link>
               {isAdmin && isMobileSidebarOpen && (
@@ -179,8 +164,8 @@ export function DashboardLayout({
           {/* User profile footer row in sidebar */}
           <div className="p-3 border-t border-stone-100 bg-stone-50/60">
             <div className="flex items-center justify-between">
-              <button
-                onClick={() => setIsProfileModalOpen(true)}
+              <Link
+                href="/dashboard/settings/profile"
                 className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-80 transition-opacity"
               >
                 <div className="relative h-9 w-9 rounded-full overflow-hidden bg-brand-100 text-brand-800 font-bold text-xs flex items-center justify-center shrink-0 border border-brand-200">
@@ -191,14 +176,14 @@ export function DashboardLayout({
                   )}
                 </div>
                 <div className="min-w-0 opacity-0 group-hover/sidebar:opacity-100 transition-opacity duration-200 whitespace-nowrap">
-                  <div className="text-xs font-bold text-stone-900 truncate">
+                  <div className="text-xs font-semibold text-stone-900 truncate">
                     {user?.name || "Member"}
                   </div>
                   <div className="text-[10px] text-stone-400 truncate">
                     Settings &amp; Profile
                   </div>
                 </div>
-              </button>
+              </Link>
               <button
                 onClick={logout}
                 title="Sign out"
@@ -227,14 +212,9 @@ export function DashboardLayout({
               )}
 
               {/* Mobile-only logo */}
-              <Link href="/dashboard" className="flex items-center gap-2 lg:hidden">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-700 text-white font-black text-sm">
-                  A
-                </div>
-                <span className="text-base font-brand font-black text-stone-900">
-                  Akube<span className="text-brand-700">9ja</span>
-                </span>
-              </Link>
+              <div className="lg:hidden flex items-center">
+                <AkubeLogo variant="on-light" size="sm" href="/dashboard" />
+              </div>
 
               {/* Desktop Titles */}
               <div className="hidden lg:block">
@@ -311,29 +291,32 @@ export function DashboardLayout({
 
                     {/* Navigation Items */}
                     <div className="py-1">
-                      <button
-                        onClick={() => openSettingsTab("account")}
-                        className="w-full flex items-center gap-3 px-4 py-2 text-xs font-bold text-stone-700 hover:bg-stone-50 hover:text-brand-800 transition-colors text-left"
+                      <Link
+                        href="/dashboard/settings/profile"
+                        onClick={() => setIsAccountDropdownOpen(false)}
+                        className="w-full flex items-center gap-3 px-4 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 hover:text-brand-800 transition-colors text-left"
                       >
                         <User weight="bold" className="h-4 w-4 text-stone-400" />
                         <span>Account Management</span>
-                      </button>
+                      </Link>
 
-                      <button
-                        onClick={() => openSettingsTab("security")}
-                        className="w-full flex items-center gap-3 px-4 py-2 text-xs font-bold text-stone-700 hover:bg-stone-50 hover:text-brand-800 transition-colors text-left"
+                      <Link
+                        href="/dashboard/settings/security"
+                        onClick={() => setIsAccountDropdownOpen(false)}
+                        className="w-full flex items-center gap-3 px-4 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 hover:text-brand-800 transition-colors text-left"
                       >
                         <Key weight="bold" className="h-4 w-4 text-stone-400" />
-                        <span>Security &amp; Password</span>
-                      </button>
+                        <span>Security &amp; PIN</span>
+                      </Link>
 
-                      <button
-                        onClick={() => openSettingsTab("notifications")}
-                        className="w-full flex items-center gap-3 px-4 py-2 text-xs font-bold text-stone-700 hover:bg-stone-50 hover:text-brand-800 transition-colors text-left"
+                      <Link
+                        href="/dashboard/settings/notifications"
+                        onClick={() => setIsAccountDropdownOpen(false)}
+                        className="w-full flex items-center gap-3 px-4 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 hover:text-brand-800 transition-colors text-left"
                       >
                         <Bell weight="bold" className="h-4 w-4 text-stone-400" />
                         <span>Notifications &amp; Alerts</span>
-                      </button>
+                      </Link>
                     </div>
 
                     {/* Sign Out */}

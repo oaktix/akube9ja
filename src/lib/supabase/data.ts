@@ -143,9 +143,9 @@ export async function getLiveListingById(id: string): Promise<Listing | null> {
 
 export async function saveLiveListing(listing: Partial<Listing>): Promise<{ success: boolean; data?: any; error?: string }> {
   if (!isSupabaseConfigured()) {
-    return { 
-      success: false, 
-      error: "Supabase connection is not active. Please ensure NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY is configured." 
+    return {
+      success: false,
+      error: "Supabase connection is not active. Please ensure NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY is configured."
     };
   }
 
@@ -291,6 +291,7 @@ export interface WalletData {
   lifetimeSettledKobo: number;
   virtualAccountNumber: string;
   virtualBankName: string;
+  walletPin?: string;
 }
 
 export async function getLiveWallet(userId: string): Promise<WalletData | null> {
@@ -305,13 +306,14 @@ export async function getLiveWallet(userId: string): Promise<WalletData | null> 
       .single();
 
     if (error) {
-      // Wallet row may not exist yet — treat as zero balance
+      // Wallet row may not exist yet — initialize with zero balance and default PIN
       return {
         availableBalanceKobo: 0,
         escrowLockedKobo: 0,
         lifetimeSettledKobo: 0,
         virtualAccountNumber: "9921401823",
         virtualBankName: "Wema Bank",
+        walletPin: "1234",
       };
     }
 
@@ -321,10 +323,192 @@ export async function getLiveWallet(userId: string): Promise<WalletData | null> 
       lifetimeSettledKobo: data.lifetime_settled_kobo ?? 0,
       virtualAccountNumber: data.virtual_account_number ?? "9921401823",
       virtualBankName: data.virtual_bank_name ?? "Wema Bank",
+      walletPin: data.wallet_pin ?? "1234",
     };
   } catch (err: any) {
     console.error("Error fetching wallet:", err);
     return null;
+  }
+}
+
+/**
+ * Sets or updates the 4-digit security PIN for signing wallet transactions.
+ */
+export async function setLiveWalletPin(userId: string, pin: string): Promise<{ success: boolean; error?: string }> {
+  if (!isSupabaseConfigured()) return { success: false, error: "Database not configured." };
+
+  try {
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("wallets")
+      .upsert(
+        {
+          user_id: userId,
+          wallet_pin: pin.trim(),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id" }
+      );
+
+    if (error) throw error;
+    return { success: true };
+  } catch (err: any) {
+    console.error("Error setting wallet PIN:", err);
+    return { success: false, error: err.message };
+  }
+}
+
+/**
+ * Top up / prefund wallet balance (Mock / Simulated Bank Transfer deposit).
+ */
+export async function fundLiveWallet(userId: string, amountKobo: number): Promise<{ success: boolean; newBalanceKobo?: number; error?: string }> {
+  if (!isSupabaseConfigured()) return { success: false, error: "Database not configured." };
+
+  try {
+    const supabase = createClient();
+    const current = await getLiveWallet(userId);
+    const existingBalance = current?.availableBalanceKobo || 0;
+    const newBalance = existingBalance + amountKobo;
+
+    const { error } = await supabase
+      .from("wallets")
+      .upsert(
+        {
+          user_id: userId,
+          available_balance_kobo: newBalance,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id" }
+      );
+
+    if (error) throw error;
+
+    // Record ledger transaction
+    const ref = `DEP-${Date.now().toString().slice(-6)}`;
+    await supabase.from("ledger_transactions").insert({
+      transaction_ref: ref,
+      account: "Settlement Clearing Reserve",
+      debit_kobo: 0,
+      credit_kobo: amountKobo,
+      reference: `Instant Wallet Funding via Dedicated Bank Transfer`,
+    });
+
+    return { success: true, newBalanceKobo: newBalance };
+  } catch (err: any) {
+    console.error("Error funding wallet:", err);
+    return { success: false, error: err.message };
+  }
+}
+
+/**
+ * Creates live escrow payment directly from buyer's wallet to seller escrow.
+ * Requires 4-digit wallet PIN verification and sufficient wallet balance.
+ */
+export async function createLiveEscrowPayment(params: {
+  listingId: string;
+  listingTitle: string;
+  buyerId: string;
+  buyerName: string;
+  sellerId: string;
+  sellerName: string;
+  amountKobo: number;
+  walletPin: string;
+}): Promise<{ success: boolean; offerId?: string; otpCode?: string; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: "Database connection unavailable." };
+  }
+
+  try {
+    const supabase = createClient();
+    const { buyerId, sellerId, amountKobo, walletPin, listingId } = params;
+
+    // 1. Fetch buyer's wallet and verify PIN
+    const buyerWallet = await getLiveWallet(buyerId);
+    if (!buyerWallet) {
+      return { success: false, error: "Buyer wallet could not be retrieved." };
+    }
+
+    const expectedPin = buyerWallet.walletPin || "1234";
+    if (walletPin.trim() !== expectedPin) {
+      return { success: false, error: "Incorrect 4-digit Wallet PIN." };
+    }
+
+    // 2. Verify sufficient funds
+    if (buyerWallet.availableBalanceKobo < amountKobo) {
+      return {
+        success: false,
+        error: `Insufficient funds. Your wallet has ₦${(buyerWallet.availableBalanceKobo / 100).toLocaleString()}, but ₦${(amountKobo / 100).toLocaleString()} is required. Please fund your wallet.`,
+      };
+    }
+
+    // 3. Generate 6-digit collection OTP
+    const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+
+    // 4. Deduct available balance and increment escrow locked
+    const newAvailable = buyerWallet.availableBalanceKobo - amountKobo;
+    const newEscrowLocked = buyerWallet.escrowLockedKobo + amountKobo;
+
+    await supabase
+      .from("wallets")
+      .update({
+        available_balance_kobo: newAvailable,
+        escrow_locked_kobo: newEscrowLocked,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", buyerId);
+
+    // 5. Insert Offer row with status: 'in_collection'
+    const { data: offerData, error: offerErr } = await supabase
+      .from("offers")
+      .insert({
+        listing_id: listingId,
+        buyer_id: buyerId,
+        seller_id: sellerId,
+        amount_kobo: amountKobo,
+        original_price_kobo: amountKobo,
+        status: "in_collection",
+        otp_code: generatedOtp,
+      })
+      .select()
+      .single();
+
+    if (offerErr) throw offerErr;
+
+    // 6. Record in immutable double-entry ledger
+    const transRef = `TX-${offerData.id.slice(0, 8).toUpperCase()}`;
+    await supabase.from("ledger_transactions").insert([
+      {
+        transaction_ref: transRef,
+        offer_id: offerData.id,
+        account: "Buyer Funds Held in Escrow",
+        debit_kobo: amountKobo,
+        credit_kobo: 0,
+        reference: `ESCROW-LOCK-TX-${offerData.id.slice(0, 6).toUpperCase()}`,
+      },
+    ]);
+
+    // 7. Add audit system message to offer messages
+    await supabase.from("offer_messages").insert({
+      offer_id: offerData.id,
+      sender_id: buyerId,
+      sender_type: "system",
+      sender_name: "Akube9ja Settlement Ledger",
+      text: `🔒 Escrow payment of ₦${(amountKobo / 100).toLocaleString()} locked from buyer wallet. Seller physical address revealed. 6-Digit Handshake OTP [${generatedOtp}] issued to buyer.`,
+      message_type: "escrow_lock",
+      data: {
+        amountKobo,
+        otpCode: generatedOtp,
+      },
+    });
+
+    return {
+      success: true,
+      offerId: offerData.id,
+      otpCode: generatedOtp,
+    };
+  } catch (err: any) {
+    console.error("Error creating escrow payment:", err);
+    return { success: false, error: err.message || "Failed to execute escrow payment." };
   }
 }
 
@@ -382,13 +566,29 @@ export async function getLiveOfferById(offerId: string): Promise<import("@/lib/t
         *,
         listing:listings(id, title, images, price_kobo),
         buyer:profiles!offers_buyer_id_fkey(id, full_name),
-        seller:profiles!offers_seller_id_fkey(id, full_name),
+        seller:profiles!offers_seller_id_fkey(id, full_name, phone_number, house_number, area, landmark, city, state),
         messages:offer_messages(id, sender_type, sender_name, text, message_type, data, created_at)
       `)
       .eq("id", offerId)
       .single();
 
     if (error || !data) return null;
+
+    // Reveal seller exact location ONLY after paying into escrow (in_collection or completed)
+    const isEscrowLocked = data.status === "in_collection" || data.status === "completed" || data.status === "escrow_funded";
+    const sellerAddress = isEscrowLocked
+      ? {
+        houseNumber: data.seller?.house_number || "",
+        landmark: data.seller?.landmark || "",
+        area: data.seller?.area || "Ikeja",
+        city: data.seller?.city || "Lagos",
+        state: data.seller?.state || "Lagos",
+      }
+      : {
+        area: data.seller?.area || "Ikeja",
+        city: data.seller?.city || "Lagos",
+        state: data.seller?.state || "Lagos",
+      };
 
     return {
       id: data.id,
@@ -397,6 +597,7 @@ export async function getLiveOfferById(offerId: string): Promise<import("@/lib/t
       listingImage: data.listing?.images?.[0] ?? "",
       sellerId: data.seller_id,
       sellerName: data.seller?.full_name ?? "Seller",
+      sellerAddress,
       buyerId: data.buyer_id,
       buyerName: data.buyer?.full_name ?? "Buyer",
       amountKobo: data.amount_kobo,
@@ -435,16 +636,17 @@ export async function updateLiveProfile(userId: string, profileData: any) {
     const { data, error } = await supabase
       .from("profiles")
       .update({
-        full_name: profileData.name,
-        phone_number: profileData.phone,
-        avatar_url: profileData.avatar,
-        house_number: profileData.address?.houseNumber,
-        area: profileData.address?.area,
-        landmark: profileData.address?.landmark,
-        city: profileData.address?.city,
-        state: profileData.address?.state,
-        is_nin_verified: profileData.isNinVerified,
-        nin: profileData.nin,
+        ...(profileData.name !== undefined && { full_name: profileData.name }),
+        ...(profileData.phone !== undefined && { phone_number: profileData.phone }),
+        ...(profileData.avatar !== undefined && { avatar_url: profileData.avatar }),
+        ...(profileData.address?.houseNumber !== undefined && { house_number: profileData.address?.houseNumber }),
+        ...(profileData.address?.area !== undefined && { area: profileData.address?.area }),
+        ...(profileData.address?.landmark !== undefined && { landmark: profileData.address?.landmark }),
+        ...(profileData.address?.city !== undefined && { city: profileData.address?.city }),
+        ...(profileData.address?.state !== undefined && { state: profileData.address?.state }),
+        ...(profileData.isNinVerified !== undefined && { is_nin_verified: profileData.isNinVerified }),
+        ...(profileData.nin !== undefined && { nin: profileData.nin }),
+        ...(profileData.walletPin !== undefined && { wallet_pin: profileData.walletPin }),
       })
       .eq("id", userId)
       .select()

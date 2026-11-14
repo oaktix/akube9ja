@@ -101,10 +101,10 @@ export default function MarketplacePage() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-stone-200 pb-5">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl sm:text-3xl font-black text-stone-900">
+            <h1 className="text-2xl sm:text-3xl font-semibold text-stone-900">
               Marketplace Catalog
             </h1>
-            <span className="rounded-full bg-brand-100 px-2.5 py-0.5 text-xs font-bold text-brand-800">
+            <span className="rounded-full bg-brand-100 px-2.5 py-0.5 text-xs font-semibold text-brand-800">
               {filteredListings.length} Active Items
             </span>
           </div>
@@ -113,11 +113,11 @@ export default function MarketplacePage() {
           </p>
         </div>
 
-        {/* View toggles & Filter button (Figma Catalog controls) */}
+        {/* View toggles & Filter button */}
         <div className="flex items-center gap-2.5">
           <button
             onClick={() => setIsFilterOpen(true)}
-            className="flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-bold text-stone-800 shadow-sm hover:border-brand-600 hover:text-brand-700 transition-colors"
+            className="flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-medium text-stone-800 shadow-xs hover:border-brand-600 hover:text-brand-700 transition-colors active:scale-[0.98]"
           >
             <SlidersHorizontal className="h-4 w-4 text-brand-700" />
             <span>Filters</span>
@@ -131,7 +131,7 @@ export default function MarketplacePage() {
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-800 shadow-sm focus:outline-none focus:border-brand-700"
+              className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-medium text-stone-800 shadow-xs focus:outline-none focus:border-brand-700"
             >
               <option value="newest">Sort: Newest</option>
               <option value="price_asc">Price: Low to High</option>
@@ -141,10 +141,10 @@ export default function MarketplacePage() {
           </div>
 
           {/* Grid vs List toggle */}
-          <div className="flex items-center rounded-xl border border-stone-200 bg-white p-1 shadow-sm">
+          <div className="flex items-center rounded-xl border border-stone-200 bg-white p-1 shadow-xs">
             <button
               onClick={() => setLayout("grid")}
-              className={`rounded-lg p-1.5 transition-colors ${layout === "grid"
+              className={`rounded-lg p-1.5 transition-colors active:scale-[0.95] ${layout === "grid"
                 ? "bg-brand-50 text-brand-700"
                 : "text-stone-400 hover:text-stone-700"
                 }`}
@@ -154,7 +154,7 @@ export default function MarketplacePage() {
             </button>
             <button
               onClick={() => setLayout("list")}
-              className={`rounded-lg p-1.5 transition-colors ${layout === "list"
+              className={`rounded-lg p-1.5 transition-colors active:scale-[0.95] ${layout === "list"
                 ? "bg-brand-50 text-brand-700"
                 : "text-stone-400 hover:text-stone-700"
                 }`}

@@ -14,6 +14,7 @@ import {
 } from "@phosphor-icons/react";
 import { useAuth } from "@/context/AuthContext";
 import { SEEDED_ACCOUNTS } from "@/lib/users";
+import { AkubeLogo } from "@/components/ui/AkubeLogo";
 
 function LoginForm() {
   const router = useRouter();
@@ -29,13 +30,13 @@ function LoginForm() {
   const [errorMessage, setErrorMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setErrorMessage("");
 
-    setTimeout(() => {
-      const res = loginWithCredentials(email, password);
+    try {
+      const res = await loginWithCredentials(email, password);
       setIsLoading(false);
 
       if (res.success) {
@@ -48,7 +49,10 @@ function LoginForm() {
       } else {
         setErrorMessage(res.error || "Invalid credentials.");
       }
-    }, 400);
+    } catch {
+      setIsLoading(false);
+      setErrorMessage("An unexpected error occurred during login.");
+    }
   };
 
   const handleSelectAccount = (seededEmail: string, seededPass: string) => {
@@ -61,16 +65,9 @@ function LoginForm() {
     <div className="min-h-[85vh] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
       {/* Centered Payce-style card */}
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        {/* Brand Lockup */}
+        {/* Brand Logo */}
         <div className="flex justify-center">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-700 text-white font-black text-xl shadow-md group-hover:bg-brand-800 transition-colors">
-              A
-            </div>
-            <span className="text-2xl font-brand font-black tracking-tight text-stone-900">
-              Akube<span className="text-brand-700">9ja</span>
-            </span>
-          </Link>
+          <AkubeLogo variant="on-light" size="lg" href="/" />
         </div>
 
         <h2 className="mt-6 text-center text-2xl sm:text-3xl font-black tracking-tight text-stone-900">

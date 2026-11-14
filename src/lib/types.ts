@@ -28,6 +28,13 @@ export interface SellerProfile {
   reviewCount: number;
   completedTransactions: number;
   responseRate: string;
+  address?: {
+    houseNumber?: string;
+    landmark?: string;
+    area?: string;
+    city?: string;
+    state?: string;
+  };
 }
 
 export interface Listing {
@@ -97,6 +104,13 @@ export interface Offer {
   updatedAt: string;
   otpCode?: string;
   isOtpVerified?: boolean;
+  sellerAddress?: {
+    houseNumber?: string;
+    landmark?: string;
+    area?: string;
+    city?: string;
+    state?: string;
+  };
   messages: TransactionAuditMessage[];
 }
 

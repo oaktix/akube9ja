@@ -147,12 +147,11 @@ export function TransactionChatModal({
       id: `sys-escrow-${Date.now()}`,
       sender: "system",
       senderName: "Akube9ja Escrow Bot",
-      text: `🔒 Payment Protection Deposit Confirmed: ${formatNaira(offer.amountKobo)} received (Wema Bank 9921401823). Collection OTP generated for Buyer. Physical meeting location and schedule unlocked.`,
+      text: `🔒 Payment Protection Confirmed: ${formatNaira(offer.amountKobo)} transferred from Buyer wallet into escrow custody. Seller physical address unlocked. Collection OTP issued to Buyer.`,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       type: "escrow_lock",
       data: {
         amountKobo: offer.amountKobo,
-        virtualAccount: "9921401823 (Wema Bank)",
         otpCode: generatedOtp,
       },
     };
@@ -258,18 +257,35 @@ export function TransactionChatModal({
           </button>
         </div>
 
-        {/* Address Privacy Alert Banner */}
-        <div className="bg-emerald-50/80 border-b border-emerald-100 px-5 py-2 flex items-center justify-between text-[11px] text-emerald-900">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
-            <span>
-              <strong>Privacy Guard:</strong> House numbers &amp; exact landmarks are strictly protected and confidential. Only Area &amp; City are public.
+        {/* Address Privacy Alert Banner / Revealed Location */}
+        {currentStatus === "in_collection" || currentStatus === "escrow_funded" ? (
+          <div className="bg-emerald-50 border-b border-emerald-200 px-5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-emerald-900">
+              <ShieldCheck className="h-4 w-4 text-emerald-700 shrink-0" />
+              <span>
+                <strong>Seller Handover Address (Unlocked):</strong>{" "}
+                {offer.sellerAddress?.houseNumber || "Block 4, Flat B"},{" "}
+                {offer.sellerAddress?.landmark ? `${offer.sellerAddress.landmark}, ` : "Behind Slot Tech Hub, "}
+                {offer.sellerAddress?.area || "Ikeja"}, {offer.sellerAddress?.state || "Lagos"}
+              </span>
+            </div>
+            <span className="text-[10px] bg-emerald-200/80 text-emerald-900 font-bold px-2 py-0.5 rounded shrink-0 self-start sm:self-auto">
+              Verified Location Unlocked
             </span>
           </div>
-          <span className="font-mono text-[10px] text-emerald-700 font-bold shrink-0 hidden sm:inline">
-            100% Protected Payment
-          </span>
-        </div>
+        ) : (
+          <div className="bg-emerald-50/80 border-b border-emerald-100 px-5 py-2 flex items-center justify-between text-[11px] text-emerald-900">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+              <span>
+                <strong>Privacy Guard:</strong> Seller&apos;s physical address is hidden until payment is locked in escrow.
+              </span>
+            </div>
+            <span className="font-mono text-[10px] text-emerald-700 font-bold shrink-0 hidden sm:inline">
+              100% Protected Payment
+            </span>
+          </div>
+        )}
 
         {/* Non-blocking feedback toast for One-Tap Go */}
         {feedbackToast && (

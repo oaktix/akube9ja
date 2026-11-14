@@ -3,6 +3,8 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { SEEDED_ACCOUNTS, SeededAccount, UserAddress } from "@/lib/users";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/data";
 
 export type UserRole = "guest" | "user" | "verified_user" | "verified_seller" | "admin";
 
@@ -12,8 +14,8 @@ export interface AuthContextType {
   isAuthenticated: boolean;
   isNinVerified: boolean;
   isAdmin: boolean;
-  loginWithCredentials: (email: string, password: string) => { success: boolean; error?: string };
-  signup: (userData: { name: string; email: string; phone: string; address?: UserAddress }) => void;
+  loginWithCredentials: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  signup: (userData: { name: string; email: string; phone: string; password?: string; address?: UserAddress }) => Promise<{ success: boolean; error?: string }>;
   updateProfile: (updates: {
     name?: string;
     avatar?: string;
@@ -60,8 +62,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isNinVerified = currentUser?.isNinVerified || false;
   const isAdmin = currentUser?.role === "admin";
 
-  const loginWithCredentials = (email: string, password: string) => {
+  const loginWithCredentials = async (email: string, password: string) => {
     const cleanEmail = email.toLowerCase().trim();
+
+    // 1. Check seeded demo accounts first for instant test convenience
     const found = SEEDED_ACCOUNTS.find(
       (acc) => acc.email.toLowerCase() === cleanEmail && acc.password === password
     );
@@ -71,17 +75,112 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return { success: true };
     }
 
+    // 2. Attempt Live Supabase Authentication
+    if (isSupabaseConfigured()) {
+      try {
+        const supabase = createClient();
+        const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
+
+        if (authError) {
+          return { success: false, error: authError.message };
+        }
+
+        if (authData.user) {
+          // Fetch user profile from Supabase
+          const { data: profile } = await supabase
+            .from("profiles")
+            .select("*")
+            .eq("id", authData.user.id)
+            .single();
+
+          const mappedUser: SeededAccount = {
+            id: authData.user.id,
+            email: authData.user.email || cleanEmail,
+            password: "●●●●●●●●",
+            name: profile?.full_name || authData.user.user_metadata?.full_name || cleanEmail.split("@")[0],
+            phone: profile?.phone_number || authData.user.user_metadata?.phone || "",
+            role: (profile?.role === "admin" ? "admin" : profile?.role === "verified_seller" ? "verified_seller" : profile?.is_nin_verified ? "verified_user" : "user"),
+            isNinVerified: profile?.is_nin_verified ?? false,
+            isBvnVerified: profile?.is_bvn_verified ?? false,
+            avatar: profile?.avatar_url || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80",
+            address: {
+              houseNumber: profile?.house_number || "",
+              landmark: profile?.landmark || "",
+              area: profile?.area || "Ikeja",
+              city: profile?.city || "Lagos",
+              state: profile?.state || "Lagos",
+            },
+            notificationsEnabled: true,
+            createdAt: profile?.created_at || new Date().toISOString(),
+          };
+
+          setCurrentUser(mappedUser);
+          return { success: true };
+        }
+      } catch (err: any) {
+        console.error("Live Supabase login error:", err);
+      }
+    }
+
     return {
       success: false,
       error: "Invalid email or password. Please check your credentials.",
     };
   };
 
-  const signup = (userData: { name: string; email: string; phone: string; address?: UserAddress }) => {
+  const signup = async (userData: { name: string; email: string; phone: string; password?: string; address?: UserAddress }) => {
+    const password = userData.password || "Password123!";
+    let userId = `usr-${Date.now()}`;
+
+    // Live Supabase signup if configured
+    if (isSupabaseConfigured()) {
+      try {
+        const supabase = createClient();
+        const { data: authData, error: authErr } = await supabase.auth.signUp({
+          email: userData.email.trim(),
+          password,
+          options: {
+            data: {
+              full_name: userData.name,
+              phone: userData.phone,
+            },
+          },
+        });
+
+        if (!authErr && authData.user) {
+          userId = authData.user.id;
+
+          // Upsert profile
+          await supabase.from("profiles").upsert({
+            id: userId,
+            full_name: userData.name,
+            email: userData.email.trim(),
+            phone_number: userData.phone,
+            role: "buyer",
+            is_nin_verified: false,
+            is_bvn_verified: false,
+          }, { onConflict: "id" });
+
+          // Upsert wallet
+          await supabase.from("wallets").upsert({
+            user_id: userId,
+            available_balance_kobo: 0,
+            escrow_locked_kobo: 0,
+            wallet_pin: "1234",
+          }, { onConflict: "user_id" });
+        }
+      } catch (err) {
+        console.error("Live Supabase signup exception:", err);
+      }
+    }
+
     const newAccount: SeededAccount = {
-      id: `usr-${Date.now()}`,
+      id: userId,
       email: userData.email,
-      password: "Password123!",
+      password,
       name: userData.name,
       phone: userData.phone,
       role: "user",
@@ -100,6 +199,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     setCurrentUser(newAccount);
+    return { success: true };
   };
 
   const updateProfile = (updates: {
