@@ -45,8 +45,8 @@ export default function WalletPage() {
   const [availableBalanceKobo, setAvailableBalanceKobo] = useState(0);
   const [escrowLockedKobo, setEscrowLockedKobo] = useState(0);
   const [lifetimeSettledKobo, setLifetimeSettledKobo] = useState(0);
-  const [virtualAccountNumber, setVirtualAccountNumber] = useState("â€”");
-  const [virtualBankName, setVirtualBankName] = useState("â€”");
+  const [virtualAccountNumber, setVirtualAccountNumber] = useState("—");
+  const [virtualBankName, setVirtualBankName] = useState("—");
   const [ledgerEntries, setLedgerEntries] = useState<LiveLedgerEntry[]>([]);
 
   // First-Time BVN Final Check Verification State
@@ -343,10 +343,10 @@ export default function WalletPage() {
 
             <div className="flex flex-wrap gap-2 pt-1">
               {[
-                { label: "â‚¦50,000", kobo: 5000000 },
-                { label: "â‚¦200,000", kobo: 20000000 },
-                { label: "â‚¦500,000", kobo: 50000000 },
-                { label: "â‚¦1,000,000", kobo: 100000000 },
+                { label: "₦50,000", kobo: 5000000 },
+                { label: "₦200,000", kobo: 20000000 },
+                { label: "₦500,000", kobo: 50000000 },
+                { label: "₦1,000,000", kobo: 100000000 },
               ].map((amt) => (
                 <button
                   key={amt.label}
@@ -375,9 +375,9 @@ export default function WalletPage() {
             <form onSubmit={handleWithdraw} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-stone-700">Withdrawal Amount (â‚¦)</label>
+                  <label className="text-xs font-medium text-stone-700">Withdrawal Amount (₦)</label>
                   <div className="relative">
-                    <span className="absolute left-3.5 top-2.5 text-xs font-semibold text-stone-400">â‚¦</span>
+                    <span className="absolute left-3.5 top-2.5 text-xs font-semibold text-stone-400">₦</span>
                     <input
                       type="number"
                       max={availableBalanceKobo / 100}
@@ -510,10 +510,10 @@ export default function WalletPage() {
                           {entry.account}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono text-rose-600">
-                          {entry.debitKobo > 0 ? formatNaira(entry.debitKobo) : "â€”"}
+                          {entry.debitKobo > 0 ? formatNaira(entry.debitKobo) : "—"}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono text-emerald-700 font-semibold">
-                          {entry.creditKobo > 0 ? formatNaira(entry.creditKobo) : "â€”"}
+                          {entry.creditKobo > 0 ? formatNaira(entry.creditKobo) : "—"}
                         </td>
                       </tr>
                     ))
@@ -552,7 +552,7 @@ export default function WalletPage() {
                 <div className="rounded-[14px] border border-[#e0e0e0] bg-[#fafafc] p-4 space-y-1">
                   <span className="text-[10px] font-medium uppercase text-stone-400 block">Verified Legal Name (from NIMC/NIN)</span>
                   <span className="text-xs font-semibold text-[#1d1d1f] block">{user?.name || "Emeka Okafor"}</span>
-                  <span className="text-[10px] text-emerald-700 font-medium block">âœ“ Matches NIMC Records</span>
+                  <span className="text-[10px] text-emerald-700 font-medium block">✓ Matches NIMC Records</span>
                 </div>
 
                 <form onSubmit={handleVerifyBvnAndPayout} className="space-y-4">

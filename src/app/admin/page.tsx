@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -50,17 +50,17 @@ export default function AdminPage() {
           </div>
 
           <div className="pt-2 space-y-2">
-            <button
-              onClick={() => switchRole("admin")}
-              className="w-full rounded-full bg-brand-700 py-3 text-xs font-medium text-white hover:bg-brand-800 transition-all active:scale-[0.95]"
-            >
-              Switch Role to Super Admin (1-Click Test)
-            </button>
             <Link
-              href="/login?redirect=/admin"
+              href="/admin/login"
+              className="w-full inline-block rounded-full bg-[#1d1d1f] py-3 text-xs font-semibold text-white hover:bg-black transition-all active:scale-[0.95]"
+            >
+              Sign In via Admin Portal
+            </Link>
+            <Link
+              href="/dashboard"
               className="w-full inline-block rounded-full border border-stone-200 py-3 text-xs font-medium text-stone-700 hover:bg-stone-50 transition-all active:scale-[0.95]"
             >
-              Sign In with Admin Credentials
+              Return to User Dashboard
             </Link>
           </div>
         </div>

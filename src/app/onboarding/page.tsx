@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -11,14 +11,11 @@ import {
   MapPin,
   CheckCircle,
   ArrowRight,
-  Clock,
   Lock,
-  Buildings,
   Sparkle,
   UploadSimple,
   EnvelopeSimple,
-  UserCheck,
-  WarningCircle,
+  Warning,
   Key
 } from "@phosphor-icons/react";
 import { NIGERIAN_STATES } from "@/lib/data";
@@ -30,27 +27,21 @@ import { AkubeLogo } from "@/components/ui/AkubeLogo";
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const { user, signup, updateProfile, switchRole } = useAuth();
+  const { user, updateProfile, switchRole } = useAuth();
 
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
 
-  // Step 5: Wallet PIN
-  const [newPin, setNewPin] = useState("");
-  const [confirmPin, setConfirmPin] = useState("");
-  const [walletPinError, setWalletPinError] = useState("");
-  const [isSavingPin, setIsSavingPin] = useState(false);
-
   // Step 1: Info & Role
   const [formData, setFormData] = useState({
-    name: user?.name || "Babatunde Adeyemi",
-    email: user?.email || "babatunde@example.com",
-    phone: user?.phone || "08031234567",
+    name: user?.name || "",
+    email: user?.email || "",
+    phone: user?.phone || "",
     role: "both" as "buy" | "sell" | "both",
   });
+  const [step1Error, setStep1Error] = useState("");
 
   // Step 2: Email OTP
   const [emailOtp, setEmailOtp] = useState("");
-  const [isOtpVerified, setIsOtpVerified] = useState(false);
   const [otpError, setOtpError] = useState("");
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [mockEmailCode, setMockEmailCode] = useState<string | null>(null);
@@ -64,15 +55,23 @@ export default function OnboardingPage() {
   const [ninNumber, setNinNumber] = useState("");
   const [isVerifyingNin, setIsVerifyingNin] = useState(false);
   const [ninVerified, setNinVerified] = useState(false);
+  const [step3Error, setStep3Error] = useState("");
 
   // Step 4: Address
   const [address, setAddress] = useState<UserAddress>({
-    houseNumber: "Flat 4, Block B",
-    landmark: "Opposite Ikeja Medical Centre",
-    area: "Ikeja GRA",
-    city: "Ikeja",
+    houseNumber: "",
+    landmark: "",
+    area: "",
+    city: "",
     state: "Lagos",
   });
+  const [addressError, setAddressError] = useState("");
+
+  // Step 5: Wallet PIN
+  const [newPin, setNewPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
+  const [walletPinError, setWalletPinError] = useState("");
+  const [isSavingPin, setIsSavingPin] = useState(false);
 
   // Send verification email via Delivrie (or mock)
   const sendVerificationCode = async (emailAddr: string, recipientName: string) => {
@@ -96,7 +95,6 @@ export default function OnboardingPage() {
         setOtpError(data.error || "Could not send verification email");
       }
     } catch {
-      // Fallback in case of network issue
       setMockEmailCode("719402");
       setIsMockMode(true);
     } finally {
@@ -104,9 +102,25 @@ export default function OnboardingPage() {
     }
   };
 
-  const handleProceedToEmailStep = async () => {
+  const handleProceedToEmailStep = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStep1Error("");
+
+    if (!formData.name.trim() || formData.name.trim().split(" ").length < 2) {
+      setStep1Error("Please enter your full legal name (first and last name).");
+      return;
+    }
+    if (!formData.email.trim() || !formData.email.includes("@")) {
+      setStep1Error("Please enter a valid email address.");
+      return;
+    }
+    if (!/^[0-9]{10,11}$/.test(formData.phone.replace(/\s/g, ""))) {
+      setStep1Error("Please enter a valid 10-11 digit Nigerian phone number.");
+      return;
+    }
+
     setStep(2);
-    await sendVerificationCode(formData.email, formData.name);
+    await sendVerificationCode(formData.email.trim(), formData.name.trim());
   };
 
   // Handle Step 2 Email OTP
@@ -114,7 +128,6 @@ export default function OnboardingPage() {
     e.preventDefault();
     const validCodes = [mockEmailCode, "719402"].filter(Boolean);
     if (validCodes.includes(emailOtp.trim()) || (isMockMode && emailOtp.length === 6)) {
-      setIsOtpVerified(true);
       setOtpError("");
       setStep(3);
     } else {
@@ -125,11 +138,21 @@ export default function OnboardingPage() {
   // Handle Step 3 NIN
   const handleVerifyNin = (e: React.FormEvent) => {
     e.preventDefault();
+    setStep3Error("");
+
+    if (!avatarPreview) {
+      setStep3Error("Please upload a clear profile photo before proceeding.");
+      return;
+    }
+    if (ninNumber.length !== 11) {
+      setStep3Error("NIN must be exactly 11 digits.");
+      return;
+    }
+
     setIsVerifyingNin(true);
     setTimeout(() => {
       setIsVerifyingNin(false);
       setNinVerified(true);
-      // Promote user to verified role in auth context
       switchRole("verified_user");
     }, 1200);
   };
@@ -137,10 +160,33 @@ export default function OnboardingPage() {
   // Handle Step 4 Address Submission
   const handleSaveAddress = (e: React.FormEvent) => {
     e.preventDefault();
+    setAddressError("");
+
+    if (!address.houseNumber.trim()) {
+      setAddressError("House or flat number is mandatory.");
+      return;
+    }
+    if (!address.landmark.trim()) {
+      setAddressError("Nearest landmark is mandatory for secure handover.");
+      return;
+    }
+    if (!address.area.trim()) {
+      setAddressError("Area / neighbourhood is mandatory.");
+      return;
+    }
+    if (!address.city.trim()) {
+      setAddressError("City / LGA is mandatory.");
+      return;
+    }
+    if (!address.state.trim()) {
+      setAddressError("State is mandatory.");
+      return;
+    }
+
     updateProfile({
-      name: formData.name,
-      email: formData.email,
-      phone: formData.phone,
+      name: formData.name.trim(),
+      email: formData.email.trim(),
+      phone: formData.phone.trim(),
       avatar: avatarPreview,
       address,
     });
@@ -205,20 +251,27 @@ export default function OnboardingPage() {
 
         {/* STEP 1: INFO & ROLE SELECTION */}
         {step === 1 && (
-          <div className="space-y-6">
+          <form onSubmit={handleProceedToEmailStep} className="space-y-6">
             <div>
               <h2 className="text-2xl font-semibold text-stone-900 tracking-tight">
                 Let&apos;s Get You Set Up
               </h2>
               <p className="text-xs text-stone-500 mt-1">
-                Enter your basic contact details and choose how you plan to use Akube9ja.
+                Enter your basic contact details and choose how you plan to use Akube9ja. All fields are mandatory.
               </p>
             </div>
+
+            {step1Error && (
+              <div className="flex items-start gap-2 rounded-[12px] border border-rose-200 bg-rose-50 px-3.5 py-2.5">
+                <Warning className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" weight="fill" />
+                <p className="text-xs text-rose-700 font-medium">{step1Error}</p>
+              </div>
+            )}
 
             <div className="space-y-4">
               <div>
                 <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-1">
-                  Full Legal Name
+                  Full Legal Name <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -226,7 +279,7 @@ export default function OnboardingPage() {
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   placeholder="e.g. Babatunde Adeyemi"
-                  className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-3 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none"
+                  className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-3 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none transition-colors"
                 />
                 <p className="text-[10px] text-stone-400 mt-1">
                   Must match the name on your National Identity Number (NIN).
@@ -236,34 +289,36 @@ export default function OnboardingPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-1">
-                    Email Address
+                    Email Address <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="email"
                     required
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-3 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none"
+                    placeholder="name@example.com"
+                    className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-3 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none transition-colors"
                   />
                 </div>
 
                 <div>
                   <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-1">
-                    Phone Number
+                    Phone Number <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="tel"
                     required
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-3 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none"
+                    placeholder="08012345678"
+                    className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-3 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none transition-colors"
                   />
                 </div>
               </div>
 
               <div>
                 <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-2">
-                  Select Primary Marketplace Intent
+                  Select Primary Marketplace Intent <span className="text-rose-500">*</span>
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {[
@@ -278,10 +333,11 @@ export default function OnboardingPage() {
                         key={roleOption.id}
                         type="button"
                         onClick={() => setFormData({ ...formData, role: roleOption.id as any })}
-                        className={`rounded-[18px] border p-4 text-left transition-all active:scale-[0.98] ${isSelected
+                        className={`rounded-[18px] border p-4 text-left transition-all active:scale-[0.98] ${
+                          isSelected
                             ? "border-2 border-brand-700 bg-brand-50/50 shadow-sm"
                             : "border-stone-200 hover:bg-stone-50"
-                          }`}
+                        }`}
                       >
                         <Icon className="h-5 w-5 text-brand-700 mb-2" />
                         <div className="text-xs font-bold text-stone-900">{roleOption.title}</div>
@@ -294,14 +350,14 @@ export default function OnboardingPage() {
             </div>
 
             <button
-              onClick={handleProceedToEmailStep}
+              type="submit"
               disabled={isSendingEmail}
               className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-700 py-3.5 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-50 transition-all active:scale-[0.95]"
             >
               <span>{isSendingEmail ? "Sending Verification Email..." : "Continue to Email Confirmation"}</span>
               <ArrowRight className="h-4 w-4" />
             </button>
-          </div>
+          </form>
         )}
 
         {/* STEP 2: EMAIL OTP CONFIRMATION */}
@@ -352,7 +408,7 @@ export default function OnboardingPage() {
 
             <div className="max-w-xs mx-auto space-y-2">
               <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block text-center">
-                Enter 6-Digit Email Code
+                Enter 6-Digit Email Code <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
@@ -408,18 +464,25 @@ export default function OnboardingPage() {
               </p>
             </div>
 
+            {step3Error && (
+              <div className="flex items-start gap-2 rounded-[12px] border border-rose-200 bg-rose-50 px-3.5 py-2.5">
+                <Warning className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" weight="fill" />
+                <p className="text-xs text-rose-700 font-medium">{step3Error}</p>
+              </div>
+            )}
+
             {/* Profile Photo Upload Requirement */}
             <div className="rounded-[18px] border border-stone-200 bg-stone-50 p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div>
                   <h4 className="text-xs font-bold text-stone-900">
-                    Required: Upload Clear Face Picture
+                    Mandatory: Clear Face Photo <span className="text-rose-500">*</span>
                   </h4>
                   <p className="text-[11px] text-stone-500">
                     Sellers and buyers must have a real profile photo for safety during physical collection.
                   </p>
                 </div>
-                <ShimmerBadge text="Required" variant="terracotta" />
+                <ShimmerBadge text="Mandatory" variant="terracotta" />
               </div>
 
               <div className="flex items-center gap-4 pt-1">
@@ -438,6 +501,7 @@ export default function OnboardingPage() {
                         const file = e.target.files?.[0];
                         if (file) {
                           setAvatarPreview(URL.createObjectURL(file));
+                          setStep3Error("");
                         }
                       }}
                     />
@@ -483,7 +547,7 @@ export default function OnboardingPage() {
 
                 <div>
                   <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-1">
-                    Enter Your 11-Digit NIN
+                    Enter Your 11-Digit NIN <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
@@ -491,8 +555,11 @@ export default function OnboardingPage() {
                     required
                     placeholder="e.g. 58219401823"
                     value={ninNumber}
-                    onChange={(e) => setNinNumber(e.target.value.replace(/\D/g, ""))}
-                    className="w-full text-center text-xl font-mono font-black tracking-widest rounded-[14px] border border-stone-300 bg-white py-3 text-stone-900 focus:border-brand-700 focus:outline-none"
+                    onChange={(e) => {
+                      setNinNumber(e.target.value.replace(/\D/g, ""));
+                      setStep3Error("");
+                    }}
+                    className="w-full text-center text-xl font-mono font-semibold tracking-widest rounded-[14px] border border-stone-300 bg-white py-3 text-stone-900 focus:border-brand-700 focus:outline-none"
                   />
                   <p className="text-[10px] text-stone-400 mt-1 text-center">
                     Dial *346# on your registered SIM to retrieve your NIN.
@@ -529,9 +596,16 @@ export default function OnboardingPage() {
                 </h2>
               </div>
               <p className="text-xs text-stone-500 mt-1">
-                Enter your physical location. Crucial privacy guarantee: Only Area, City, and State are ever visible in public.
+                Enter your physical location. Crucial privacy guarantee: Only Area, City, and State are ever visible in public. All fields are mandatory.
               </p>
             </div>
+
+            {addressError && (
+              <div className="flex items-start gap-2 rounded-[12px] border border-rose-200 bg-rose-50 px-3.5 py-2.5">
+                <Warning className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" weight="fill" />
+                <p className="text-xs text-rose-700 font-medium">{addressError}</p>
+              </div>
+            )}
 
             {/* Privacy Alert Box */}
             <div className="rounded-[18px] border border-brand-200 bg-brand-50/60 p-4 text-xs text-brand-900 space-y-1">
@@ -550,7 +624,7 @@ export default function OnboardingPage() {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-medium uppercase tracking-wider text-stone-500">
-                      House / Flat Number
+                      House / Flat Number <span className="text-rose-500">*</span>
                     </label>
                     <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">
                       Private
@@ -561,8 +635,11 @@ export default function OnboardingPage() {
                     required
                     placeholder="e.g. No. 14B or Flat 2"
                     value={address.houseNumber}
-                    onChange={(e) => setAddress({ ...address, houseNumber: e.target.value })}
-                    className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-2.5 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none"
+                    onChange={(e) => {
+                      setAddress({ ...address, houseNumber: e.target.value });
+                      setAddressError("");
+                    }}
+                    className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-2.5 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none transition-colors"
                   />
                 </div>
 
@@ -570,7 +647,7 @@ export default function OnboardingPage() {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-medium uppercase tracking-wider text-stone-500">
-                      Nearest Landmark
+                      Nearest Landmark <span className="text-rose-500">*</span>
                     </label>
                     <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">
                       Private
@@ -581,8 +658,11 @@ export default function OnboardingPage() {
                     required
                     placeholder="e.g. Near Slot Building"
                     value={address.landmark}
-                    onChange={(e) => setAddress({ ...address, landmark: e.target.value })}
-                    className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-2.5 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none"
+                    onChange={(e) => {
+                      setAddress({ ...address, landmark: e.target.value });
+                      setAddressError("");
+                    }}
+                    className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-2.5 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none transition-colors"
                   />
                 </div>
               </div>
@@ -591,7 +671,7 @@ export default function OnboardingPage() {
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-xs font-medium uppercase tracking-wider text-stone-500">
-                    Area / Neighbourhood
+                    Area / Neighbourhood <span className="text-rose-500">*</span>
                   </label>
                   <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
                     Shown Publicly
@@ -602,8 +682,11 @@ export default function OnboardingPage() {
                   required
                   placeholder="e.g. Computer Village, Lekki Phase 1, Bodija"
                   value={address.area}
-                  onChange={(e) => setAddress({ ...address, area: e.target.value })}
-                  className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-2.5 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none"
+                  onChange={(e) => {
+                    setAddress({ ...address, area: e.target.value });
+                    setAddressError("");
+                  }}
+                  className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-2.5 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none transition-colors"
                 />
               </div>
 
@@ -612,7 +695,7 @@ export default function OnboardingPage() {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-medium uppercase tracking-wider text-stone-500">
-                      City / LGA
+                      City / LGA <span className="text-rose-500">*</span>
                     </label>
                     <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
                       Shown Publicly
@@ -623,8 +706,11 @@ export default function OnboardingPage() {
                     required
                     placeholder="e.g. Ikeja, Ibadan, Port Harcourt"
                     value={address.city}
-                    onChange={(e) => setAddress({ ...address, city: e.target.value })}
-                    className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-2.5 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none"
+                    onChange={(e) => {
+                      setAddress({ ...address, city: e.target.value });
+                      setAddressError("");
+                    }}
+                    className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-2.5 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none transition-colors"
                   />
                 </div>
 
@@ -632,7 +718,7 @@ export default function OnboardingPage() {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-medium uppercase tracking-wider text-stone-500">
-                      State (Dropdown)
+                      State (Dropdown) <span className="text-rose-500">*</span>
                     </label>
                     <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
                       Shown Publicly
@@ -681,7 +767,7 @@ export default function OnboardingPage() {
             <div className="max-w-xs mx-auto space-y-4">
               <div>
                 <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block text-center mb-1">
-                  Create 4-Digit PIN
+                  Create 4-Digit PIN <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="password"
@@ -700,7 +786,7 @@ export default function OnboardingPage() {
 
               <div>
                 <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block text-center mb-1">
-                  Confirm 4-Digit PIN
+                  Confirm 4-Digit PIN <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="password"
@@ -765,14 +851,16 @@ export default function OnboardingPage() {
                     <h4 className="text-xs font-bold text-stone-900">{formData.name}</h4>
                     <ShimmerBadge text="NIN Verified" variant="emerald" />
                   </div>
-                  <div className="text-[11px] text-stone-600 mt-0.5">
-                    ðŸ“ {formatPublicLocation(address)}
+                  <div className="text-[11px] text-stone-600 mt-0.5 flex items-center gap-1">
+                    <MapPin className="h-3 w-3 text-stone-500 shrink-0" />
+                    <span>{formatPublicLocation(address)}</span>
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-[14px] border border-stone-200 bg-white p-2.5 text-[10px] text-stone-500">
-                ðŸ›¡ï¸ House number ({address.houseNumber}) and landmark ({address.landmark}) are kept confidential.
+              <div className="rounded-[14px] border border-stone-200 bg-white p-2.5 text-[10px] text-stone-500 flex items-center gap-1.5">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                <span>House number ({address.houseNumber}) and landmark ({address.landmark}) are kept confidential.</span>
               </div>
             </div>
 
@@ -797,4 +885,3 @@ export default function OnboardingPage() {
     </div>
   );
 }
-
