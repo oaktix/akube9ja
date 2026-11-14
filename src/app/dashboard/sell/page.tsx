@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { 
   Package, 
@@ -24,7 +24,9 @@ import {
   ShieldWarning,
   Warning,
   UploadSimple,
-  Key
+  Key,
+  Trash,
+  ArrowsClockwise
 } from "@phosphor-icons/react";
 import { NairaIcon } from "@/components/ui/NairaIcon";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
@@ -61,14 +63,15 @@ export default function SellListingsPage() {
   const [formCondition, setFormCondition] = useState<Listing["condition"]>("Like new");
   const [formDescription, setFormDescription] = useState("");
 
-  // AI Security and Vision states
-  const [formImages, setFormImages] = useState<string[]>([
-    "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=800&q=80"
-  ]);
+  // AI Security, Vision and Photos states
+  const [formImages, setFormImages] = useState<string[]>([]);
   const [imageModerationResults, setImageModerationResults] = useState<Record<number, { isChecking: boolean; allowed: boolean; watermarkDetected: boolean; reason?: string; cta?: string }>>({});
   const [textViolation, setTextViolation] = useState<{ reasons: string[]; offendingSnippet?: string; instructions: string } | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [replacingIndex, setReplacingIndex] = useState<number | null>(null);
+  const [listingFormError, setListingFormError] = useState("");
+  const replaceFileInputRef = useRef<HTMLInputElement>(null);
 
   // Sync strictly with live Supabase database (Source of Truth - No Mock Fallbacks)
   useEffect(() => {
@@ -92,13 +95,63 @@ export default function SellListingsPage() {
     loadData();
   }, []);
 
-  // Upload photo to Cloudinary
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // Upload multiple new photos to Cloudinary
+  const handleAddPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    setIsUploadingPhoto(true);
+    setListingFormError("");
 
     try {
-      setIsUploadingPhoto(true);
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("folder", "akube9ja/listings");
+
+        const res = await fetch("/api/upload", {
+          method: "POST",
+          body: formData,
+        });
+
+        const data = await res.json();
+        if (data.url) {
+          setFormImages((prev) => {
+            const next = [...prev, data.url];
+            checkImageWithVisionAi(data.url, next.length - 1);
+            return next;
+          });
+        } else if (data.error) {
+          setListingFormError(data.error);
+        }
+      }
+    } catch (err) {
+      console.error("Cloudinary upload failed:", err);
+      setListingFormError("Failed to upload photo to Cloudinary.");
+    } finally {
+      setIsUploadingPhoto(false);
+      e.target.value = "";
+    }
+  };
+
+  // Trigger file replacement for a specific image index
+  const triggerReplace = (index: number) => {
+    setReplacingIndex(index);
+    setListingFormError("");
+    replaceFileInputRef.current?.click();
+  };
+
+  // Replace a specific photo at replacingIndex
+  const handleReplacePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || replacingIndex === null) return;
+
+    const targetIdx = replacingIndex;
+    setIsUploadingPhoto(true);
+    setListingFormError("");
+
+    try {
       const formData = new FormData();
       formData.append("file", file);
       formData.append("folder", "akube9ja/listings");
@@ -110,15 +163,48 @@ export default function SellListingsPage() {
 
       const data = await res.json();
       if (data.url) {
-        const newImages = [...formImages, data.url];
-        setFormImages(newImages);
-        checkImageWithVisionAi(data.url, newImages.length - 1);
+        setFormImages((prev) => {
+          const next = [...prev];
+          next[targetIdx] = data.url;
+          return next;
+        });
+        checkImageWithVisionAi(data.url, targetIdx);
+      } else if (data.error) {
+        setListingFormError(data.error);
       }
     } catch (err) {
-      console.error("Cloudinary upload failed:", err);
+      console.error("Cloudinary replace failed:", err);
+      setListingFormError("Failed to replace image on Cloudinary.");
     } finally {
       setIsUploadingPhoto(false);
+      setReplacingIndex(null);
+      e.target.value = "";
     }
+  };
+
+  // Remove a photo from listing
+  const handleRemovePhoto = (index: number) => {
+    setFormImages((prev) => prev.filter((_, i) => i !== index));
+    setImageModerationResults((prev) => {
+      const next = { ...prev };
+      delete next[index];
+      return next;
+    });
+  };
+
+  // Reset and open modal for new listing
+  const openCreateModal = () => {
+    setEditingListing(null);
+    setFormTitle("");
+    setFormPriceNaira("");
+    setFormCategory("electronics");
+    setFormCondition("Like new");
+    setFormDescription("");
+    setFormImages([]);
+    setImageModerationResults({});
+    setTextViolation(null);
+    setListingFormError("");
+    setShowAddListingModal(true);
   };
 
   // Validate images with Vision Agent
@@ -200,49 +286,68 @@ export default function SellListingsPage() {
     setFormCategory(item.category);
     setFormCondition(item.condition);
     setFormDescription(item.description);
-    setFormImages(item.images?.length > 0 ? item.images : ["https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=800&q=80"]);
+    setFormImages(item.images || []);
     setTextViolation(null);
     setImageModerationResults({});
+    setListingFormError("");
   };
 
   const handleSaveListing = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingListing) return;
+    setListingFormError("");
+
+    if (formImages.length === 0) {
+      setListingFormError("Please upload at least one photo of your item.");
+      return;
+    }
 
     const isSecure = await runAiSecurityAudit();
     if (!isSecure) return;
 
-    const priceKobo = parseInt(formPriceNaira.replace(/[^0-9]/g, ""), 10) * 100 || editingListing.priceKobo;
+    const priceKobo =
+      parseInt(formPriceNaira.replace(/[^0-9]/g, ""), 10) * 100 || editingListing.priceKobo;
 
-    const updated = listings.map((l) =>
-      l.id === editingListing.id
-        ? {
-            ...l,
-            title: formTitle,
-            priceKobo,
-            category: formCategory,
-            condition: formCondition,
-            description: formDescription,
-            images: formImages,
-          }
-        : l
+    const updatedListing = {
+      ...editingListing,
+      title: formTitle.trim(),
+      priceKobo,
+      category: formCategory,
+      condition: formCondition,
+      description: formDescription.trim(),
+      images: formImages,
+    };
+
+    try {
+      await saveLiveListing(updatedListing);
+    } catch (err) {
+      console.warn("Failed to update listing in Supabase:", err);
+    }
+
+    setListings((prev) =>
+      prev.map((l) => (l.id === editingListing.id ? updatedListing : l))
     );
-
-    setListings(updated);
     setEditingListing(null);
   };
 
   const handleCreateListing = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+    setListingFormError("");
+
+    if (formImages.length === 0) {
+      setListingFormError("Please upload at least one photo of your item.");
+      return;
+    }
+
     const isSecure = await runAiSecurityAudit();
     if (!isSecure) return;
 
-    const priceKobo = parseInt(formPriceNaira.replace(/[^0-9]/g, ""), 10) * 100 || 5000000;
+    const priceKobo =
+      parseInt(formPriceNaira.replace(/[^0-9]/g, ""), 10) * 100 || 5000000;
 
     const newListing: Listing = {
       id: `item-${Date.now()}`,
-      title: formTitle || "Pre-Loved Premium Item",
+      title: formTitle.trim() || "Pre-Loved Premium Item",
       priceKobo,
       category: formCategory,
       subcategory: "Gadgets",
@@ -250,17 +355,23 @@ export default function SellListingsPage() {
       state: user?.address?.state || "Lagos",
       lga: user?.address?.city || "Ikeja",
       neighborhood: user?.address?.area || "Ikeja",
-      description: formDescription || "Pre-owned verified authentic item in excellent working condition.",
+      description:
+        formDescription.trim() ||
+        "Pre-owned verified authentic item in excellent working condition.",
       images: formImages,
       status: "active",
       views: 1,
       saves: 0,
       createdAt: new Date().toISOString(),
       seller: {
-        id: "seller-1",
+        id: user?.id || "seller-1",
         name: user?.name || "Verified Seller",
-        avatar: user?.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
-        location: `${user?.address?.area || "Ikeja"}, ${user?.address?.state || "Lagos"}`,
+        avatar:
+          user?.avatar ||
+          "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+        location: `${user?.address?.area || "Ikeja"}, ${
+          user?.address?.state || "Lagos"
+        }`,
         state: user?.address?.state || "Lagos",
         lga: user?.address?.city || "Ikeja",
         membershipDate: "March 2024",
@@ -273,7 +384,16 @@ export default function SellListingsPage() {
       },
     };
 
-    setListings([newListing, ...listings]);
+    try {
+      const saveRes = await saveLiveListing(newListing);
+      if (saveRes.data?.id) {
+        newListing.id = saveRes.data.id;
+      }
+    } catch (err) {
+      console.warn("Failed to persist listing to Supabase:", err);
+    }
+
+    setListings((prev) => [newListing, ...prev]);
     setShowAddListingModal(false);
   };
 
@@ -363,12 +483,7 @@ export default function SellListingsPage() {
 
         {activeTab === "listings" && (
           <button
-            onClick={() => {
-              setFormTitle("");
-              setFormPriceNaira("");
-              setFormDescription("");
-              setShowAddListingModal(true);
-            }}
+            onClick={openCreateModal}
             className="flex items-center gap-1.5 rounded-full bg-brand-600 px-4 py-2 text-xs font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all shrink-0"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -387,7 +502,7 @@ export default function SellListingsPage() {
               description="Turn your unused devices, gadgets, and items into cash with protected buyer payments."
               action={{
                 label: "Post Your First Item",
-                onClick: () => setShowAddListingModal(true),
+                onClick: openCreateModal,
                 icon: Plus,
               }}
             />
@@ -675,49 +790,111 @@ export default function SellListingsPage() {
                 />
               </div>
 
-              {/* Item Photos & AI Vision Inspection */}
-              <div className="space-y-2 border-t border-stone-100 pt-3">
+                            {/* Item Photos & AI Vision Inspection */}
+              <div className="space-y-3 border-t border-stone-100 pt-3">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-stone-700 flex items-center gap-1.5">
                     <Camera weight="bold" className="h-3.5 w-3.5 text-brand-700" />
-                    <span>Uploaded Goods Photos ({formImages.length})</span>
+                    <span>Uploaded Goods Photos ({formImages.length}) <span className="text-rose-500">*</span></span>
                   </label>
                   <span className="text-[10px] font-mono text-stone-400">
-                    AI Vision Screened
+                    Cloudinary Verified &bull; AI Screened
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-start gap-2.5">
+                {/* Photo Gallery + Add Button */}
+                <div className="flex flex-wrap items-center gap-3">
                   {formImages.map((imgUrl, idx) => {
                     const status = imageModerationResults[idx];
                     const isRejected = status?.watermarkDetected || (status && !status.allowed);
                     return (
-                      <div key={idx} className="relative group">
+                      <div
+                        key={idx}
+                        className={`relative group h-20 w-20 rounded-[12px] overflow-hidden border-2 bg-stone-100 shrink-0 ${
+                          isRejected
+                            ? "border-rose-500 ring-2 ring-rose-200"
+                            : "border-stone-200"
+                        }`}
+                      >
                         <img
                           src={imgUrl}
-                          alt="Goods photo"
-                          className={`h-16 w-16 rounded-[10px] object-cover border-2 ${
-                            isRejected
-                              ? "border-rose-500 ring-2 ring-rose-200"
-                              : "border-stone-200"
-                          }`}
+                          alt={`Goods photo ${idx + 1}`}
+                          className="h-full w-full object-cover"
                         />
+
                         {status?.isChecking && (
-                          <div className="absolute inset-0 bg-black/50 rounded-[10px] flex items-center justify-center">
+                          <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
                             <CircleNotch weight="bold" className="h-5 w-5 text-white animate-spin" />
                           </div>
                         )}
+
                         {status && !status.isChecking && !isRejected && (
-                          <span className="absolute -top-1.5 -right-1.5 bg-emerald-500 text-white rounded-full p-0.5 shadow-xs">
+                          <span className="absolute top-1 right-1 bg-emerald-500 text-white rounded-full p-0.5 shadow-xs">
                             <CheckCircle weight="fill" className="h-3.5 w-3.5" />
                           </span>
                         )}
+
+                        {idx === 0 && (
+                          <span className="absolute bottom-1 left-1 bg-black/75 text-white text-[9px] font-semibold px-1.5 py-0.5 rounded">
+                            Cover
+                          </span>
+                        )}
+
+                        {/* Replace / Remove Buttons Overlay */}
+                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 p-1">
+                          <button
+                            type="button"
+                            onClick={() => triggerReplace(idx)}
+                            title="Replace photo"
+                            className="p-1 rounded-full bg-white text-stone-800 hover:bg-stone-200 active:scale-[0.95] transition-all"
+                          >
+                            <ArrowsClockwise weight="bold" className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemovePhoto(idx)}
+                            title="Remove photo"
+                            className="p-1 rounded-full bg-rose-600 text-white hover:bg-rose-700 active:scale-[0.95] transition-all"
+                          >
+                            <Trash weight="bold" className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
+
+                  {/* Add Photos Button */}
+                  <label className="flex flex-col items-center justify-center h-20 w-24 rounded-[12px] border-2 border-dashed border-stone-300 hover:border-brand-600 bg-stone-50 hover:bg-brand-50/40 text-stone-500 hover:text-brand-700 cursor-pointer transition-all active:scale-[0.96] shrink-0">
+                    {isUploadingPhoto ? (
+                      <CircleNotch className="h-5 w-5 animate-spin text-brand-700" />
+                    ) : (
+                      <>
+                        <UploadSimple weight="bold" className="h-5 w-5 mb-0.5" />
+                        <span className="text-[10px] font-semibold">+ Add Photos</span>
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      disabled={isUploadingPhoto}
+                      onChange={handleAddPhotos}
+                      className="hidden"
+                    />
+                  </label>
                 </div>
 
-                {/* Display any watermark rejection card */}
+                {/* Empty State when no photos uploaded */}
+                {formImages.length === 0 && (
+                  <div className="rounded-[14px] border border-dashed border-stone-300 bg-stone-50/70 p-4 text-center space-y-1">
+                    <p className="text-xs font-semibold text-stone-700">No photos uploaded yet</p>
+                    <p className="text-[11px] text-stone-400">
+                      Upload at least 1 clear, authentic photo of your physical item.
+                    </p>
+                  </div>
+                )}
+
+                {/* Watermark Rejection Cards */}
                 {formImages.map((imgUrl, idx) => {
                   const status = imageModerationResults[idx];
                   if (!status || !status.watermarkDetected) return null;
@@ -725,25 +902,31 @@ export default function SellListingsPage() {
                     <WatermarkViolationCard
                       key={idx}
                       imageIndex={idx}
-                      reason={status.reason || "Watermark or vendor stamp detected on photo."}
+                      reason={status.reason || "Watermark or contact overlay detected on photo."}
                       cta={status.cta || "Please snap and upload an original, clean photo of your physical item without watermarks."}
-                      onReplaceImage={() => {
-                        const newImages = [...formImages];
-                        newImages[idx] = "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=800&q=80";
-                        setFormImages(newImages);
-                        checkImageWithVisionAi(newImages[idx], idx);
-                      }}
-                      onRemoveImage={() => {
-                        const newImages = formImages.filter((_, i) => i !== idx);
-                        setFormImages(newImages);
-                        const newResults = { ...imageModerationResults };
-                        delete newResults[idx];
-                        setImageModerationResults(newResults);
-                      }}
+                      onReplaceImage={() => triggerReplace(idx)}
+                      onRemoveImage={() => handleRemovePhoto(idx)}
                     />
                   );
                 })}
               </div>
+
+              {/* Form Validation Alert */}
+              {listingFormError && (
+                <div className="flex items-start gap-2 rounded-[12px] border border-rose-200 bg-rose-50 px-3.5 py-2.5">
+                  <Warning className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" weight="fill" />
+                  <p className="text-xs text-rose-700 font-medium">{listingFormError}</p>
+                </div>
+              )}
+
+              {/* Hidden file input for replacing an individual photo */}
+              <input
+                type="file"
+                ref={replaceFileInputRef}
+                accept="image/*"
+                onChange={handleReplacePhoto}
+                className="hidden"
+              />
 
               {/* Text contact violation alert */}
               {textViolation && (
@@ -865,49 +1048,111 @@ export default function SellListingsPage() {
                 />
               </div>
 
-              {/* Uploaded Photos Section & AI Vision Scan */}
-              <div className="space-y-2 border-t border-stone-100 pt-3">
+                            {/* Item Photos & AI Vision Inspection */}
+              <div className="space-y-3 border-t border-stone-100 pt-3">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-stone-700 flex items-center gap-1.5">
                     <Camera weight="bold" className="h-3.5 w-3.5 text-brand-700" />
-                    <span>Item Photos ({formImages.length})</span>
+                    <span>Uploaded Goods Photos ({formImages.length}) <span className="text-rose-500">*</span></span>
                   </label>
                   <span className="text-[10px] font-mono text-stone-400">
-                    Vision Model Screening
+                    Cloudinary Verified &bull; AI Screened
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-start gap-2.5">
+                {/* Photo Gallery + Add Button */}
+                <div className="flex flex-wrap items-center gap-3">
                   {formImages.map((imgUrl, idx) => {
                     const status = imageModerationResults[idx];
                     const isRejected = status?.watermarkDetected || (status && !status.allowed);
                     return (
-                      <div key={idx} className="relative group">
+                      <div
+                        key={idx}
+                        className={`relative group h-20 w-20 rounded-[12px] overflow-hidden border-2 bg-stone-100 shrink-0 ${
+                          isRejected
+                            ? "border-rose-500 ring-2 ring-rose-200"
+                            : "border-stone-200"
+                        }`}
+                      >
                         <img
                           src={imgUrl}
-                          alt="Item photo"
-                          className={`h-16 w-16 rounded-[10px] object-cover border-2 ${
-                            isRejected
-                              ? "border-rose-500 ring-2 ring-rose-200"
-                              : "border-stone-200"
-                          }`}
+                          alt={`Goods photo ${idx + 1}`}
+                          className="h-full w-full object-cover"
                         />
+
                         {status?.isChecking && (
-                          <div className="absolute inset-0 bg-black/50 rounded-[10px] flex items-center justify-center">
+                          <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
                             <CircleNotch weight="bold" className="h-5 w-5 text-white animate-spin" />
                           </div>
                         )}
+
                         {status && !status.isChecking && !isRejected && (
-                          <span className="absolute -top-1.5 -right-1.5 bg-emerald-500 text-white rounded-full p-0.5 shadow-xs">
+                          <span className="absolute top-1 right-1 bg-emerald-500 text-white rounded-full p-0.5 shadow-xs">
                             <CheckCircle weight="fill" className="h-3.5 w-3.5" />
                           </span>
                         )}
+
+                        {idx === 0 && (
+                          <span className="absolute bottom-1 left-1 bg-black/75 text-white text-[9px] font-semibold px-1.5 py-0.5 rounded">
+                            Cover
+                          </span>
+                        )}
+
+                        {/* Replace / Remove Buttons Overlay */}
+                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 p-1">
+                          <button
+                            type="button"
+                            onClick={() => triggerReplace(idx)}
+                            title="Replace photo"
+                            className="p-1 rounded-full bg-white text-stone-800 hover:bg-stone-200 active:scale-[0.95] transition-all"
+                          >
+                            <ArrowsClockwise weight="bold" className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemovePhoto(idx)}
+                            title="Remove photo"
+                            className="p-1 rounded-full bg-rose-600 text-white hover:bg-rose-700 active:scale-[0.95] transition-all"
+                          >
+                            <Trash weight="bold" className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
+
+                  {/* Add Photos Button */}
+                  <label className="flex flex-col items-center justify-center h-20 w-24 rounded-[12px] border-2 border-dashed border-stone-300 hover:border-brand-600 bg-stone-50 hover:bg-brand-50/40 text-stone-500 hover:text-brand-700 cursor-pointer transition-all active:scale-[0.96] shrink-0">
+                    {isUploadingPhoto ? (
+                      <CircleNotch className="h-5 w-5 animate-spin text-brand-700" />
+                    ) : (
+                      <>
+                        <UploadSimple weight="bold" className="h-5 w-5 mb-0.5" />
+                        <span className="text-[10px] font-semibold">+ Add Photos</span>
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      disabled={isUploadingPhoto}
+                      onChange={handleAddPhotos}
+                      className="hidden"
+                    />
+                  </label>
                 </div>
 
-                {/* Display any watermark rejection card */}
+                {/* Empty State when no photos uploaded */}
+                {formImages.length === 0 && (
+                  <div className="rounded-[14px] border border-dashed border-stone-300 bg-stone-50/70 p-4 text-center space-y-1">
+                    <p className="text-xs font-semibold text-stone-700">No photos uploaded yet</p>
+                    <p className="text-[11px] text-stone-400">
+                      Upload at least 1 clear, authentic photo of your physical item.
+                    </p>
+                  </div>
+                )}
+
+                {/* Watermark Rejection Cards */}
                 {formImages.map((imgUrl, idx) => {
                   const status = imageModerationResults[idx];
                   if (!status || !status.watermarkDetected) return null;
@@ -916,24 +1161,30 @@ export default function SellListingsPage() {
                       key={idx}
                       imageIndex={idx}
                       reason={status.reason || "Watermark or contact overlay detected on photo."}
-                      cta={status.cta || "Please take and upload an original, authentic photo of your physical item without watermarks or stamped text."}
-                      onReplaceImage={() => {
-                        const newImages = [...formImages];
-                        newImages[idx] = "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=800&q=80";
-                        setFormImages(newImages);
-                        checkImageWithVisionAi(newImages[idx], idx);
-                      }}
-                      onRemoveImage={() => {
-                        const newImages = formImages.filter((_, i) => i !== idx);
-                        setFormImages(newImages);
-                        const newResults = { ...imageModerationResults };
-                        delete newResults[idx];
-                        setImageModerationResults(newResults);
-                      }}
+                      cta={status.cta || "Please snap and upload an original, clean photo of your physical item without watermarks."}
+                      onReplaceImage={() => triggerReplace(idx)}
+                      onRemoveImage={() => handleRemovePhoto(idx)}
                     />
                   );
                 })}
               </div>
+
+              {/* Form Validation Alert */}
+              {listingFormError && (
+                <div className="flex items-start gap-2 rounded-[12px] border border-rose-200 bg-rose-50 px-3.5 py-2.5">
+                  <Warning className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" weight="fill" />
+                  <p className="text-xs text-rose-700 font-medium">{listingFormError}</p>
+                </div>
+              )}
+
+              {/* Hidden file input for replacing an individual photo */}
+              <input
+                type="file"
+                ref={replaceFileInputRef}
+                accept="image/*"
+                onChange={handleReplacePhoto}
+                className="hidden"
+              />
 
               {/* Text contact violation alert */}
               {textViolation && (
