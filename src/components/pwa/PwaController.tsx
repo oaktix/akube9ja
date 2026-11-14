@@ -1,12 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { PwaSplashScreen } from "./PwaSplashScreen";
 import { PwaInstallPrompt } from "./PwaInstallPrompt";
 import { PushNotificationPrompt } from "./PushNotificationPrompt";
+import { playNotificationSound } from "@/lib/sound";
 
 export function PwaController() {
   const [showNotificationPrompt, setShowNotificationPrompt] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+      const handler = (event: MessageEvent) => {
+        if (event.data?.type === "PUSH_NOTIFICATION_RECEIVED") {
+          playNotificationSound();
+        }
+      };
+      navigator.serviceWorker.addEventListener("message", handler);
+      return () => navigator.serviceWorker.removeEventListener("message", handler);
+    }
+  }, []);
 
   return (
     <>

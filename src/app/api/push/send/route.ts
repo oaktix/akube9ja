@@ -4,34 +4,70 @@ import { broadcastPushNotification, getAllSubscriptions } from "@/lib/pushServer
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { title, body: content, url, secret } = body;
+    const {
+      title,
+      body: content,
+      url,
+      target = "all",
+      targetUserEmail,
+      targetUserId,
+      sendEmail = false,
+      secret,
+    } = body;
 
-    const configuredSecret = process.env.PUSH_NOTIFICATION_SECRET || "0e3e0992d28e56437662d385bbc4cec06ea9844ca6c90a0a34ea20ce134fd83b";
+    const configuredSecret =
+      process.env.PUSH_NOTIFICATION_SECRET ||
+      "0e3e0992d28e56437662d385bbc4cec06ea9844ca6c90a0a34ea20ce134fd83b";
 
-    // Validate secret authorization
     if (secret && secret !== configuredSecret) {
-      return NextResponse.json({ error: "Unauthorized: Invalid push secret" }, { status: 401 });
+      return NextResponse.json(
+        { error: "Unauthorized: Invalid push secret" },
+        { status: 401 }
+      );
     }
 
     const subscriptions = getAllSubscriptions();
-    if (subscriptions.length === 0) {
-      return NextResponse.json({
-        success: true,
-        message: "No active push subscriptions registered yet. Allow notifications in browser prompt to register.",
-        dispatched: 0,
-      });
-    }
 
-    const result = await broadcastPushNotification({
-      title: title || "Akube9ja Transaction Update",
-      body: content || "You have a new action required on your pre-loved offer.",
+    const pushResult = await broadcastPushNotification({
+      title: title || "Akube9ja Platform Notification",
+      body: content || "You have a new update from Akube9ja administration.",
       url: url || "/dashboard",
+      filter: {
+        target: target as "all" | "sellers" | "buyers" | "user",
+        email: targetUserEmail,
+        userId: targetUserId,
+      },
     });
 
-    return NextResponse.json({ success: true, result });
+    let emailSent = false;
+    if (sendEmail && targetUserEmail) {
+      try {
+        await fetch(new URL("/api/email/send", request.url).toString(), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            to: targetUserEmail,
+            subject: title || "Akube9ja Update",
+            text: content || "You have a new administrative update on Akube9ja.",
+          }),
+        });
+        emailSent = true;
+      } catch (err) {
+        console.warn("Email broadcast error:", err);
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      pushResult,
+      emailSent,
+      registeredSubscriptions: subscriptions.length,
+    });
   } catch (err: any) {
-    console.error("Error sending push notification:", err);
-    return NextResponse.json({ error: err?.message || "Failed to send notification" }, { status: 500 });
+    console.error("Error sending notification:", err);
+    return NextResponse.json(
+      { error: err?.message || "Failed to send notification" },
+      { status: 500 }
+    );
   }
 }
-

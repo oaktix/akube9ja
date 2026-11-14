@@ -27,10 +27,11 @@ import {
 import { formatNaira } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
+import { AdminCommunicationsCenter } from "@/components/admin/AdminCommunicationsCenter";
 
 export default function AdminPage() {
   const { role, switchRole } = useAuth();
-  const [activeTab, setActiveTab] = useState<"overview" | "compliance" | "ledger" | "disputes" | "violations">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "compliance" | "ledger" | "disputes" | "communications">("overview");
 
   // RLS Security Gate: Administrative Access Only
   if (role !== "admin") {
@@ -178,13 +179,14 @@ export default function AdminPage() {
         </div>
       </div>
 
-      {/* Module Tabs (Overview, Compliance, Ledger, Disputes) */}
+      {/* Module Tabs (Overview, Compliance, Ledger, Disputes, Communications) */}
       <div className="flex border-b border-stone-200 gap-1 overflow-x-auto">
         {[
           { id: "overview", label: "Live Protected Orders" },
           { id: "compliance", label: "NIN/BVN Verification Queue" },
           { id: "ledger", label: "Double-Entry Ledger" },
           { id: "disputes", label: "Disputes Desk (1)" },
+          { id: "communications", label: "Communications & Alerts" },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -348,6 +350,9 @@ export default function AdminPage() {
           ))}
         </div>
       )}
+
+      {/* TAB CONTENT: COMMUNICATIONS & NOTIFICATIONS DISPATCH */}
+      {activeTab === "communications" && <AdminCommunicationsCenter />}
     </DashboardLayout>
   );
 }

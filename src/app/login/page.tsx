@@ -13,6 +13,7 @@ import {
 } from "@phosphor-icons/react";
 import { useAuth } from "@/context/AuthContext";
 import { AkubeLogo } from "@/components/ui/AkubeLogo";
+import { ForgotPasswordModal } from "@/components/auth/ForgotPasswordModal";
 
 function LoginForm() {
   const router = useRouter();
@@ -26,6 +27,7 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isForgotOpen, setIsForgotOpen] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,9 +114,13 @@ function LoginForm() {
                 <label className="text-xs font-medium uppercase tracking-wider text-stone-500">
                   Password
                 </label>
-                <Link href="#" className="text-xs font-semibold text-brand-700 hover:underline">
+                <button
+                  type="button"
+                  onClick={() => setIsForgotOpen(true)}
+                  className="text-xs font-semibold text-brand-700 hover:underline cursor-pointer"
+                >
                   Forgot?
-                </Link>
+                </button>
               </div>
               <div className="relative flex items-center">
                 <Lock weight="bold" className="absolute left-3.5 h-4 w-4 text-stone-400" />
@@ -175,6 +181,12 @@ function LoginForm() {
           </div>
         </div>
       </div>
+
+      <ForgotPasswordModal
+        isOpen={isForgotOpen}
+        onClose={() => setIsForgotOpen(false)}
+        initialEmail={email}
+      />
     </div>
   );
 }

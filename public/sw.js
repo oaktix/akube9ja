@@ -69,7 +69,8 @@ self.addEventListener("push", (event) => {
     body: data.body,
     icon: data.icon || "/icons/icon-192.png",
     badge: data.badge || "/brand/favicon-dark.png",
-    vibrate: [100, 50, 100],
+    vibrate: [200, 100, 200],
+    sound: "/sounds/notification.wav",
     data: {
       url: data.url || "/dashboard",
       dateOfArrival: Date.now(),
@@ -80,7 +81,14 @@ self.addEventListener("push", (event) => {
   };
 
   event.waitUntil(
-    self.registration.showNotification(data.title, options)
+    Promise.all([
+      self.registration.showNotification(data.title, options),
+      self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+        clientList.forEach((client) => {
+          client.postMessage({ type: "PUSH_NOTIFICATION_RECEIVED", data });
+        });
+      })
+    ])
   );
 });
 

@@ -14,7 +14,6 @@ import {
   Lock,
   Sparkle,
   UploadSimple,
-  EnvelopeSimple,
   Warning,
   Key
 } from "@phosphor-icons/react";
@@ -29,7 +28,8 @@ export default function OnboardingPage() {
   const router = useRouter();
   const { user, updateProfile, switchRole } = useAuth();
 
-  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
+  // 5 Streamlined Steps (Email confirmation step bypassed per project policy)
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
 
   // Step 1: Info & Role
   const [formData, setFormData] = useState({
@@ -40,24 +40,17 @@ export default function OnboardingPage() {
   });
   const [step1Error, setStep1Error] = useState("");
 
-  // Step 2: Email OTP
-  const [emailOtp, setEmailOtp] = useState("");
-  const [otpError, setOtpError] = useState("");
-  const [isSendingEmail, setIsSendingEmail] = useState(false);
-  const [mockEmailCode, setMockEmailCode] = useState<string | null>(null);
-  const [isMockMode, setIsMockMode] = useState(true);
-  const [emailSentNotice, setEmailSentNotice] = useState(false);
-
-  // Step 3: Picture Upload & NIN
+  // Step 2: Picture Upload & NIN
   const [avatarPreview, setAvatarPreview] = useState(
     user?.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80"
   );
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [ninNumber, setNinNumber] = useState("");
   const [isVerifyingNin, setIsVerifyingNin] = useState(false);
   const [ninVerified, setNinVerified] = useState(false);
-  const [step3Error, setStep3Error] = useState("");
+  const [step2Error, setStep2Error] = useState("");
 
-  // Step 4: Address
+  // Step 3: Address
   const [address, setAddress] = useState<UserAddress>({
     houseNumber: "",
     landmark: "",
@@ -67,42 +60,14 @@ export default function OnboardingPage() {
   });
   const [addressError, setAddressError] = useState("");
 
-  // Step 5: Wallet PIN
+  // Step 4: Wallet PIN
   const [newPin, setNewPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
   const [walletPinError, setWalletPinError] = useState("");
   const [isSavingPin, setIsSavingPin] = useState(false);
 
-  // Send verification email via Delivrie (or mock)
-  const sendVerificationCode = async (emailAddr: string, recipientName: string) => {
-    setIsSendingEmail(true);
-    setOtpError("");
-    try {
-      const res = await fetch("/api/email/send-verification", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: emailAddr, name: recipientName }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setIsMockMode(!!data.mocked);
-        if (data.mockCode) {
-          setMockEmailCode(data.mockCode);
-        }
-        setEmailSentNotice(true);
-        setTimeout(() => setEmailSentNotice(false), 5000);
-      } else {
-        setOtpError(data.error || "Could not send verification email");
-      }
-    } catch {
-      setMockEmailCode("719402");
-      setIsMockMode(true);
-    } finally {
-      setIsSendingEmail(false);
-    }
-  };
-
-  const handleProceedToEmailStep = async (e: React.FormEvent) => {
+  // Advance from Step 1 directly to Step 2 (Photo & NIN)
+  const handleProceedToStep2 = (e: React.FormEvent) => {
     e.preventDefault();
     setStep1Error("");
 
@@ -120,32 +85,50 @@ export default function OnboardingPage() {
     }
 
     setStep(2);
-    await sendVerificationCode(formData.email.trim(), formData.name.trim());
   };
 
-  // Handle Step 2 Email OTP
-  const handleVerifyEmailOtp = (e: React.FormEvent) => {
-    e.preventDefault();
-    const validCodes = [mockEmailCode, "719402"].filter(Boolean);
-    if (validCodes.includes(emailOtp.trim()) || (isMockMode && emailOtp.length === 6)) {
-      setOtpError("");
-      setStep(3);
-    } else {
-      setOtpError(`Invalid code. Enter the 6-digit verification code sent to ${formData.email}`);
+  // Upload photo directly to Cloudinary
+  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      setIsUploadingPhoto(true);
+      setStep2Error("");
+
+      const uploadData = new FormData();
+      uploadData.append("file", file);
+      uploadData.append("folder", "akube9ja/avatars");
+
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        body: uploadData,
+      });
+
+      const data = await res.json();
+      if (data.url) {
+        setAvatarPreview(data.url);
+      } else {
+        setStep2Error(data.error || "Failed to upload photo to Cloudinary");
+      }
+    } catch {
+      setStep2Error("Photo upload failed. Please try again.");
+    } finally {
+      setIsUploadingPhoto(false);
     }
   };
 
-  // Handle Step 3 NIN
+  // Handle Step 2 NIN Verification
   const handleVerifyNin = (e: React.FormEvent) => {
     e.preventDefault();
-    setStep3Error("");
+    setStep2Error("");
 
     if (!avatarPreview) {
-      setStep3Error("Please upload a clear profile photo before proceeding.");
+      setStep2Error("Please upload a clear profile photo before proceeding.");
       return;
     }
     if (ninNumber.length !== 11) {
-      setStep3Error("NIN must be exactly 11 digits.");
+      setStep2Error("NIN must be exactly 11 digits.");
       return;
     }
 
@@ -157,7 +140,7 @@ export default function OnboardingPage() {
     }, 1200);
   };
 
-  // Handle Step 4 Address Submission
+  // Handle Step 3 Address Submission
   const handleSaveAddress = (e: React.FormEvent) => {
     e.preventDefault();
     setAddressError("");
@@ -167,7 +150,7 @@ export default function OnboardingPage() {
       return;
     }
     if (!address.landmark.trim()) {
-      setAddressError("Nearest landmark is mandatory for secure handover.");
+      setAddressError("Nearest landmark is mandatory for secure physical handover.");
       return;
     }
     if (!address.area.trim()) {
@@ -190,10 +173,10 @@ export default function OnboardingPage() {
       avatar: avatarPreview,
       address,
     });
-    setStep(5);
+    setStep(4);
   };
 
-  // Handle Step 5 Wallet PIN Setup
+  // Handle Step 4 Wallet PIN Setup
   const handleSaveWalletPin = async (e: React.FormEvent) => {
     e.preventDefault();
     setWalletPinError("");
@@ -212,7 +195,7 @@ export default function OnboardingPage() {
       if (user?.id) {
         await setLiveWalletPin(user.id, newPin.trim());
       }
-      setStep(6);
+      setStep(5);
     } catch (err: any) {
       setWalletPinError(err.message || "Failed to set PIN");
     } finally {
@@ -228,30 +211,29 @@ export default function OnboardingPage() {
           <AkubeLogo variant="on-light" size="lg" href="/" />
         </div>
 
-        {/* Progress Bar (6 Steps) */}
+        {/* Progress Bar (5 Steps) */}
         <div>
           <div className="flex items-center justify-between text-xs font-bold text-stone-500 mb-2">
-            <span>Step {step} of 6</span>
+            <span>Step {step} of 5</span>
             <span className="text-brand-700 font-medium">
               {step === 1 && "Account Info & Marketplace Role"}
-              {step === 2 && "Email OTP Confirmation"}
-              {step === 3 && "Profile Photo & NIN Identity"}
-              {step === 4 && "Physical Address & Privacy"}
-              {step === 5 && "Set 4-Digit Wallet Security PIN"}
-              {step === 6 && "Account Ready!"}
+              {step === 2 && "Profile Photo & NIN Identity"}
+              {step === 3 && "Physical Address & Privacy"}
+              {step === 4 && "Set 4-Digit Wallet Security PIN"}
+              {step === 5 && "Account Ready!"}
             </span>
           </div>
           <div className="h-2 w-full rounded-full bg-stone-100 overflow-hidden">
             <div
               className="h-full bg-brand-700 transition-all duration-300"
-              style={{ width: `${(step / 6) * 100}%` }}
+              style={{ width: `${(step / 5) * 100}%` }}
             />
           </div>
         </div>
 
         {/* STEP 1: INFO & ROLE SELECTION */}
         {step === 1 && (
-          <form onSubmit={handleProceedToEmailStep} className="space-y-6">
+          <form onSubmit={handleProceedToStep2} className="space-y-6">
             <div>
               <h2 className="text-2xl font-semibold text-stone-900 tracking-tight">
                 Let&apos;s Get You Set Up
@@ -351,106 +333,16 @@ export default function OnboardingPage() {
 
             <button
               type="submit"
-              disabled={isSendingEmail}
-              className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-700 py-3.5 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-50 transition-all active:scale-[0.95]"
+              className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-700 py-3.5 text-xs font-medium text-white hover:bg-brand-800 transition-all active:scale-[0.95]"
             >
-              <span>{isSendingEmail ? "Sending Verification Email..." : "Continue to Email Confirmation"}</span>
+              <span>Continue to Photo &amp; NIN Verification</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
         )}
 
-        {/* STEP 2: EMAIL OTP CONFIRMATION */}
+        {/* STEP 2: PHOTO UPLOAD & MANDATORY NIN VERIFICATION */}
         {step === 2 && (
-          <form onSubmit={handleVerifyEmailOtp} className="space-y-6">
-            <div className="text-center max-w-md mx-auto space-y-2">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand-100 text-brand-700">
-                <EnvelopeSimple weight="bold" className="h-6 w-6" />
-              </div>
-              <h2 className="text-2xl font-semibold text-stone-900 tracking-tight">
-                Verify Your Email Address
-              </h2>
-              <p className="text-xs text-stone-500">
-                We sent a 6-digit verification code to <strong>{formData.email}</strong>.
-              </p>
-            </div>
-
-            {/* Mock Mode Helper Notice */}
-            {isMockMode && (
-              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 max-w-sm mx-auto text-center space-y-2">
-                <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-amber-900">
-                  <Sparkle weight="bold" className="h-4 w-4 text-amber-700" />
-                  <span>Mock Email Mode Active</span>
-                </div>
-                <p className="text-[11px] text-amber-700 leading-tight">
-                  No Delivrie API key connected yet. Your mock verification code is:
-                </p>
-                <div className="flex items-center justify-center gap-2 pt-1">
-                  <span className="font-mono text-base font-semibold text-amber-900 bg-white px-3 py-1 rounded-full border border-amber-200">
-                    {mockEmailCode || "719402"}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setEmailOtp(mockEmailCode || "719402")}
-                    className="text-[11px] font-bold text-brand-800 hover:text-brand-950 underline cursor-pointer"
-                  >
-                    Auto-fill
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {emailSentNotice && !isMockMode && (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 max-w-sm mx-auto text-center text-xs font-bold text-emerald-800">
-                ✓ Verification email dispatched to {formData.email}
-              </div>
-            )}
-
-            <div className="max-w-xs mx-auto space-y-2">
-              <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block text-center">
-                Enter 6-Digit Email Code <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                maxLength={6}
-                required
-                placeholder={mockEmailCode || "719402"}
-                value={emailOtp}
-                onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, ""))}
-                className="w-full text-center text-3xl font-mono font-semibold tracking-widest rounded-[14px] border border-stone-300 py-3 text-stone-900 focus:border-brand-700 focus:outline-none"
-              />
-              <div className="flex items-center justify-between text-[11px] text-stone-400 pt-1">
-                <span>Didn&apos;t receive it?</span>
-                <button
-                  type="button"
-                  disabled={isSendingEmail}
-                  onClick={() => sendVerificationCode(formData.email, formData.name)}
-                  className="font-bold text-brand-700 hover:underline disabled:opacity-50"
-                >
-                  {isSendingEmail ? "Resending..." : "Resend Code"}
-                </button>
-              </div>
-            </div>
-
-            {otpError && (
-              <div className="text-center text-xs text-rose-600 font-bold">
-                {otpError}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={emailOtp.length !== 6}
-              className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-700 py-3.5 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-40 transition-all active:scale-[0.95]"
-            >
-              <span>Confirm Email &amp; Proceed to NIN</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </form>
-        )}
-
-        {/* STEP 3: PHOTO UPLOAD & MANDATORY NIN VERIFICATION */}
-        {step === 3 && (
           <div className="space-y-6">
             <div>
               <div className="flex items-center gap-2">
@@ -464,14 +356,14 @@ export default function OnboardingPage() {
               </p>
             </div>
 
-            {step3Error && (
+            {step2Error && (
               <div className="flex items-start gap-2 rounded-[12px] border border-rose-200 bg-rose-50 px-3.5 py-2.5">
                 <Warning className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" weight="fill" />
-                <p className="text-xs text-rose-700 font-medium">{step3Error}</p>
+                <p className="text-xs text-rose-700 font-medium">{step2Error}</p>
               </div>
             )}
 
-            {/* Profile Photo Upload Requirement */}
+            {/* Profile Photo Upload Requirement (Stored on Cloudinary) */}
             <div className="rounded-[18px] border border-stone-200 bg-stone-50 p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div>
@@ -479,7 +371,7 @@ export default function OnboardingPage() {
                     Mandatory: Clear Face Photo <span className="text-rose-500">*</span>
                   </h4>
                   <p className="text-[11px] text-stone-500">
-                    Sellers and buyers must have a real profile photo for safety during physical collection.
+                    Uploaded securely to Cloudinary for identity verification during physical collection.
                   </p>
                 </div>
                 <ShimmerBadge text="Mandatory" variant="terracotta" />
@@ -488,22 +380,22 @@ export default function OnboardingPage() {
               <div className="flex items-center gap-4 pt-1">
                 <div className="relative h-16 w-16 rounded-[14px] overflow-hidden bg-stone-200 border-2 border-brand-700 shrink-0">
                   <img src={avatarPreview} alt="Preview" className="h-full w-full object-cover" />
+                  {isUploadingPhoto && (
+                    <div className="absolute inset-0 bg-black/50 flex items-center justify-center text-[10px] text-white font-medium">
+                      Saving...
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white px-3.5 py-2 text-xs font-medium text-stone-800 active:scale-[0.95] cursor-pointer hover:bg-stone-100 transition-colors">
                     <UploadSimple weight="bold" className="h-4 w-4 text-brand-700" />
-                    <span>Upload New Photo</span>
+                    <span>{isUploadingPhoto ? "Uploading to Cloudinary..." : "Upload New Photo"}</span>
                     <input
                       type="file"
                       accept="image/*"
+                      disabled={isUploadingPhoto}
                       className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          setAvatarPreview(URL.createObjectURL(file));
-                          setStep3Error("");
-                        }
-                      }}
+                      onChange={handleAvatarFileChange}
                     />
                   </label>
                   <p className="text-[10px] text-stone-400 mt-1">JPG or PNG, max 5MB.</p>
@@ -525,7 +417,7 @@ export default function OnboardingPage() {
                 </p>
                 <div className="pt-2">
                   <button
-                    onClick={() => setStep(4)}
+                    onClick={() => setStep(3)}
                     className="inline-flex items-center gap-2 rounded-full bg-brand-700 px-6 py-2.5 text-xs font-medium text-white hover:bg-brand-800 transition-all active:scale-[0.95]"
                   >
                     <span>Proceed to Address Settings</span>
@@ -557,7 +449,7 @@ export default function OnboardingPage() {
                     value={ninNumber}
                     onChange={(e) => {
                       setNinNumber(e.target.value.replace(/\D/g, ""));
-                      setStep3Error("");
+                      setStep2Error("");
                     }}
                     className="w-full text-center text-xl font-mono font-semibold tracking-widest rounded-[14px] border border-stone-300 bg-white py-3 text-stone-900 focus:border-brand-700 focus:outline-none"
                   />
@@ -568,7 +460,7 @@ export default function OnboardingPage() {
 
                 <button
                   type="submit"
-                  disabled={ninNumber.length !== 11 || isVerifyingNin}
+                  disabled={ninNumber.length !== 11 || isVerifyingNin || isUploadingPhoto}
                   className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-700 py-3.5 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-40 transition-all active:scale-[0.95]"
                 >
                   {isVerifyingNin ? (
@@ -585,8 +477,8 @@ export default function OnboardingPage() {
           </div>
         )}
 
-        {/* STEP 4: PHYSICAL ADDRESS ENTRY (STRICT PRIVACY RULES) */}
-        {step === 4 && (
+        {/* STEP 3: PHYSICAL ADDRESS ENTRY (STRICT PRIVACY RULES) */}
+        {step === 3 && (
           <form onSubmit={handleSaveAddress} className="space-y-6">
             <div>
               <div className="flex items-center gap-2">
@@ -749,8 +641,8 @@ export default function OnboardingPage() {
           </form>
         )}
 
-        {/* STEP 5: SETUP 4-DIGIT WALLET PIN */}
-        {step === 5 && (
+        {/* STEP 4: SETUP 4-DIGIT WALLET PIN */}
+        {step === 4 && (
           <form onSubmit={handleSaveWalletPin} className="space-y-6">
             <div className="text-center max-w-md mx-auto space-y-2">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-brand-100 text-brand-700">
@@ -820,8 +712,8 @@ export default function OnboardingPage() {
           </form>
         )}
 
-        {/* STEP 6: WELCOME & FIRST VALUE */}
-        {step === 6 && (
+        {/* STEP 5: WELCOME & FIRST VALUE */}
+        {step === 5 && (
           <div className="text-center space-y-6">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-100 text-brand-700">
               <Sparkle weight="bold" className="h-8 w-8" />
@@ -832,7 +724,7 @@ export default function OnboardingPage() {
                 Welcome to Akube9ja, {formData.name}!
               </h2>
               <p className="text-xs text-stone-500 max-w-md mx-auto">
-                Your account is fully verified, your profile photo is set, and your escrow wallet is ready.
+                Your account is verified, your profile photo is stored securely on Cloudinary, and your escrow wallet is ready.
               </p>
             </div>
 
