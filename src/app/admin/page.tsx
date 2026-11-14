@@ -330,8 +330,7 @@ export default function AdminPage() {
                       No completed transactions found.
                     </td>
                   </tr>
-                ) : (
-                  transactions.map((tx) => (
+                ) : transactions.map((tx) => (
                   <tr key={tx.id} className="hover:bg-stone-50 transition-colors">
                     <td className="py-4 px-6 font-mono font-bold text-stone-900">
                       {tx.id}
@@ -429,8 +428,7 @@ export default function AdminPage() {
                       No ledger entries found.
                     </td>
                   </tr>
-                ) : (
-                  ledgerEntries.map((entry) => (
+                ) : ledgerEntries.map((entry) => (
                   <tr key={entry.id}>
                     <td className="py-3 px-4 text-stone-400">{entry.id}</td>
                     <td className="py-3 px-4 font-bold text-stone-800">{entry.transactionId}</td>
@@ -456,8 +454,7 @@ export default function AdminPage() {
             <div className="py-8 text-center text-stone-400 text-xs">Loading disputes…</div>
           ) : disputes.length === 0 ? (
             <div className="py-8 text-center text-stone-400 text-xs">No disputes found.</div>
-          ) : (
-            disputes.map((disp) => (
+          ) : disputes.map((disp) => (
             <div key={disp.id} className="rounded-[14px] border border-amber-200 bg-amber-50/40 p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="font-mono font-bold text-xs text-stone-900">{disp.id}</span>
