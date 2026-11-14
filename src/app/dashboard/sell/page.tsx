@@ -1,0 +1,972 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import Link from "next/link";
+import { 
+  Package, 
+  Tag, 
+  Plus, 
+  MagnifyingGlass, 
+  Funnel, 
+  PencilSimple, 
+  Eye, 
+  ChatCircleDots, 
+  CheckCircle, 
+  Clock, 
+  ShieldCheck, 
+  ArrowRight, 
+  ArrowLeft,
+  X, 
+  Camera, 
+  MapPin, 
+  Sparkle,
+  CircleNotch,
+  ShieldWarning,
+  Warning,
+  UploadSimple,
+  Key
+} from "@phosphor-icons/react";
+import { NairaIcon } from "@/components/ui/NairaIcon";
+import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
+import { useAuth } from "@/context/AuthContext";
+import { formatNaira } from "@/lib/utils";
+import { CATEGORIES } from "@/lib/data";
+import { Listing, Offer } from "@/lib/types";
+import { TransactionChatModal } from "@/components/dashboard/TransactionChatModal";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { TextViolationAlert, WatermarkViolationCard } from "@/components/dashboard/AiListingGuard";
+import { getLiveListings, saveLiveListing, getLiveOffers } from "@/lib/supabase/data";
+
+export default function SellListingsPage() {
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState<"listings" | "offers">("listings");
+  
+  // State for listings
+  const [listings, setListings] = useState<Listing[]>([]);
+  const [editingListing, setEditingListing] = useState<Listing | null>(null);
+  const [showAddListingModal, setShowAddListingModal] = useState(false);
+
+  // State for offers
+  const [offers, setOffers] = useState<Offer[]>([]);
+  const [selectedOfferForChat, setSelectedOfferForChat] = useState<Offer | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedProductFilter, setSelectedProductFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Form state for editing/adding listing
+  const [formTitle, setFormTitle] = useState("");
+  const [formPriceNaira, setFormPriceNaira] = useState("");
+  const [formCategory, setFormCategory] = useState("electronics");
+  const [formCondition, setFormCondition] = useState<Listing["condition"]>("Like new");
+  const [formDescription, setFormDescription] = useState("");
+
+  // AI Security and Vision states
+  const [formImages, setFormImages] = useState<string[]>([
+    "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=800&q=80"
+  ]);
+  const [imageModerationResults, setImageModerationResults] = useState<Record<number, { isChecking: boolean; allowed: boolean; watermarkDetected: boolean; reason?: string; cta?: string }>>({});
+  const [textViolation, setTextViolation] = useState<{ reasons: string[]; offendingSnippet?: string; instructions: string } | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+
+  // Sync strictly with live Supabase database (Source of Truth - No Mock Fallbacks)
+  useEffect(() => {
+    async function loadData() {
+      setIsLoading(true);
+      try {
+        const [liveListings, liveOffers] = await Promise.all([
+          getLiveListings(),
+          getLiveOffers()
+        ]);
+        setListings(liveListings || []);
+        setOffers(liveOffers || []);
+      } catch (err) {
+        console.error("Error loading seller data from Supabase:", err);
+        setListings([]);
+        setOffers([]);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    loadData();
+  }, []);
+
+  // Upload photo to Cloudinary
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      setIsUploadingPhoto(true);
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("folder", "akube9ja/listings");
+
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await res.json();
+      if (data.url) {
+        const newImages = [...formImages, data.url];
+        setFormImages(newImages);
+        checkImageWithVisionAi(data.url, newImages.length - 1);
+      }
+    } catch (err) {
+      console.error("Cloudinary upload failed:", err);
+    } finally {
+      setIsUploadingPhoto(false);
+    }
+  };
+
+  // Validate images with Vision Agent
+  const checkImageWithVisionAi = async (imageUrl: string, index: number): Promise<boolean> => {
+    setImageModerationResults((prev) => ({
+      ...prev,
+      [index]: { isChecking: true, allowed: true, watermarkDetected: false },
+    }));
+
+    try {
+      const res = await fetch("/api/ai/moderate-image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image: imageUrl }),
+      });
+      const data = await res.json();
+      setImageModerationResults((prev) => ({
+        ...prev,
+        [index]: {
+          isChecking: false,
+          allowed: data.allowed,
+          watermarkDetected: data.watermarkDetected,
+          reason: data.reason,
+          cta: data.cta,
+        },
+      }));
+      return data.allowed;
+    } catch (err) {
+      console.error("Vision check error:", err);
+      setImageModerationResults((prev) => ({
+        ...prev,
+        [index]: { isChecking: false, allowed: true, watermarkDetected: false },
+      }));
+      return true;
+    }
+  };
+
+  // Run comprehensive AI security check before saving or listing
+  const runAiSecurityAudit = async (): Promise<boolean> => {
+    setIsAnalyzing(true);
+    setTextViolation(null);
+
+    // 1. Text contact analysis (Agent 1)
+    try {
+      const res = await fetch("/api/ai/moderate-text", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: formTitle, description: formDescription }),
+      });
+      const data = await res.json();
+      if (!data.allowed) {
+        setTextViolation({
+          reasons: data.reasons || ["Off-platform contact detail detected."],
+          offendingSnippet: data.offendingSnippet,
+          instructions: data.instructions || "Remove all phone numbers and social handles to proceed.",
+        });
+        setIsAnalyzing(false);
+        return false;
+      }
+    } catch (err) {
+      console.error("Text analysis error:", err);
+    }
+
+    // 2. Image watermark check (Agent 2)
+    let allImagesClean = true;
+    for (let i = 0; i < formImages.length; i++) {
+      const clean = await checkImageWithVisionAi(formImages[i], i);
+      if (!clean) allImagesClean = false;
+    }
+
+    setIsAnalyzing(false);
+    return allImagesClean;
+  };
+
+  const openEditModal = (item: Listing) => {
+    setEditingListing(item);
+    setFormTitle(item.title);
+    setFormPriceNaira((item.priceKobo / 100).toString());
+    setFormCategory(item.category);
+    setFormCondition(item.condition);
+    setFormDescription(item.description);
+    setFormImages(item.images?.length > 0 ? item.images : ["https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=800&q=80"]);
+    setTextViolation(null);
+    setImageModerationResults({});
+  };
+
+  const handleSaveListing = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingListing) return;
+
+    const isSecure = await runAiSecurityAudit();
+    if (!isSecure) return;
+
+    const priceKobo = parseInt(formPriceNaira.replace(/[^0-9]/g, ""), 10) * 100 || editingListing.priceKobo;
+
+    const updated = listings.map((l) =>
+      l.id === editingListing.id
+        ? {
+            ...l,
+            title: formTitle,
+            priceKobo,
+            category: formCategory,
+            condition: formCondition,
+            description: formDescription,
+            images: formImages,
+          }
+        : l
+    );
+
+    setListings(updated);
+    setEditingListing(null);
+  };
+
+  const handleCreateListing = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    const isSecure = await runAiSecurityAudit();
+    if (!isSecure) return;
+
+    const priceKobo = parseInt(formPriceNaira.replace(/[^0-9]/g, ""), 10) * 100 || 5000000;
+
+    const newListing: Listing = {
+      id: `item-${Date.now()}`,
+      title: formTitle || "Pre-Loved Premium Item",
+      priceKobo,
+      category: formCategory,
+      subcategory: "Gadgets",
+      condition: formCondition,
+      state: user?.address?.state || "Lagos",
+      lga: user?.address?.city || "Ikeja",
+      neighborhood: user?.address?.area || "Ikeja",
+      description: formDescription || "Pre-owned verified authentic item in excellent working condition.",
+      images: formImages,
+      status: "active",
+      views: 1,
+      saves: 0,
+      createdAt: new Date().toISOString(),
+      seller: {
+        id: "seller-1",
+        name: user?.name || "Verified Seller",
+        avatar: user?.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+        location: `${user?.address?.area || "Ikeja"}, ${user?.address?.state || "Lagos"}`,
+        state: user?.address?.state || "Lagos",
+        lga: user?.address?.city || "Ikeja",
+        membershipDate: "March 2024",
+        isNinVerified: user?.isNinVerified ?? true,
+        isBvnVerified: true,
+        rating: 4.9,
+        reviewCount: 12,
+        completedTransactions: 15,
+        responseRate: "10 mins",
+      },
+    };
+
+    setListings([newListing, ...listings]);
+    setShowAddListingModal(false);
+  };
+
+  // Filter offers based on search and product
+  const filteredOffers = offers.filter((offer) => {
+    const matchesSearch =
+      offer.listingTitle.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      offer.buyerName.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesProduct =
+      selectedProductFilter === "all" || offer.listingId === selectedProductFilter;
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "pending" && offer.status === "pending") ||
+      (statusFilter === "collection" && (offer.status === "in_collection" || offer.status === "escrow_funded")) ||
+      (statusFilter === "completed" && offer.status === "completed");
+
+    return matchesSearch && matchesProduct && matchesStatus;
+  });
+
+  return (
+    <DashboardLayout
+      title="Listings"
+      subtitle="Manage your inventory, edit listings, and review buyer offers."
+      showRightRail={true}
+    >
+      {/* In-app navigation for mobile / iOS devices */}
+      <div className="flex items-center gap-2 mb-3">
+        <Link
+          href="/dashboard"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-600 hover:text-stone-900 bg-white border border-stone-200 px-3 py-1.5 rounded-xl shadow-xs"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>Back to Dashboard</span>
+        </Link>
+      </div>
+
+      {/* Transaction Chat Modal for Selected Offer */}
+      {selectedOfferForChat && (
+        <TransactionChatModal
+          offer={selectedOfferForChat}
+          mode="seller"
+          isOpen={!!selectedOfferForChat}
+          onClose={() => setSelectedOfferForChat(null)}
+          onUpdateOffer={(updated) => {
+            setOffers(offers.map((o) => (o.id === updated.id ? updated : o)));
+          }}
+        />
+      )}
+
+      {/* Top Tabs Bar */}
+      <div className="flex items-center justify-between border-b border-stone-200 pb-3 gap-4">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setActiveTab("listings")}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
+              activeTab === "listings"
+                ? "bg-stone-900 text-white shadow-xs"
+                : "bg-white text-stone-600 border border-stone-200 hover:bg-stone-50"
+            }`}
+          >
+            <Package className="h-4 w-4" />
+            <span>Listings</span>
+            <span className={`rounded-full px-2 py-0.5 text-[10px] ${
+              activeTab === "listings" ? "bg-stone-700 text-stone-200" : "bg-stone-100 text-stone-600"
+            }`}>
+              {listings.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab("offers")}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
+              activeTab === "offers"
+                ? "bg-brand-700 text-white shadow-xs"
+                : "bg-white text-stone-600 border border-stone-200 hover:bg-stone-50"
+            }`}
+          >
+            <ChatCircleDots weight="bold" className="h-4 w-4" />
+            <span>Offers</span>
+            <span className={`rounded-full px-2 py-0.5 text-[10px] ${
+              activeTab === "offers" ? "bg-brand-900 text-brand-200" : "bg-stone-100 text-stone-600"
+            }`}>
+              {offers.length}
+            </span>
+          </button>
+        </div>
+
+        {activeTab === "listings" && (
+          <button
+            onClick={() => {
+              setFormTitle("");
+              setFormPriceNaira("");
+              setFormDescription("");
+              setShowAddListingModal(true);
+            }}
+            className="flex items-center gap-1.5 rounded-xl bg-brand-700 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-brand-800 transition-colors shrink-0"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Add Item</span>
+          </button>
+        )}
+      </div>
+
+      {/* TAB CONTENT 1: LISTINGS */}
+      {activeTab === "listings" && (
+        <div className="space-y-4">
+          {listings.length === 0 ? (
+            <EmptyState
+              icon={Package}
+              title="No listings yet"
+              description="Turn your unused devices, gadgets, and items into cash with protected buyer payments."
+              action={{
+                label: "Post Your First Item",
+                onClick: () => setShowAddListingModal(true),
+                icon: Plus,
+              }}
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {listings.map((item) => (
+                <div
+                  key={item.id}
+                  className="rounded-3xl border border-stone-200 bg-white p-5 shadow-xs flex flex-col justify-between space-y-4"
+                >
+                  <div className="flex items-start gap-4">
+                    <img
+                      src={item.images[0]}
+                      alt={item.title}
+                      className="h-20 w-20 rounded-2xl object-cover border border-stone-200 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="rounded-md bg-stone-100 px-2 py-0.5 text-[10px] font-bold text-stone-600 uppercase">
+                          {item.condition}
+                        </span>
+                        <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          Active
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-black text-stone-900 line-clamp-1 mt-1">
+                        {item.title}
+                      </h3>
+                      <div className="text-base font-black text-brand-800 mt-1">
+                        {formatNaira(item.priceKobo)}
+                      </div>
+                      <div className="flex items-center gap-1 text-[11px] text-stone-400 mt-1">
+                        <MapPin className="h-3 w-3" />
+                        <span>{item.neighborhood}, {item.state}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Actions Row */}
+                  <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-2">
+                    <button
+                      onClick={() => {
+                        setSelectedProductFilter(item.id);
+                        setActiveTab("offers");
+                      }}
+                      className="flex items-center gap-1.5 text-xs font-bold text-brand-700 hover:text-brand-900"
+                    >
+                      <ChatCircleDots weight="bold" className="h-3.5 w-3.5" />
+                      <span>View Offers</span>
+                    </button>
+
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/item/${item.id}`}
+                        className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-100"
+                      >
+                        View Live
+                      </Link>
+                      <button
+                        onClick={() => openEditModal(item)}
+                        className="flex items-center gap-1 rounded-xl bg-stone-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-black transition-colors"
+                      >
+                        <PencilSimple weight="bold" className="h-3.5 w-3.5" />
+                        <span>Edit</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB CONTENT 2: INCOMING OFFERS WITH AUDIT TRAIL */}
+      {activeTab === "offers" && (
+        <div className="space-y-4">
+          {/* Filter Bar */}
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Search by item or buyer */}
+              <div className="relative">
+                <MagnifyingGlass weight="bold" className="absolute left-3 top-2.5 h-3.5 w-3.5 text-stone-400" />
+                <input
+                  type="text"
+                  placeholder="Filter by product or buyer name..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2 pl-9 pr-3 text-xs text-stone-900 focus:bg-white focus:border-brand-700 focus:outline-none"
+                />
+              </div>
+
+              {/* Product dropdown */}
+              <div>
+                <select
+                  value={selectedProductFilter}
+                  onChange={(e) => setSelectedProductFilter(e.target.value)}
+                  className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2 px-3 text-xs text-stone-900 focus:bg-white focus:border-brand-700 focus:outline-none"
+                >
+                  <option value="all">All Pre-Loved Products</option>
+                  {listings.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.title.slice(0, 40)}...
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Status pills */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-[11px] font-bold text-stone-400">Status:</span>
+              {[
+                { id: "all", label: "All Offers" },
+                { id: "pending", label: "Pending Response" },
+                { id: "collection", label: "Escrow Locked & OTP" },
+                { id: "completed", label: "Completed Handshakes" },
+              ].map((pill) => (
+                <button
+                  key={pill.id}
+                  onClick={() => setStatusFilter(pill.id)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all ${
+                    statusFilter === pill.id
+                      ? "bg-stone-900 text-white"
+                      : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Offers List */}
+          <div className="space-y-3">
+            {filteredOffers.length === 0 ? (
+              <EmptyState
+                icon={ChatCircleDots}
+                title="No matching incoming offers"
+                description="We couldn't find any buyer offers matching your current filter. As buyers discover your fairly used and pre-loved listings, their negotiation offers and OTP checkpoints will appear here."
+                secondaryAction={{
+                  label: "Reset Offer Filters",
+                  onClick: () => {
+                    setSearchQuery("");
+                    setSelectedProductFilter("all");
+                    setStatusFilter("all");
+                  },
+                }}
+              />
+            ) : (
+              filteredOffers.map((offer) => (
+                <div
+                  key={offer.id}
+                  className="rounded-3xl border border-stone-200 bg-white p-5 shadow-xs hover:border-brand-300 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="flex items-start gap-4 min-w-0">
+                    <img
+                      src={offer.listingImage}
+                      alt={offer.listingTitle}
+                      className="h-16 w-16 rounded-2xl object-cover border border-stone-200 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md ${
+                          offer.status === "completed"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : offer.status === "in_collection"
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-blue-100 text-blue-800"
+                        }`}>
+                          {offer.status.replace("_", " ")}
+                        </span>
+                        <span className="text-[10px] text-stone-400">
+                          {offer.messages.length} messages in audit trail
+                        </span>
+                      </div>
+                      <h4 className="text-sm font-black text-stone-900 truncate mt-1">
+                        {offer.listingTitle}
+                      </h4>
+                      <p className="text-xs text-stone-500 mt-0.5">
+                        Buyer: <strong>{offer.buyerName}</strong> • Offered: <strong className="text-brand-800 font-black">{formatNaira(offer.amountKobo)}</strong>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {offer.status === "in_collection" && (
+                      <Link
+                        href={`/collection?offer=${offer.id}`}
+                        className="flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-amber-700 transition-all"
+                      >
+                        <Key className="h-4 w-4" />
+                        <span>Verify Handshake OTP</span>
+                      </Link>
+                    )}
+                    <button
+                      onClick={() => setSelectedOfferForChat(offer)}
+                      className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-all shadow-xs ${
+                        offer.status === "in_collection"
+                          ? "bg-stone-100 text-stone-800 hover:bg-stone-200 border border-stone-200"
+                          : "bg-brand-700 text-white hover:bg-brand-800"
+                      }`}
+                    >
+                      <ChatCircleDots weight="bold" className="h-4 w-4" />
+                      <span>
+                        {offer.status === "in_collection"
+                          ? "Chat & Audit"
+                          : "Open Chat & Audit"}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* EDIT LISTING MODAL */}
+      {editingListing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/60 p-4 backdrop-blur-xs">
+          <div className="relative w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl border border-stone-200 space-y-4">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+              <div>
+                <h3 className="text-base font-black text-stone-900">Edit Listing</h3>
+                <p className="text-xs text-stone-500">Update item pricing, condition, or description</p>
+              </div>
+              <button
+                onClick={() => setEditingListing(null)}
+                className="rounded-full p-1.5 text-stone-400 hover:bg-stone-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveListing} className="space-y-4">
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-stone-700">Listing Title</label>
+                <input
+                  type="text"
+                  value={formTitle}
+                  onChange={(e) => setFormTitle(e.target.value)}
+                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-stone-700">Price (₦)</label>
+                  <input
+                    type="number"
+                    value={formPriceNaira}
+                    onChange={(e) => setFormPriceNaira(e.target.value)}
+                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-stone-700">Condition</label>
+                  <select
+                    value={formCondition}
+                    onChange={(e) => setFormCondition(e.target.value as Listing["condition"])}
+                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                  >
+                    <option value="Brand new">Brand new</option>
+                    <option value="Like new">Like new</option>
+                    <option value="Good">Good</option>
+                    <option value="Fair">Fair</option>
+                    <option value="For parts / repair">For parts / repair</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-stone-700">Description &amp; Condition Details</label>
+                <textarea
+                  rows={3}
+                  value={formDescription}
+                  onChange={(e) => {
+                    setFormDescription(e.target.value);
+                    if (textViolation) setTextViolation(null);
+                  }}
+                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                />
+              </div>
+
+              {/* Item Photos & AI Vision Inspection */}
+              <div className="space-y-2 border-t border-stone-100 pt-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-stone-700 flex items-center gap-1.5">
+                    <Camera weight="bold" className="h-3.5 w-3.5 text-brand-700" />
+                    <span>Uploaded Goods Photos ({formImages.length})</span>
+                  </label>
+                  <span className="text-[10px] font-mono text-stone-400">
+                    AI Vision Screened
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-start gap-2.5">
+                  {formImages.map((imgUrl, idx) => {
+                    const status = imageModerationResults[idx];
+                    const isRejected = status?.watermarkDetected || (status && !status.allowed);
+                    return (
+                      <div key={idx} className="relative group">
+                        <img
+                          src={imgUrl}
+                          alt="Goods photo"
+                          className={`h-16 w-16 rounded-xl object-cover border-2 shadow-xs ${
+                            isRejected
+                              ? "border-rose-500 ring-2 ring-rose-200"
+                              : "border-stone-200"
+                          }`}
+                        />
+                        {status?.isChecking && (
+                          <div className="absolute inset-0 bg-black/50 rounded-xl flex items-center justify-center">
+                            <CircleNotch weight="bold" className="h-5 w-5 text-white animate-spin" />
+                          </div>
+                        )}
+                        {status && !status.isChecking && !isRejected && (
+                          <span className="absolute -top-1.5 -right-1.5 bg-emerald-500 text-white rounded-full p-0.5 shadow-xs">
+                            <CheckCircle weight="fill" className="h-3.5 w-3.5" />
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Display any watermark rejection card */}
+                {formImages.map((imgUrl, idx) => {
+                  const status = imageModerationResults[idx];
+                  if (!status || !status.watermarkDetected) return null;
+                  return (
+                    <WatermarkViolationCard
+                      key={idx}
+                      imageIndex={idx}
+                      reason={status.reason || "Watermark or vendor stamp detected on photo."}
+                      cta={status.cta || "Please snap and upload an original, clean photo of your physical item without watermarks."}
+                      onReplaceImage={() => {
+                        const newImages = [...formImages];
+                        newImages[idx] = "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=800&q=80";
+                        setFormImages(newImages);
+                        checkImageWithVisionAi(newImages[idx], idx);
+                      }}
+                      onRemoveImage={() => {
+                        const newImages = formImages.filter((_, i) => i !== idx);
+                        setFormImages(newImages);
+                        const newResults = { ...imageModerationResults };
+                        delete newResults[idx];
+                        setImageModerationResults(newResults);
+                      }}
+                    />
+                  );
+                })}
+              </div>
+
+              {/* Text contact violation alert */}
+              {textViolation && (
+                <TextViolationAlert
+                  reasons={textViolation.reasons}
+                  offendingSnippet={textViolation.offendingSnippet}
+                  instructions={textViolation.instructions}
+                  onDismiss={() => setTextViolation(null)}
+                />
+              )}
+
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-stone-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingListing(null)}
+                  className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-bold text-stone-600 hover:bg-stone-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isAnalyzing || Object.values(imageModerationResults).some(r => r.watermarkDetected)}
+                  className="flex items-center gap-2 rounded-xl bg-brand-700 px-5 py-2.5 text-xs font-bold text-white hover:bg-brand-800 shadow-sm disabled:opacity-50 transition-all"
+                >
+                  {isAnalyzing && <CircleNotch weight="bold" className="h-4 w-4 animate-spin" />}
+                  <span>{isAnalyzing ? "AI Security Scanning..." : "Save Changes"}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ADD ITEM MODAL */}
+      {showAddListingModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/60 p-4 backdrop-blur-xs">
+          <div className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl border border-stone-200 space-y-4">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+              <div>
+                <h3 className="text-base font-black text-stone-900">Post Pre-Loved Item</h3>
+                <p className="text-xs text-stone-500">Protected with AI text safety &amp; vision watermark check</p>
+              </div>
+              <button
+                onClick={() => setShowAddListingModal(false)}
+                className="rounded-full p-1.5 text-stone-400 hover:bg-stone-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateListing} className="space-y-4">
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-stone-700">Item Title</label>
+                <input
+                  type="text"
+                  placeholder="e.g. iPhone 14 Pro 128GB Deep Purple"
+                  value={formTitle}
+                  onChange={(e) => {
+                    setFormTitle(e.target.value);
+                    if (textViolation) setTextViolation(null);
+                  }}
+                  required
+                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-stone-700">Price (₦)</label>
+                  <input
+                    type="number"
+                    placeholder="e.g. 750000"
+                    value={formPriceNaira}
+                    onChange={(e) => setFormPriceNaira(e.target.value)}
+                    required
+                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-stone-700">Category</label>
+                  <select
+                    value={formCategory}
+                    onChange={(e) => setFormCategory(e.target.value)}
+                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                  >
+                    {CATEGORIES.filter((c) => c.id !== "all").map((cat) => (
+                      <option key={cat.id} value={cat.id}>{cat.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-stone-700">Condition</label>
+                <select
+                  value={formCondition}
+                  onChange={(e) => setFormCondition(e.target.value as Listing["condition"])}
+                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                >
+                  <option value="Brand new">Brand new</option>
+                  <option value="Like new">Like new</option>
+                  <option value="Good">Good</option>
+                  <option value="Fair">Fair</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-stone-700">Description</label>
+                <textarea
+                  rows={3}
+                  placeholder="Detail battery health, receipt presence, cosmetic scratches..."
+                  value={formDescription}
+                  onChange={(e) => {
+                    setFormDescription(e.target.value);
+                    if (textViolation) setTextViolation(null);
+                  }}
+                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
+                />
+              </div>
+
+              {/* Uploaded Photos Section & AI Vision Scan */}
+              <div className="space-y-2 border-t border-stone-100 pt-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-stone-700 flex items-center gap-1.5">
+                    <Camera weight="bold" className="h-3.5 w-3.5 text-brand-700" />
+                    <span>Item Photos ({formImages.length})</span>
+                  </label>
+                  <span className="text-[10px] font-mono text-stone-400">
+                    Vision Model Screening
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-start gap-2.5">
+                  {formImages.map((imgUrl, idx) => {
+                    const status = imageModerationResults[idx];
+                    const isRejected = status?.watermarkDetected || (status && !status.allowed);
+                    return (
+                      <div key={idx} className="relative group">
+                        <img
+                          src={imgUrl}
+                          alt="Item photo"
+                          className={`h-16 w-16 rounded-xl object-cover border-2 shadow-xs ${
+                            isRejected
+                              ? "border-rose-500 ring-2 ring-rose-200"
+                              : "border-stone-200"
+                          }`}
+                        />
+                        {status?.isChecking && (
+                          <div className="absolute inset-0 bg-black/50 rounded-xl flex items-center justify-center">
+                            <CircleNotch weight="bold" className="h-5 w-5 text-white animate-spin" />
+                          </div>
+                        )}
+                        {status && !status.isChecking && !isRejected && (
+                          <span className="absolute -top-1.5 -right-1.5 bg-emerald-500 text-white rounded-full p-0.5 shadow-xs">
+                            <CheckCircle weight="fill" className="h-3.5 w-3.5" />
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Display any watermark rejection card */}
+                {formImages.map((imgUrl, idx) => {
+                  const status = imageModerationResults[idx];
+                  if (!status || !status.watermarkDetected) return null;
+                  return (
+                    <WatermarkViolationCard
+                      key={idx}
+                      imageIndex={idx}
+                      reason={status.reason || "Watermark or contact overlay detected on photo."}
+                      cta={status.cta || "Please take and upload an original, authentic photo of your physical item without watermarks or stamped text."}
+                      onReplaceImage={() => {
+                        const newImages = [...formImages];
+                        newImages[idx] = "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=800&q=80";
+                        setFormImages(newImages);
+                        checkImageWithVisionAi(newImages[idx], idx);
+                      }}
+                      onRemoveImage={() => {
+                        const newImages = formImages.filter((_, i) => i !== idx);
+                        setFormImages(newImages);
+                        const newResults = { ...imageModerationResults };
+                        delete newResults[idx];
+                        setImageModerationResults(newResults);
+                      }}
+                    />
+                  );
+                })}
+              </div>
+
+              {/* Text contact violation alert */}
+              {textViolation && (
+                <TextViolationAlert
+                  reasons={textViolation.reasons}
+                  offendingSnippet={textViolation.offendingSnippet}
+                  instructions={textViolation.instructions}
+                  onDismiss={() => setTextViolation(null)}
+                />
+              )}
+
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-stone-100">
+                <button
+                  type="button"
+                  onClick={() => setShowAddListingModal(false)}
+                  className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-bold text-stone-600 hover:bg-stone-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isAnalyzing || Object.values(imageModerationResults).some(r => r.watermarkDetected)}
+                  className="flex items-center gap-2 rounded-xl bg-brand-700 px-5 py-2.5 text-xs font-bold text-white hover:bg-brand-800 shadow-sm disabled:opacity-50 transition-all"
+                >
+                  {isAnalyzing && <CircleNotch weight="bold" className="h-4 w-4 animate-spin" />}
+                  <span>{isAnalyzing ? "AI Security Scanning..." : "Post Pre-Loved Item"}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </DashboardLayout>
+  );
+}
+

@@ -1,0 +1,20 @@
+import { NextResponse } from "next/server";
+import { saveSubscription } from "@/lib/pushServer";
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const { subscription } = body;
+
+    if (!subscription || !subscription.endpoint) {
+      return NextResponse.json({ error: "Invalid subscription payload" }, { status: 400 });
+    }
+
+    const saved = saveSubscription(subscription);
+    return NextResponse.json({ success: true, recordId: saved.id });
+  } catch (err: any) {
+    console.error("Error saving push subscription:", err);
+    return NextResponse.json({ error: err?.message || "Internal server error" }, { status: 500 });
+  }
+}
+
