@@ -18,7 +18,59 @@ export function isSupabaseConfigured(): boolean {
 // 1. LISTINGS SERVICE (Strict Live Supabase Source of Truth - No Mock Fallbacks)
 // ============================================================================
 
+function mapDbListingToType(item: any): Listing {
+  return {
+    id: item.id,
+    title: item.title,
+    priceKobo: item.price_kobo,
+    originalPriceKobo: item.original_price_kobo,
+    category: item.category,
+    subcategory: item.subcategory || "General",
+    condition: item.condition,
+    state: item.state || "Lagos",
+    lga: item.lga || "Ikeja",
+    neighborhood: item.neighborhood || "Ikeja",
+    description: item.description,
+    images: item.images && item.images.length > 0 ? item.images : [],
+    status: item.status || "active",
+    views: item.views || 0,
+    saves: item.saves || 0,
+    createdAt: item.created_at,
+    isFeatured: item.is_featured,
+    seller: {
+      id: item.seller?.id || item.seller_id || "seller-unknown",
+      name: item.seller?.full_name || "Verified Seller",
+      avatar: item.seller?.avatar_url || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+      location: `${item.seller?.area || item.neighborhood || "Ikeja"}, ${item.seller?.state || item.state || "Lagos"}`,
+      state: item.seller?.state || item.state || "Lagos",
+      lga: item.seller?.city || item.lga || "Ikeja",
+      membershipDate: "Verified Member",
+      isNinVerified: Boolean(item.seller?.is_nin_verified),
+      isBvnVerified: Boolean(item.seller?.is_bvn_verified),
+      rating: Number(item.seller?.rating) || 5.0,
+      reviewCount: item.seller?.review_count || 0,
+      completedTransactions: item.seller?.completed_deals || 0,
+      responseRate: item.seller?.response_rate || "Under 10 mins",
+    },
+  };
+}
+
 export async function getLiveListings(): Promise<Listing[]> {
+  // Try server-side API route first in browser environment (bypasses RLS restrictions)
+  if (typeof window !== "undefined") {
+    try {
+      const res = await fetch("/api/listings");
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && Array.isArray(json.listings) && json.listings.length > 0) {
+          return json.listings.filter((l: any) => l.status !== "deleted").map(mapDbListingToType);
+        }
+      }
+    } catch (e) {
+      console.warn("Client fetch from /api/listings failed, falling back to direct Supabase query:", e);
+    }
+  }
+
   if (!isSupabaseConfigured()) {
     console.warn("Supabase is not configured. Returning empty listings to prevent displaying outdated/mock information.");
     return [];
@@ -32,7 +84,6 @@ export async function getLiveListings(): Promise<Listing[]> {
         *,
         seller:profiles(*)
       `)
-      .neq("status", "deleted")
       .order("created_at", { ascending: false });
 
     if (error) {
@@ -41,40 +92,7 @@ export async function getLiveListings(): Promise<Listing[]> {
     }
 
     if (data && data.length > 0) {
-      return data.map((item: any) => ({
-        id: item.id,
-        title: item.title,
-        priceKobo: item.price_kobo,
-        originalPriceKobo: item.original_price_kobo,
-        category: item.category,
-        subcategory: item.subcategory || "General",
-        condition: item.condition,
-        state: item.state || "Lagos",
-        lga: item.lga || "Ikeja",
-        neighborhood: item.neighborhood || "Ikeja",
-        description: item.description,
-        images: item.images && item.images.length > 0 ? item.images : [],
-        status: item.status || "active",
-        views: item.views || 0,
-        saves: item.saves || 0,
-        createdAt: item.created_at,
-        isFeatured: item.is_featured,
-        seller: {
-          id: item.seller?.id || item.seller_id || "seller-unknown",
-          name: item.seller?.full_name || "Verified Seller",
-          avatar: item.seller?.avatar_url || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
-          location: `${item.seller?.area || item.neighborhood || "Ikeja"}, ${item.seller?.state || item.state || "Lagos"}`,
-          state: item.seller?.state || item.state || "Lagos",
-          lga: item.seller?.city || item.lga || "Ikeja",
-          membershipDate: "Verified Member",
-          isNinVerified: Boolean(item.seller?.is_nin_verified),
-          isBvnVerified: Boolean(item.seller?.is_bvn_verified),
-          rating: Number(item.seller?.rating) || 5.0,
-          reviewCount: item.seller?.review_count || 0,
-          completedTransactions: item.seller?.completed_deals || 0,
-          responseRate: item.seller?.response_rate || "Under 10 mins",
-        },
-      }));
+      return data.map(mapDbListingToType);
     }
 
     return [];
@@ -85,7 +103,24 @@ export async function getLiveListings(): Promise<Listing[]> {
 }
 
 export async function getLiveListingById(id: string): Promise<Listing | null> {
-  if (!isSupabaseConfigured() || !id) {
+  if (!id) return null;
+
+  // Try server-side API route first in browser environment
+  if (typeof window !== "undefined") {
+    try {
+      const res = await fetch(`/api/listings?id=${encodeURIComponent(id)}`);
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.listing) {
+          return mapDbListingToType(json.listing);
+        }
+      }
+    } catch (e) {
+      console.warn("Client fetch from /api/listings?id failed, falling back to direct Supabase query:", e);
+    }
+  }
+
+  if (!isSupabaseConfigured()) {
     return null;
   }
 
@@ -102,40 +137,7 @@ export async function getLiveListingById(id: string): Promise<Listing | null> {
       return null;
     }
 
-    return {
-      id: data.id,
-      title: data.title,
-      priceKobo: data.price_kobo,
-      originalPriceKobo: data.original_price_kobo,
-      category: data.category,
-      subcategory: data.subcategory || "General",
-      condition: data.condition,
-      state: data.state || "Lagos",
-      lga: data.lga || "Ikeja",
-      neighborhood: data.neighborhood || "Ikeja",
-      description: data.description,
-      images: data.images || [],
-      status: data.status,
-      views: data.views || 0,
-      saves: data.saves || 0,
-      createdAt: data.created_at,
-      isFeatured: data.is_featured,
-      seller: {
-        id: data.seller?.id || data.seller_id || "seller-unknown",
-        name: data.seller?.full_name || "Verified Seller",
-        avatar: data.seller?.avatar_url || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
-        location: `${data.seller?.area || data.neighborhood || "Ikeja"}, ${data.seller?.state || data.state || "Lagos"}`,
-        state: data.seller?.state || data.state || "Lagos",
-        lga: data.seller?.city || data.lga || "Ikeja",
-        membershipDate: "Verified Member",
-        isNinVerified: Boolean(data.seller?.is_nin_verified),
-        isBvnVerified: Boolean(data.seller?.is_bvn_verified),
-        rating: Number(data.seller?.rating) || 5.0,
-        reviewCount: data.seller?.review_count || 0,
-        completedTransactions: data.seller?.completed_deals || 0,
-        responseRate: data.seller?.response_rate || "Under 10 mins",
-      },
-    };
+    return mapDbListingToType(data);
   } catch (err: any) {
     console.error(`Exception querying listing ${id}:`, err?.message || err);
     return null;
