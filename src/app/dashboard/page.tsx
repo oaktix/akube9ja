@@ -17,31 +17,66 @@ import {
   Sparkle,
   ArrowUpRight,
   Plus,
-  Key
+  Key,
+  Copy,
+  Check,
+  Buildings
 } from "@phosphor-icons/react";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
 import { useAuth } from "@/context/AuthContext";
 import { formatNaira } from "@/lib/utils";
 import { TransactionChatModal } from "@/components/dashboard/TransactionChatModal";
 import { Offer } from "@/lib/types";
-import { getLiveOffers } from "@/lib/supabase/data";
+import { getLiveOffers, getLiveWallet } from "@/lib/supabase/data";
 
 export default function DashboardHomePage() {
   const { user } = useAuth();
   const [offers, setOffers] = useState<Offer[]>([]);
   const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
+  const [wallet, setWallet] = useState<{
+    availableBalanceKobo: number;
+    escrowLockedKobo: number;
+    virtualAccountNumber: string;
+    virtualBankName: string;
+  } | null>(null);
+  const [copiedAccount, setCopiedAccount] = useState(false);
 
   useEffect(() => {
-    async function loadDashboardOffers() {
+    async function loadDashboardData() {
       try {
         const live = await getLiveOffers();
         setOffers(live || []);
       } catch (err) {
         setOffers([]);
       }
+
+      if (user?.id) {
+        try {
+          const liveWallet = await getLiveWallet(user.id);
+          if (liveWallet) {
+            setWallet({
+              availableBalanceKobo: liveWallet.availableBalanceKobo,
+              escrowLockedKobo: liveWallet.escrowLockedKobo,
+              virtualAccountNumber: liveWallet.virtualAccountNumber,
+              virtualBankName: liveWallet.virtualBankName,
+            });
+          }
+        } catch {
+          // fallback
+        }
+      }
     }
-    loadDashboardOffers();
-  }, []);
+    loadDashboardData();
+  }, [user?.id]);
+
+  const handleCopyAccount = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const acc = wallet?.virtualAccountNumber || "9820194821";
+    navigator.clipboard.writeText(acc);
+    setCopiedAccount(true);
+    setTimeout(() => setCopiedAccount(false), 2000);
+  };
 
   // Active actionable offer needing attention
   const pendingCollectionOffer = offers.find((o) => o.status === "in_collection");
@@ -62,7 +97,132 @@ export default function DashboardHomePage() {
         />
       )}
 
-      {/* Top Banner Alert: Action Required */}
+      {/* 1. Welcome Greeting Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-800 text-[11px] font-medium">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              Verified Account
+            </span>
+            <span className="text-xs text-stone-400">ID: {user?.id ? user.id.slice(0, 8) : "AKB-2026"}</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#1d1d1f] mt-1.5">
+            Welcome back, {user?.name || "Member"}
+          </h1>
+          <p className="text-xs sm:text-sm text-stone-500 mt-0.5">
+            Here is your live escrow overview, active listings, and handshake settlements.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <Link
+            href="/dashboard/sell"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#1d1d1f] px-4 py-2 text-xs font-medium text-white hover:bg-black active:scale-[0.95] transition-all shadow-sm"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>New Listing</span>
+          </Link>
+          <Link
+            href="/marketplace"
+            className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 active:scale-[0.95] transition-all"
+          >
+            <span>Browse Market</span>
+            <ArrowUpRight className="h-3.5 w-3.5 text-stone-400" />
+          </Link>
+        </div>
+      </div>
+
+      {/* 2. Top Wallet Snippet */}
+      <div className="relative overflow-hidden rounded-[20px] bg-[#1d1d1f] p-6 text-white shadow-md border border-[#2d2d2f]">
+        {/* Subtle ambient lighting */}
+        <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-brand-500/15 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-10 right-28 h-36 w-36 rounded-full bg-emerald-500/10 blur-2xl" />
+
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          {/* Left: Balances & Dedicated Funding Details */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-emerald-400">
+                <Wallet className="h-4 w-4" weight="bold" />
+              </div>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-300">
+                Protected Escrow Wallet
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-medium text-emerald-300 border border-emerald-500/30">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                NIBSS Ready
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <div className="text-3xl sm:text-4xl font-semibold tracking-tight text-white">
+                {formatNaira(wallet?.availableBalanceKobo ?? 148500000)}
+              </div>
+              <span className="text-xs text-stone-400 font-normal">
+                Available Cleared Funds
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-stone-400 pt-1">
+              <div className="flex items-center gap-1.5">
+                <Lock className="h-3.5 w-3.5 text-amber-400" />
+                <span>Locked in Escrow:</span>
+                <strong className="text-stone-200 font-semibold">
+                  {formatNaira(wallet?.escrowLockedKobo ?? 24000000)}
+                </strong>
+              </div>
+              <span className="text-stone-600 hidden sm:inline">•</span>
+              <div className="flex items-center gap-1.5">
+                <Buildings className="h-3.5 w-3.5 text-stone-400" />
+                <span>Instant Funding:</span>
+                <button
+                  type="button"
+                  onClick={handleCopyAccount}
+                  className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-0.5 font-mono text-xs text-white hover:bg-white/20 active:scale-95 transition-all"
+                  title="Click to copy account number"
+                >
+                  <span>{wallet?.virtualAccountNumber ?? "9820194821"}</span>
+                  {copiedAccount ? (
+                    <Check className="h-3 w-3 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-3 w-3 text-stone-400" />
+                  )}
+                </button>
+                <span className="text-[11px] text-stone-400">
+                  ({wallet?.virtualBankName ?? "Providus / Monnify"})
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Tactile Quick Action Pills */}
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0 pt-2 lg:pt-0 border-t border-white/10 lg:border-t-0">
+            <Link
+              href="/dashboard/wallet?action=withdraw"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-brand-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-brand-500 active:scale-[0.95] transition-all shadow-sm"
+            >
+              <ArrowUpRight className="h-3.5 w-3.5" />
+              <span>Withdraw (BVN)</span>
+            </Link>
+            <Link
+              href="/dashboard/wallet?action=fund"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 px-4 py-2.5 text-xs font-semibold text-white active:scale-[0.95] transition-all border border-white/15"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Top-up / Deposit</span>
+            </Link>
+            <Link
+              href="/dashboard/wallet"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-white/5 hover:bg-white/10 px-3.5 py-2.5 text-xs font-medium text-stone-300 hover:text-white active:scale-[0.95] transition-all"
+            >
+              <span>Ledger</span>
+              <ArrowRight className="h-3.5 w-3.5 text-stone-400" />
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Top Banner Alert: Action Required */}
       {pendingCollectionOffer && (
         <div className="rounded-[18px] border border-amber-200 bg-amber-50/50 p-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -99,8 +259,8 @@ export default function DashboardHomePage() {
         </div>
       )}
 
-      {/* 3 Dedicated Service Router Hub Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+      {/* 4. Dedicated Service Router Hub Cards (Listings & Outgoing Purchases) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* Hub Card 1: SELL & LISTINGS */}
         <Link
           href="/dashboard/sell"
@@ -112,7 +272,7 @@ export default function DashboardHomePage() {
                 <Tag className="h-5 w-5" />
               </div>
               <span className="text-xs font-medium text-brand-600 bg-brand-50 px-2.5 py-0.5 rounded-full border border-brand-200">
-                6 Active
+                6 Active Listings
               </span>
             </div>
             <div>
@@ -125,7 +285,7 @@ export default function DashboardHomePage() {
             </div>
           </div>
           <div className="pt-4 mt-4 border-t border-[#e0e0e0]/70 flex items-center justify-between text-xs font-medium text-brand-600">
-            <span>Manage Inventory</span>
+            <span>Manage Inventory &amp; Price</span>
             <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
           </div>
         </Link>
@@ -141,7 +301,7 @@ export default function DashboardHomePage() {
                 <ShoppingBag className="h-5 w-5" />
               </div>
               <span className="text-xs font-medium text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
-                3 Outgoing
+                3 Outgoing Offers
               </span>
             </div>
             <div>
@@ -158,38 +318,9 @@ export default function DashboardHomePage() {
             <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
           </div>
         </Link>
-
-        {/* Hub Card 3: ESCROW WALLET */}
-        <Link
-          href="/dashboard/wallet"
-          className="group rounded-[18px] border border-[#e0e0e0] bg-white p-6 active:scale-[0.98] hover:border-stone-400 transition-all flex flex-col justify-between"
-        >
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#f5f5f7] text-[#1d1d1f] group-hover:bg-[#1d1d1f] group-hover:text-white transition-colors">
-                <Wallet className="h-5 w-5" />
-              </div>
-              <span className="text-xs font-medium text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                ₦1,485,000
-              </span>
-            </div>
-            <div>
-              <h3 className="text-base font-semibold text-[#1d1d1f] tracking-tight">
-                Escrow Wallet &amp; Payouts
-              </h3>
-              <p className="text-xs text-stone-500 mt-1 leading-relaxed">
-                Withdraw cleared funds to your verified Nigerian bank account, top up escrow, and inspect ledger statements.
-              </p>
-            </div>
-          </div>
-          <div className="pt-4 mt-4 border-t border-[#e0e0e0]/70 flex items-center justify-between text-xs font-medium text-emerald-700">
-            <span>Manage Balance &amp; BVN</span>
-            <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
-          </div>
-        </Link>
       </div>
 
-      {/* Quick Activity Section */}
+      {/* 5. Quick Activity Section */}
       <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-6 space-y-5">
         <div className="flex items-center justify-between">
           <div>

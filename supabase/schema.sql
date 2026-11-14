@@ -171,8 +171,9 @@ create table if not exists public.wallets (
   available_balance_kobo bigint not null default 0 check (available_balance_kobo >= 0),
   escrow_locked_kobo bigint not null default 0 check (escrow_locked_kobo >= 0),
   lifetime_settled_kobo bigint not null default 0 check (lifetime_settled_kobo >= 0),
-  virtual_account_number text unique default '9921401823',
-  virtual_bank_name text default 'Wema Bank',
+  -- virtual_account_number is generated uniquely per user in handle_new_user trigger
+  virtual_account_number text unique,
+  virtual_bank_name text default 'Providus Bank',
   wallet_pin text default '1234',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -186,6 +187,7 @@ alter table public.wallets add column if not exists wallet_pin text default '123
 -- ============================================================================
 create table if not exists public.ledger_transactions (
   id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.profiles(id) on delete set null,
   transaction_ref text not null,
   offer_id uuid references public.offers(id),
   account text not null,
@@ -297,6 +299,23 @@ drop policy if exists "Users can view own wallet" on public.wallets;
 create policy "Users can view own wallet" on public.wallets
   for select using (auth.uid() = user_id);
 
+drop policy if exists "Users can insert own wallet" on public.wallets;
+create policy "Users can insert own wallet" on public.wallets
+  for insert with check (auth.uid() = user_id);
+
+drop policy if exists "Users can update own wallet" on public.wallets;
+create policy "Users can update own wallet" on public.wallets
+  for update using (auth.uid() = user_id);
+
+-- LEDGER POLICIES
+drop policy if exists "Users can insert own ledger entries" on public.ledger_transactions;
+create policy "Users can insert own ledger entries" on public.ledger_transactions
+  for insert with check (auth.uid() = user_id);
+
+drop policy if exists "Users can view own ledger entries" on public.ledger_transactions;
+create policy "Users can view own ledger entries" on public.ledger_transactions
+  for select using (auth.uid() = user_id);
+
 -- PUSH SUBSCRIPTIONS POLICIES
 drop policy if exists "Users can manage own push subscription" on public.push_subscriptions;
 create policy "Users can manage own push subscription" on public.push_subscriptions
@@ -309,17 +328,44 @@ create policy "Users can manage own push subscription" on public.push_subscripti
 -- Automatically create profile and wallet upon signup in Supabase Auth
 create or replace function public.handle_new_user()
 returns trigger as $$
+declare
+  acct_num text;
 begin
-  insert into public.profiles (id, email, full_name, role)
+  -- Generate a unique 10-digit virtual account number from user UUID
+  acct_num := '9' || lpad(
+    (('x' || substr(replace(new.id::text, '-', ''), 1, 8))::bit(32)::bigint % 900000000 + 100000000)::text,
+    9, '0'
+  );
+
+  insert into public.profiles (id, email, full_name, role, phone_number)
   values (
     new.id,
     new.email,
     coalesce(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)),
-    coalesce((new.raw_user_meta_data->>'role')::public.user_role, 'buyer'::public.user_role)
-  );
+    'buyer'::public.user_role,
+    coalesce(new.raw_user_meta_data->>'phone', null)
+  )
+  on conflict (id) do nothing;
 
-  insert into public.wallets (user_id, available_balance_kobo, escrow_locked_kobo)
-  values (new.id, 0, 0);
+  insert into public.wallets (
+    user_id,
+    available_balance_kobo,
+    escrow_locked_kobo,
+    lifetime_settled_kobo,
+    virtual_account_number,
+    virtual_bank_name,
+    wallet_pin
+  )
+  values (
+    new.id,
+    0,
+    0,
+    0,
+    acct_num,
+    'Providus Bank',
+    '1234'
+  )
+  on conflict (user_id) do nothing;
 
   return new;
 end;

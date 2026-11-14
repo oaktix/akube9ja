@@ -164,7 +164,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             is_bvn_verified: false,
           }, { onConflict: "id" });
 
-          // Upsert wallet
+          // Upsert wallet (let trigger generate unique virtual_account_number)
           await supabase.from("wallets").upsert({
             user_id: userId,
             available_balance_kobo: 0,

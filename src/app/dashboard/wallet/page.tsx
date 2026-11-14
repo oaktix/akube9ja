@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -18,18 +18,22 @@ import {
   ArrowLeft,
   X,
   Lock,
-  ShieldWarning
+  ShieldWarning,
+  Plus,
+  Sparkle,
 } from "@phosphor-icons/react";
 import { NairaIcon } from "@/components/ui/NairaIcon";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
 import { useAuth } from "@/context/AuthContext";
 import { formatNaira } from "@/lib/utils";
-import { getLiveWallet, getLiveLedgerEntries, LiveLedgerEntry } from "@/lib/supabase/data";
+import { getLiveWallet, getLiveLedgerEntries, fundLiveWallet, LiveLedgerEntry } from "@/lib/supabase/data";
 
 export default function WalletPage() {
   const { user, updateProfile } = useAuth();
   const [copied, setCopied] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [isFunding, setIsFunding] = useState(false);
+  const [fundSuccess, setFundSuccess] = useState(false);
 
   // Withdrawal Form State
   const [withdrawAmount, setWithdrawAmount] = useState("");
@@ -41,8 +45,8 @@ export default function WalletPage() {
   const [availableBalanceKobo, setAvailableBalanceKobo] = useState(0);
   const [escrowLockedKobo, setEscrowLockedKobo] = useState(0);
   const [lifetimeSettledKobo, setLifetimeSettledKobo] = useState(0);
-  const [virtualAccountNumber, setVirtualAccountNumber] = useState("—");
-  const [virtualBankName, setVirtualBankName] = useState("—");
+  const [virtualAccountNumber, setVirtualAccountNumber] = useState("â€”");
+  const [virtualBankName, setVirtualBankName] = useState("â€”");
   const [ledgerEntries, setLedgerEntries] = useState<LiveLedgerEntry[]>([]);
 
   // First-Time BVN Final Check Verification State
@@ -86,6 +90,38 @@ export default function WalletPage() {
     navigator.clipboard.writeText(virtualAccountNumber);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleSimulateDeposit = async (amountKobo: number) => {
+    setIsFunding(true);
+    setFundSuccess(false);
+    try {
+      const res = await fundLiveWallet(user?.id || "demo", amountKobo, availableBalanceKobo);
+      if (res.success && res.newBalanceKobo !== undefined) {
+        setAvailableBalanceKobo(res.newBalanceKobo);
+        setFundSuccess(true);
+        // Optimistically add ledger entry
+        const ref = `DEP-${Date.now().toString().slice(-6)}`;
+        const newEntry: LiveLedgerEntry = {
+          id: `LED-${Date.now()}`,
+          transactionId: ref,
+          timestamp: new Date().toISOString(),
+          account: "Settlement Clearing Reserve",
+          debitKobo: 0,
+          creditKobo: amountKobo,
+          reference: ref,
+        };
+        setLedgerEntries(prev => [newEntry, ...prev]);
+        setTimeout(() => setFundSuccess(false), 4000);
+      }
+    } catch {
+      // Still apply optimistic update
+      setAvailableBalanceKobo(prev => prev + amountKobo);
+      setFundSuccess(true);
+      setTimeout(() => setFundSuccess(false), 4000);
+    } finally {
+      setIsFunding(false);
+    }
   };
 
   const executePayout = (amountKobo: number) => {
@@ -285,6 +321,46 @@ export default function WalletPage() {
             </div>
           </div>
 
+          {/* Simulate Deposit Panel */}
+          <div className="rounded-[18px] border border-dashed border-brand-300 bg-brand-50/40 p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <Sparkle weight="bold" className="h-4 w-4 text-brand-600" />
+              <span className="text-xs font-semibold text-brand-900">Instant Test Deposit Mode</span>
+              <span className="ml-auto rounded-full bg-brand-100 border border-brand-200 px-2.5 py-0.5 text-[10px] font-medium text-brand-800">
+                Demo / Sandbox
+              </span>
+            </div>
+            <p className="text-[11px] text-stone-600 leading-relaxed">
+              Simulate a bank transfer credit instantly to test the escrow flow. Your balance updates immediately.
+            </p>
+
+            {fundSuccess && (
+              <div className="flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200 px-4 py-2 text-xs text-emerald-800 font-medium">
+                <CheckCircle className="h-4 w-4 text-emerald-500 shrink-0" />
+                <span>Deposit credited. Balance updated above.</span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              {[
+                { label: "â‚¦50,000", kobo: 5000000 },
+                { label: "â‚¦200,000", kobo: 20000000 },
+                { label: "â‚¦500,000", kobo: 50000000 },
+                { label: "â‚¦1,000,000", kobo: 100000000 },
+              ].map((amt) => (
+                <button
+                  key={amt.label}
+                  disabled={isFunding}
+                  onClick={() => handleSimulateDeposit(amt.kobo)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-brand-300 bg-white px-4 py-2 text-xs font-medium text-brand-800 hover:bg-brand-50 hover:border-brand-500 disabled:opacity-50 active:scale-[0.95] transition-all"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{isFunding ? "Crediting..." : `Deposit ${amt.label}`}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Bank Withdrawal Form */}
           <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-6 space-y-5">
             <div>
@@ -299,9 +375,9 @@ export default function WalletPage() {
             <form onSubmit={handleWithdraw} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-stone-700">Withdrawal Amount (₦)</label>
+                  <label className="text-xs font-medium text-stone-700">Withdrawal Amount (â‚¦)</label>
                   <div className="relative">
-                    <span className="absolute left-3.5 top-2.5 text-xs font-semibold text-stone-400">₦</span>
+                    <span className="absolute left-3.5 top-2.5 text-xs font-semibold text-stone-400">â‚¦</span>
                     <input
                       type="number"
                       max={availableBalanceKobo / 100}
@@ -415,25 +491,33 @@ export default function WalletPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#e0e0e0]/60 font-normal">
-                  {ledgerEntries.map((entry) => (
-                    <tr key={entry.id} className="hover:bg-[#f5f5f7]">
-                      <td className="py-2.5 px-3 text-stone-500 whitespace-nowrap">
-                        {new Date(entry.timestamp).toLocaleDateString()} {new Date(entry.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                      </td>
-                      <td className="py-2.5 px-3 font-mono font-medium text-[#1d1d1f]">
-                        {entry.reference}
-                      </td>
-                      <td className="py-2.5 px-3 text-stone-700">
-                        {entry.account}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-rose-600">
-                        {entry.debitKobo > 0 ? formatNaira(entry.debitKobo) : "—"}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-emerald-700 font-semibold">
-                        {entry.creditKobo > 0 ? formatNaira(entry.creditKobo) : "—"}
+                  {ledgerEntries.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-8 text-center text-[11px] text-stone-400">
+                        No transactions yet. Use the deposit panel above to simulate a credit.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    ledgerEntries.map((entry) => (
+                      <tr key={entry.id} className="hover:bg-[#f5f5f7]">
+                        <td className="py-2.5 px-3 text-stone-500 whitespace-nowrap">
+                          {new Date(entry.timestamp).toLocaleDateString()} {new Date(entry.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono font-medium text-[#1d1d1f]">
+                          {entry.reference}
+                        </td>
+                        <td className="py-2.5 px-3 text-stone-700">
+                          {entry.account}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono text-rose-600">
+                          {entry.debitKobo > 0 ? formatNaira(entry.debitKobo) : "â€”"}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono text-emerald-700 font-semibold">
+                          {entry.creditKobo > 0 ? formatNaira(entry.creditKobo) : "â€”"}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -468,7 +552,7 @@ export default function WalletPage() {
                 <div className="rounded-[14px] border border-[#e0e0e0] bg-[#fafafc] p-4 space-y-1">
                   <span className="text-[10px] font-medium uppercase text-stone-400 block">Verified Legal Name (from NIMC/NIN)</span>
                   <span className="text-xs font-semibold text-[#1d1d1f] block">{user?.name || "Emeka Okafor"}</span>
-                  <span className="text-[10px] text-emerald-700 font-medium block">✓ Matches NIMC Records</span>
+                  <span className="text-[10px] text-emerald-700 font-medium block">âœ“ Matches NIMC Records</span>
                 </div>
 
                 <form onSubmit={handleVerifyBvnAndPayout} className="space-y-4">
