@@ -31,6 +31,28 @@ export const metadata: Metadata = {
     shortcut: "/favicon.ico",
     apple: "/apple-touch-icon.png",
   },
+  openGraph: {
+    type: "website",
+    siteName: "Akube9ja",
+    title: "Akube9ja | Nigeria's Verified Home for Pre-loved Items",
+    description:
+      "Nigeria's verified marketplace for pre-loved and fairly used items. Buy and sell phones, MacBooks, fashion, and home goods with 100% protected payments and verified identity.",
+    images: [
+      {
+        url: "/icons/icon-512.png",
+        width: 512,
+        height: 512,
+        alt: "Akube9ja — Nigeria's Verified Marketplace",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary",
+    title: "Akube9ja | Nigeria's Verified Home for Pre-loved Items",
+    description:
+      "Nigeria's verified marketplace for pre-loved and fairly used items. Buy and sell phones, MacBooks, fashion, and home goods with 100% protected payments and verified identity.",
+    images: ["/icons/icon-512.png"],
+  },
 };
 
 export default function RootLayout({

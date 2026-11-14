@@ -21,6 +21,8 @@ export interface SeededAccount {
   createdAt: string;
 }
 
+// Only the platform admin retains a local seeded fallback.
+// All real user accounts authenticate exclusively through Supabase Auth.
 export const SEEDED_ACCOUNTS: SeededAccount[] = [
   {
     id: "usr-admin-01",
@@ -41,66 +43,6 @@ export const SEEDED_ACCOUNTS: SeededAccount[] = [
     },
     notificationsEnabled: true,
     createdAt: "2024-01-01",
-  },
-  {
-    id: "usr-seller-01",
-    email: "seller@akube9ja.com",
-    password: "Seller123!",
-    name: "Emeka Okafor",
-    phone: "08034567890",
-    role: "verified_seller",
-    isNinVerified: true, // IMMUTABLE NAME
-    isBvnVerified: true,
-    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
-    address: {
-      houseNumber: "No. 14B",
-      landmark: "Near Slot Building",
-      area: "Computer Village",
-      city: "Ikeja",
-      state: "Lagos",
-    },
-    notificationsEnabled: true,
-    createdAt: "2024-03-15",
-  },
-  {
-    id: "usr-buyer-01",
-    email: "buyer@akube9ja.com",
-    password: "Buyer123!",
-    name: "Tunde Bakare",
-    phone: "08029876543",
-    role: "verified_user",
-    isNinVerified: true, // IMMUTABLE NAME
-    isBvnVerified: false,
-    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80",
-    address: {
-      houseNumber: "Flat 4, Block 2",
-      landmark: "Behind National Stadium",
-      area: "Surulere",
-      city: "Lagos",
-      state: "Lagos",
-    },
-    notificationsEnabled: true,
-    createdAt: "2024-06-20",
-  },
-  {
-    id: "usr-user-01",
-    email: "user@akube9ja.com",
-    password: "User123!",
-    name: "Amina Yusuf",
-    phone: "08031234567",
-    role: "user",
-    isNinVerified: false, // CAN EDIT NAME
-    isBvnVerified: false,
-    avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80",
-    address: {
-      houseNumber: "22",
-      landmark: "Beside Bodija Market",
-      area: "Bodija",
-      city: "Ibadan",
-      state: "Oyo",
-    },
-    notificationsEnabled: false,
-    createdAt: "2024-11-01",
   },
 ];
 

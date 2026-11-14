@@ -65,7 +65,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const loginWithCredentials = async (email: string, password: string) => {
     const cleanEmail = email.toLowerCase().trim();
 
-    // 1. Check seeded demo accounts first for instant test convenience
+    // 1. Admin local fallback (single seeded account — not in Supabase Auth)
     const found = SEEDED_ACCOUNTS.find(
       (acc) => acc.email.toLowerCase() === cleanEmail && acc.password === password
     );
