@@ -23,6 +23,9 @@ export interface AuthContextType {
     phone?: string;
     address?: UserAddress;
     notificationsEnabled?: boolean;
+    isNinVerified?: boolean;
+    isBvnVerified?: boolean;
+    role?: UserRole;
   }) => { success: boolean; error?: string };
   deleteAccount: () => void;
   logout: () => void;
@@ -168,73 +171,68 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signup = async (userData: { name: string; email: string; phone: string; password?: string; address?: UserAddress }) => {
     const password = userData.password || "Password123!";
-    let userId = `usr-${Date.now()}`;
+    const cleanEmail = userData.email.toLowerCase().trim();
 
-    // Live Supabase signup if configured
-    if (isSupabaseConfigured()) {
-      try {
-        const supabase = createClient();
-        const { data: authData, error: authErr } = await supabase.auth.signUp({
-          email: userData.email.trim(),
+    try {
+      // 1. Server-side registration (creates user, auto-confirms email, creates profile & wallet in Supabase)
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: userData.name,
+          email: cleanEmail,
+          phone: userData.phone,
           password,
-          options: {
-            data: {
-              full_name: userData.name,
-              phone: userData.phone,
-            },
-          },
-        });
+        }),
+      });
 
-        if (!authErr && authData.user) {
-          userId = authData.user.id;
-
-          // Upsert profile
-          await supabase.from("profiles").upsert({
-            id: userId,
-            full_name: userData.name,
-            email: userData.email.trim(),
-            phone_number: userData.phone,
-            role: "buyer",
-            is_nin_verified: false,
-            is_bvn_verified: false,
-          }, { onConflict: "id" });
-
-          // Upsert wallet (let trigger generate unique virtual_account_number)
-          await supabase.from("wallets").upsert({
-            user_id: userId,
-            available_balance_kobo: 0,
-            escrow_locked_kobo: 0,
-            wallet_pin: "1234",
-          }, { onConflict: "user_id" });
-        }
-      } catch (err) {
-        console.error("Live Supabase signup exception:", err);
+      const regData = await res.json();
+      if (!res.ok || !regData.success) {
+        return { success: false, error: regData.error || "Registration failed." };
       }
+
+      const userId = regData.user.id;
+
+      // 2. Establish live Supabase browser session
+      if (isSupabaseConfigured()) {
+        try {
+          const supabase = createClient();
+          await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password,
+          });
+        } catch (signInErr) {
+          console.warn("Auto-signin following registration non-fatal notice:", signInErr);
+        }
+      }
+
+      const newAccount: SeededAccount = {
+        id: userId,
+        email: cleanEmail,
+        password,
+        name: userData.name,
+        phone: userData.phone,
+        role: "user",
+        isNinVerified: false,
+        isBvnVerified: false,
+        avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80",
+        address: userData.address || {
+          houseNumber: "",
+          landmark: "",
+          area: "Ikeja",
+          city: "Lagos",
+          state: "Lagos",
+        },
+        notificationsEnabled: true,
+        createdAt: new Date().toISOString(),
+      };
+
+      setCurrentUser(newAccount);
+      return { success: true };
+    } catch (err: any) {
+      console.error("Signup exception:", err);
+      return { success: false, error: err?.message || "Registration failed. Please try again." };
     }
-
-    const newAccount: SeededAccount = {
-      id: userId,
-      email: userData.email,
-      password,
-      name: userData.name,
-      phone: userData.phone,
-      role: "user",
-      isNinVerified: false,
-      isBvnVerified: false,
-      avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80",
-      address: userData.address || {
-        houseNumber: "",
-        landmark: "",
-        area: "Ikeja",
-        city: "Lagos",
-        state: "Lagos",
-      },
-      notificationsEnabled: true,
-      createdAt: new Date().toISOString(),
-    };
-
-    setCurrentUser(newAccount);
-    return { success: true };
   };
 
   const updateProfile = (updates: {
@@ -244,6 +242,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     phone?: string;
     address?: UserAddress;
     notificationsEnabled?: boolean;
+    isNinVerified?: boolean;
+    isBvnVerified?: boolean;
+    role?: UserRole;
   }) => {
     if (!currentUser) return { success: false, error: "Not logged in" };
 
@@ -260,6 +261,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ...updates,
       name: currentUser.isNinVerified ? currentUser.name : updates.name || currentUser.name,
       address: updates.address ? { ...currentUser.address, ...updates.address } : currentUser.address,
+      isNinVerified: updates.isNinVerified !== undefined ? updates.isNinVerified : currentUser.isNinVerified,
+      isBvnVerified: updates.isBvnVerified !== undefined ? updates.isBvnVerified : currentUser.isBvnVerified,
+      role: (updates.role !== undefined ? updates.role : currentUser.role) as SeededAccount["role"],
     };
 
     setCurrentUser(updated);

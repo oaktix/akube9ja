@@ -21,7 +21,7 @@ import { NIGERIAN_STATES } from "@/lib/data";
 import { useAuth } from "@/context/AuthContext";
 import { UserAddress, formatPublicLocation } from "@/lib/users";
 import { ShimmerBadge } from "@/components/ui/ShimmerBadge";
-import { setLiveWalletPin } from "@/lib/supabase/data";
+import { setLiveWalletPin, updateLiveProfile } from "@/lib/supabase/data";
 import { AkubeLogo } from "@/components/ui/AkubeLogo";
 
 export default function OnboardingPage() {
@@ -133,15 +133,31 @@ export default function OnboardingPage() {
     }
 
     setIsVerifyingNin(true);
-    setTimeout(() => {
+    setTimeout(async () => {
       setIsVerifyingNin(false);
       setNinVerified(true);
-      switchRole("verified_user");
+      if (user?.id) {
+        try {
+          await updateLiveProfile(user.id, {
+            avatar: avatarPreview,
+            nin: ninNumber,
+            isNinVerified: true,
+            role: formData.role === "sell" ? "seller" : "buyer",
+          });
+        } catch (err) {
+          console.warn("Failed to sync NIN & avatar to Supabase:", err);
+        }
+      }
+      updateProfile({
+        avatar: avatarPreview,
+        isNinVerified: true,
+      });
+      switchRole(formData.role === "sell" ? "verified_seller" : "verified_user");
     }, 1200);
   };
 
   // Handle Step 3 Address Submission
-  const handleSaveAddress = (e: React.FormEvent) => {
+  const handleSaveAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     setAddressError("");
 
@@ -164,6 +180,18 @@ export default function OnboardingPage() {
     if (!address.state.trim()) {
       setAddressError("State is mandatory.");
       return;
+    }
+
+    if (user?.id) {
+      try {
+        await updateLiveProfile(user.id, {
+          name: formData.name.trim(),
+          phone: formData.phone.trim(),
+          address,
+        });
+      } catch (err) {
+        console.warn("Failed to sync address to Supabase:", err);
+      }
     }
 
     updateProfile({

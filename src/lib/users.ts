@@ -25,7 +25,7 @@ export interface SeededAccount {
 // All real user accounts authenticate exclusively through Supabase Auth.
 export const SEEDED_ACCOUNTS: SeededAccount[] = [
   {
-    id: "usr-admin-01",
+    id: "e0eebc99-9c0b-4ef8-bb6d-6bb9bd380e01",
     email: "admin@akube9ja.com",
     password: "Admin123!",
     name: "Chinedu Admin",

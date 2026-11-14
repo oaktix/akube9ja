@@ -65,17 +65,21 @@ export default function SignupPage() {
 
     setIsLoading(true);
     try {
-      await signup({
+      const res = await signup({
         name: formData.name.trim(),
         email: formData.email.trim(),
         phone: formData.phone.trim(),
         password: formData.password,
       });
       setIsLoading(false);
+      if (!res.success) {
+        setFieldError(res.error || "Registration failed. Please check your details.");
+        return;
+      }
       router.push("/onboarding");
-    } catch {
+    } catch (err: any) {
       setIsLoading(false);
-      router.push("/onboarding");
+      setFieldError(err?.message || "Registration failed. Please try again.");
     }
   };
 

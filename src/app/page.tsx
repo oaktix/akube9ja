@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import gsap from "gsap";
-import { 
-  ShieldCheck, 
-  Lock, 
-  Key, 
-  ArrowRight, 
-  MapPin, 
-  CheckCircle, 
+import {
+  ShieldCheck,
+  Lock,
+  Key,
+  ArrowRight,
+  MapPin,
+  CheckCircle,
   DeviceMobile,
   Laptop,
   TShirt,

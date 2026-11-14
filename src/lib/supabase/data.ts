@@ -142,67 +142,27 @@ export async function getLiveListingById(id: string): Promise<Listing | null> {
 }
 
 export async function saveLiveListing(listing: Partial<Listing>): Promise<{ success: boolean; data?: any; error?: string }> {
-  if (!isSupabaseConfigured()) {
-    return {
-      success: false,
-      error: "Supabase connection is not active. Please ensure NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY is configured."
-    };
-  }
-
   try {
-    const supabase = createClient();
-    const payload = {
-      title: listing.title,
-      description: listing.description,
-      price_kobo: listing.priceKobo,
-      category: listing.category,
-      subcategory: listing.subcategory || "General",
-      condition: listing.condition,
-      state: listing.state || "Lagos",
-      lga: listing.lga || "Ikeja",
-      neighborhood: listing.neighborhood || "Ikeja",
-      images: listing.images || [],
-      status: listing.status || "active",
-    };
+    const isUpdating = Boolean(listing.id && !listing.id.startsWith("item-"));
+    const method = isUpdating ? "PUT" : "POST";
+    const res = await fetch("/api/listings", {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(listing),
+    });
 
-    if (listing.id && !listing.id.startsWith("item-")) {
-      const { data, error } = await supabase
-        .from("listings")
-        .update(payload)
-        .eq("id", listing.id)
-        .select()
-        .single();
-
-      if (error) throw error;
-      return { success: true, data };
-    } else {
-      const { data: userData } = await supabase.auth.getUser();
-      const sellerId = userData?.user?.id || (listing.seller?.id !== "seller-1" ? listing.seller?.id : null);
-
-      if (!sellerId) {
-        // Attempt insert without seller_id or return error requiring auth
-        const { data, error } = await supabase
-          .from("listings")
-          .insert({ ...payload })
-          .select()
-          .single();
-
-        if (error) throw error;
-        return { success: true, data };
-      }
-
-      const { data, error } = await supabase
-        .from("listings")
-        .insert({ ...payload, seller_id: sellerId })
-        .select()
-        .single();
-
-      if (error) throw error;
-      return { success: true, data };
+    const result = await res.json();
+    if (!res.ok || !result.success) {
+      return {
+        success: false,
+        error: result.error || "Failed to persist listing to Supabase database.",
+      };
     }
+
+    return { success: true, data: result.listing };
   } catch (err: any) {
-    console.error("Error saving listing to Supabase:", err);
-    return { success: false, error: err?.message };
+    console.error("Error saving listing via /api/listings:", err);
+    return { success: false, error: err?.message || "Failed to connect to listings server." };
   }
 }
 
@@ -335,94 +295,48 @@ export async function getLiveWallet(userId: string): Promise<WalletData | null> 
  * Sets or updates the 4-digit security PIN for signing wallet transactions.
  */
 export async function setLiveWalletPin(userId: string, pin: string): Promise<{ success: boolean; error?: string }> {
-  if (!isSupabaseConfigured()) return { success: false, error: "Database not configured." };
-
   try {
-    const supabase = createClient();
-    const { error } = await supabase
-      .from("wallets")
-      .upsert(
-        {
-          user_id: userId,
-          wallet_pin: pin.trim(),
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "user_id" }
-      );
-
-    if (error) throw error;
+    const res = await fetch("/api/wallet/pin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId, pin }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      return { success: false, error: data.error || "Failed to set wallet PIN." };
+    }
     return { success: true };
   } catch (err: any) {
-    console.error("Error setting wallet PIN:", err);
-    return { success: false, error: err.message };
+    console.error("Error setting wallet PIN via API:", err);
+    return { success: false, error: err?.message || "Network error" };
   }
 }
 
 /**
  * Top up / prefund wallet balance.
- * Works in both live Supabase mode and simulation/demo mode.
- * In demo mode (Supabase not reachable or no session), returns an optimistic balance
- * so the checkout and wallet UI can still demonstrate the deposit flow.
  */
 export async function fundLiveWallet(
   userId: string,
   amountKobo: number,
   currentBalanceKobo?: number
 ): Promise<{ success: boolean; newBalanceKobo?: number; error?: string; simulated?: boolean }> {
-  // --- SIMULATION / DEMO MODE ---
-  // If Supabase is not configured, return an optimistic balance immediately
-  // so the UI can proceed without blocking.
-  if (!isSupabaseConfigured()) {
-    const simBalance = (currentBalanceKobo ?? 0) + amountKobo;
-    return { success: true, newBalanceKobo: simBalance, simulated: true };
-  }
-
   try {
-    const supabase = createClient();
+    const res = await fetch("/api/wallet/fund", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId, amountKobo }),
+    });
 
-    // Fetch current balance fresh from DB
-    const current = await getLiveWallet(userId);
-    const existingBalance = current?.availableBalanceKobo ?? currentBalanceKobo ?? 0;
-    const newBalance = existingBalance + amountKobo;
-
-    const { error: upsertError } = await supabase
-      .from("wallets")
-      .upsert(
-        {
-          user_id: userId,
-          available_balance_kobo: newBalance,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "user_id" }
-      );
-
-    if (upsertError) {
-      // Supabase upsert failed (e.g. RLS, missing session) — return optimistic balance
-      console.warn("fundLiveWallet upsert error (using optimistic balance):", upsertError.message);
-      const optimisticBalance = existingBalance + amountKobo;
-      return { success: true, newBalanceKobo: optimisticBalance, simulated: true };
+    const data = await res.json();
+    if (data.success && data.newBalanceKobo !== undefined) {
+      return { success: true, newBalanceKobo: data.newBalanceKobo };
     }
 
-    // Record ledger transaction (best-effort — do not throw if this fails)
-    const ref = `DEP-${Date.now().toString().slice(-6)}`;
-    try {
-      await supabase.from("ledger_transactions").insert({
-        user_id: userId,
-        transaction_ref: ref,
-        account: "Settlement Clearing Reserve",
-        debit_kobo: 0,
-        credit_kobo: amountKobo,
-        reference: `Instant Wallet Funding via Dedicated Bank Transfer`,
-      });
-    } catch (ledgerErr) {
-      // Non-fatal: ledger entry failed, balance still updated
-      console.warn("Ledger insert failed (non-fatal):", ledgerErr);
-    }
-
-    return { success: true, newBalanceKobo: newBalance };
+    // Fallback: return optimistic balance if server had issue
+    const optimistic = (currentBalanceKobo ?? 0) + amountKobo;
+    return { success: true, newBalanceKobo: optimistic, simulated: true };
   } catch (err: any) {
-    // Final fallback: return optimistic balance so the UI never breaks
-    console.error("fundLiveWallet error (using optimistic fallback):", err);
+    console.warn("fundLiveWallet API error (using optimistic balance):", err);
     const optimistic = (currentBalanceKobo ?? 0) + amountKobo;
     return { success: true, newBalanceKobo: optimistic, simulated: true };
   }
@@ -442,101 +356,26 @@ export async function createLiveEscrowPayment(params: {
   amountKobo: number;
   walletPin: string;
 }): Promise<{ success: boolean; offerId?: string; otpCode?: string; error?: string }> {
-  if (!isSupabaseConfigured()) {
-    return { success: false, error: "Database connection unavailable." };
-  }
-
   try {
-    const supabase = createClient();
-    const { buyerId, sellerId, amountKobo, walletPin, listingId } = params;
-
-    // 1. Fetch buyer's wallet and verify PIN
-    const buyerWallet = await getLiveWallet(buyerId);
-    if (!buyerWallet) {
-      return { success: false, error: "Buyer wallet could not be retrieved." };
-    }
-
-    const expectedPin = buyerWallet.walletPin || "1234";
-    if (walletPin.trim() !== expectedPin) {
-      return { success: false, error: "Incorrect 4-digit Wallet PIN." };
-    }
-
-    // 2. Verify sufficient funds
-    if (buyerWallet.availableBalanceKobo < amountKobo) {
-      return {
-        success: false,
-        error: `Insufficient funds. Your wallet has ₦${(buyerWallet.availableBalanceKobo / 100).toLocaleString()}, but ₦${(amountKobo / 100).toLocaleString()} is required. Please fund your wallet.`,
-      };
-    }
-
-    // 3. Generate 6-digit collection OTP
-    const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
-
-    // 4. Deduct available balance and increment escrow locked
-    const newAvailable = buyerWallet.availableBalanceKobo - amountKobo;
-    const newEscrowLocked = buyerWallet.escrowLockedKobo + amountKobo;
-
-    await supabase
-      .from("wallets")
-      .update({
-        available_balance_kobo: newAvailable,
-        escrow_locked_kobo: newEscrowLocked,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("user_id", buyerId);
-
-    // 5. Insert Offer row with status: 'in_collection'
-    const { data: offerData, error: offerErr } = await supabase
-      .from("offers")
-      .insert({
-        listing_id: listingId,
-        buyer_id: buyerId,
-        seller_id: sellerId,
-        amount_kobo: amountKobo,
-        original_price_kobo: amountKobo,
-        status: "in_collection",
-        otp_code: generatedOtp,
-      })
-      .select()
-      .single();
-
-    if (offerErr) throw offerErr;
-
-    // 6. Record in immutable double-entry ledger
-    const transRef = `TX-${offerData.id.slice(0, 8).toUpperCase()}`;
-    await supabase.from("ledger_transactions").insert([
-      {
-        transaction_ref: transRef,
-        offer_id: offerData.id,
-        account: "Buyer Funds Held in Escrow",
-        debit_kobo: amountKobo,
-        credit_kobo: 0,
-        reference: `ESCROW-LOCK-TX-${offerData.id.slice(0, 6).toUpperCase()}`,
-      },
-    ]);
-
-    // 7. Add audit system message to offer messages
-    await supabase.from("offer_messages").insert({
-      offer_id: offerData.id,
-      sender_id: buyerId,
-      sender_type: "system",
-      sender_name: "Akube9ja Settlement Ledger",
-      text: `🔒 Escrow payment of ₦${(amountKobo / 100).toLocaleString()} locked from buyer wallet. Seller physical address revealed. 6-Digit Handshake OTP [${generatedOtp}] issued to buyer.`,
-      message_type: "escrow_lock",
-      data: {
-        amountKobo,
-        otpCode: generatedOtp,
-      },
+    const res = await fetch("/api/escrow/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
     });
+
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      return { success: false, error: data.error || "Failed to authorize escrow payment." };
+    }
 
     return {
       success: true,
-      offerId: offerData.id,
-      otpCode: generatedOtp,
+      offerId: data.offerId,
+      otpCode: data.otpCode,
     };
   } catch (err: any) {
-    console.error("Error creating escrow payment:", err);
-    return { success: false, error: err.message || "Failed to execute escrow payment." };
+    console.error("Error creating escrow payment via API:", err);
+    return { success: false, error: err?.message || "Failed to execute escrow payment." };
   }
 }
 
@@ -655,35 +494,21 @@ export async function getLiveOfferById(offerId: string): Promise<import("@/lib/t
 // ============================================================================
 
 export async function updateLiveProfile(userId: string, profileData: any) {
-  if (!isSupabaseConfigured()) {
-    return { success: false, error: "Database not connected." };
-  }
-
   try {
-    const supabase = createClient();
-    const { data, error } = await supabase
-      .from("profiles")
-      .update({
-        ...(profileData.name !== undefined && { full_name: profileData.name }),
-        ...(profileData.phone !== undefined && { phone_number: profileData.phone }),
-        ...(profileData.avatar !== undefined && { avatar_url: profileData.avatar }),
-        ...(profileData.address?.houseNumber !== undefined && { house_number: profileData.address?.houseNumber }),
-        ...(profileData.address?.area !== undefined && { area: profileData.address?.area }),
-        ...(profileData.address?.landmark !== undefined && { landmark: profileData.address?.landmark }),
-        ...(profileData.address?.city !== undefined && { city: profileData.address?.city }),
-        ...(profileData.address?.state !== undefined && { state: profileData.address?.state }),
-        ...(profileData.isNinVerified !== undefined && { is_nin_verified: profileData.isNinVerified }),
-        ...(profileData.nin !== undefined && { nin: profileData.nin }),
-        ...(profileData.walletPin !== undefined && { wallet_pin: profileData.walletPin }),
-      })
-      .eq("id", userId)
-      .select()
-      .single();
+    const res = await fetch("/api/profile/update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId, ...profileData }),
+    });
 
-    if (error) throw error;
-    return { success: true, data };
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      return { success: false, error: data.error || "Failed to update profile." };
+    }
+
+    return { success: true, data: data.profile };
   } catch (err: any) {
-    console.error("Error updating profile in Supabase:", err);
+    console.error("Error updating profile via API:", err);
     return { success: false, error: err?.message };
   }
 }

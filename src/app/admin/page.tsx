@@ -2,15 +2,15 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { 
-  ShieldCheck, 
-  Users, 
-  Package, 
-  CreditCard, 
-  Warning, 
-  BookOpen, 
-  CheckCircle, 
-  XCircle, 
+import {
+  ShieldCheck,
+  Users,
+  Package,
+  CreditCard,
+  Warning,
+  BookOpen,
+  CheckCircle,
+  XCircle,
   TrendUp,
   MagnifyingGlass,
   Lock,
@@ -19,10 +19,10 @@ import {
   ArrowUpRight
 } from "@phosphor-icons/react";
 import { NairaIcon } from "@/components/ui/NairaIcon";
-import { 
-  MOCK_TRANSACTIONS, 
-  MOCK_LEDGER_ENTRIES, 
-  MOCK_DISPUTES 
+import {
+  MOCK_TRANSACTIONS,
+  MOCK_LEDGER_ENTRIES,
+  MOCK_DISPUTES
 } from "@/lib/data";
 import { formatNaira } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
@@ -225,11 +225,10 @@ export default function AdminPage() {
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id as any)}
-            className={`py-3 px-4 text-xs font-medium border-b-2 transition-all whitespace-nowrap ${
-              activeTab === tab.id
+            className={`py-3 px-4 text-xs font-medium border-b-2 transition-all whitespace-nowrap ${activeTab === tab.id
                 ? "border-brand-700 text-brand-900"
                 : "border-transparent text-stone-500 hover:text-stone-900"
-            }`}
+              }`}
           >
             {tab.label}
           </button>
@@ -267,11 +266,10 @@ export default function AdminPage() {
                       {formatNaira(tx.salePriceKobo)}
                     </td>
                     <td className="py-4 px-6">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium uppercase tracking-wider ${
-                        tx.status === "COMPLETED"
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium uppercase tracking-wider ${tx.status === "COMPLETED"
                           ? "bg-emerald-100 text-emerald-800"
                           : "bg-amber-100 text-amber-800"
-                      }`}>
+                        }`}>
                         {tx.status}
                       </span>
                     </td>

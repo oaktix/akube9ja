@@ -69,6 +69,7 @@ export default function SellListingsPage() {
   const [textViolation, setTextViolation] = useState<{ reasons: string[]; offendingSnippet?: string; instructions: string } | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [replacingIndex, setReplacingIndex] = useState<number | null>(null);
   const [listingFormError, setListingFormError] = useState("");
   const replaceFileInputRef = useRef<HTMLInputElement>(null);
@@ -318,16 +319,24 @@ export default function SellListingsPage() {
       images: formImages,
     };
 
+    setIsSaving(true);
     try {
-      await saveLiveListing(updatedListing);
-    } catch (err) {
-      console.warn("Failed to update listing in Supabase:", err);
-    }
+      const saveRes = await saveLiveListing(updatedListing);
+      if (!saveRes.success) {
+        setListingFormError(saveRes.error || "Failed to update listing in database.");
+        setIsSaving(false);
+        return;
+      }
 
-    setListings((prev) =>
-      prev.map((l) => (l.id === editingListing.id ? updatedListing : l))
-    );
-    setEditingListing(null);
+      setListings((prev) =>
+        prev.map((l) => (l.id === editingListing.id ? updatedListing : l))
+      );
+      setEditingListing(null);
+    } catch (err: any) {
+      setListingFormError(err?.message || "Failed to update listing in Supabase.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleCreateListing = async (e: React.FormEvent) => {
@@ -344,6 +353,8 @@ export default function SellListingsPage() {
 
     const priceKobo =
       parseInt(formPriceNaira.replace(/[^0-9]/g, ""), 10) * 100 || 5000000;
+
+    const sellerUuid = user?.id === "usr-admin-01" ? "e0eebc99-9c0b-4ef8-bb6d-6bb9bd380e01" : user?.id;
 
     const newListing: Listing = {
       id: `item-${Date.now()}`,
@@ -364,7 +375,7 @@ export default function SellListingsPage() {
       saves: 0,
       createdAt: new Date().toISOString(),
       seller: {
-        id: user?.id || "seller-1",
+        id: sellerUuid || "e0eebc99-9c0b-4ef8-bb6d-6bb9bd380e01",
         name: user?.name || "Verified Seller",
         avatar:
           user?.avatar ||
@@ -384,17 +395,33 @@ export default function SellListingsPage() {
       },
     };
 
+    setIsSaving(true);
     try {
       const saveRes = await saveLiveListing(newListing);
-      if (saveRes.data?.id) {
-        newListing.id = saveRes.data.id;
+      if (!saveRes.success || !saveRes.data?.id) {
+        setListingFormError(saveRes.error || "Failed to persist listing to Supabase database.");
+        setIsSaving(false);
+        return;
       }
-    } catch (err) {
-      console.warn("Failed to persist listing to Supabase:", err);
-    }
 
-    setListings((prev) => [newListing, ...prev]);
-    setShowAddListingModal(false);
+      newListing.id = saveRes.data.id;
+      if (saveRes.data.seller) {
+        newListing.seller = {
+          ...newListing.seller,
+          id: saveRes.data.seller.id,
+          name: saveRes.data.seller.full_name || newListing.seller.name,
+          avatar: saveRes.data.seller.avatar_url || newListing.seller.avatar,
+        };
+      }
+
+      setListings((prev) => [newListing, ...prev]);
+      setShowAddListingModal(false);
+    } catch (err: any) {
+      console.warn("Failed to persist listing to Supabase:", err);
+      setListingFormError(err?.message || "Failed to persist listing to Supabase.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   // Filter offers based on search and product
@@ -948,11 +975,11 @@ export default function SellListingsPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isAnalyzing || Object.values(imageModerationResults).some(r => r.watermarkDetected)}
+                  disabled={isAnalyzing || isSaving || Object.values(imageModerationResults).some(r => r.watermarkDetected)}
                   className="flex items-center gap-2 rounded-full bg-brand-700 px-5 py-2.5 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-50 transition-all active:scale-[0.95]"
                 >
-                  {isAnalyzing && <CircleNotch weight="bold" className="h-4 w-4 animate-spin" />}
-                  <span>{isAnalyzing ? "AI Security Scanning..." : "Save Changes"}</span>
+                  {(isAnalyzing || isSaving) && <CircleNotch weight="bold" className="h-4 w-4 animate-spin" />}
+                  <span>{isAnalyzing ? "AI Security Scanning..." : isSaving ? "Saving Changes..." : "Save Changes"}</span>
                 </button>
               </div>
             </form>
@@ -1206,11 +1233,11 @@ export default function SellListingsPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isAnalyzing || Object.values(imageModerationResults).some(r => r.watermarkDetected)}
+                  disabled={isAnalyzing || isSaving || Object.values(imageModerationResults).some(r => r.watermarkDetected)}
                   className="flex items-center gap-2 rounded-full bg-brand-700 px-5 py-2.5 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-50 transition-all active:scale-[0.95]"
                 >
-                  {isAnalyzing && <CircleNotch weight="bold" className="h-4 w-4 animate-spin" />}
-                  <span>{isAnalyzing ? "AI Security Scanning..." : "Post Pre-Loved Item"}</span>
+                  {(isAnalyzing || isSaving) && <CircleNotch weight="bold" className="h-4 w-4 animate-spin" />}
+                  <span>{isAnalyzing ? "AI Security Scanning..." : isSaving ? "Saving to Supabase..." : "Post Pre-Loved Item"}</span>
                 </button>
               </div>
             </form>
