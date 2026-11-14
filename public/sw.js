@@ -65,6 +65,15 @@ self.addEventListener("push", (event) => {
     }
   }
 
+  // Play notification sound via Audio API
+  try {
+    const audio = new Audio("/sounds/notification.wav");
+    audio.volume = 0.8;
+    audio.play().catch(() => {});
+  } catch (err) {
+    console.warn("Could not play notification sound:", err);
+  }
+
   const options = {
     body: data.body,
     icon: data.icon || "/icons/icon-192.png",

@@ -83,15 +83,16 @@ export function TransactionChatModal({
   };
 
   const handleAcceptOffer = () => {
+    const acceptedAmount = offer.counterAmountKobo || offer.amountKobo;
     // ONE-TAP GO: Update state immediately
     const systemMsg: TransactionAuditMessage = {
       id: `sys-${Date.now()}`,
       sender: "system",
       senderName: "Akube9ja Escrow Bot",
-      text: `🤝 Offer of ${formatNaira(offer.amountKobo)} ACCEPTED by Seller ${offer.sellerName}. Buyer ${offer.buyerName} has been notified to fund the protected settlement account.`,
+      text: `🤝 Offer of ${formatNaira(acceptedAmount)} ACCEPTED by ${isSeller ? "Seller " + offer.sellerName : "Buyer " + offer.buyerName}. ${isSeller ? "Buyer " + offer.buyerName + " has been notified to fund the protected settlement account." : "Seller " + offer.sellerName + " has been notified."}`,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       type: "accept",
-      data: { amountKobo: offer.amountKobo },
+      data: { amountKobo: acceptedAmount },
     };
 
     const updatedMsgs = [...messages, systemMsg];
@@ -114,10 +115,12 @@ export function TransactionChatModal({
 
     // ONE-TAP GO: Instant counter-offer append
     const amountKobo = amount * 100;
+    const counterSender = isSeller ? "seller" : "buyer";
+    const counterSenderName = isSeller ? offer.sellerName : offer.buyerName;
     const counterMsg: TransactionAuditMessage = {
       id: `counter-${Date.now()}`,
-      sender: "seller",
-      senderName: offer.sellerName,
+      sender: counterSender,
+      senderName: counterSenderName,
       text: `Counter-offer proposed: ${formatNaira(amountKobo)}. Let me know if this works for you.`,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       type: "counter",
@@ -363,15 +366,17 @@ export function TransactionChatModal({
 
         {/* Transaction Flow Action Bar (Dependent on Status and Role) */}
         <div className="border-t border-[#e0e0e0] bg-white p-4 space-y-3">
-          {/* SELLER ACTIONS FOR PENDING OFFER */}
-          {isSeller && currentStatus === "pending" && (
+          {/* SELLER ACTIONS FOR PENDING OR COUNTERED OFFER */}
+          {isSeller && (currentStatus === "pending" || currentStatus === "countered") && (
             <div className="flex flex-wrap items-center justify-between gap-3 bg-[#fafafc] p-3.5 rounded-[16px] border border-[#e0e0e0]">
               <div>
                 <span className="text-xs font-semibold text-[#1d1d1f] block">
-                  Pending Offer: {formatNaira(offer.amountKobo)}
+                  {currentStatus === "pending" ? "Pending Offer" : "Buyer Counter-offer"}: {formatNaira(offer.counterAmountKobo || offer.amountKobo)}
                 </span>
                 <span className="text-[11px] text-stone-500">
-                  Accept to request buyer escrow deposit or suggest a counter-offer.
+                  {currentStatus === "pending"
+                    ? "Accept to request buyer escrow deposit or suggest a counter-offer."
+                    : "Accept buyer's counter-offer or counter back."}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -379,14 +384,14 @@ export function TransactionChatModal({
                   onClick={() => setShowCounterInput(!showCounterInput)}
                   className="rounded-full border border-[#d2d2d7] bg-white px-3.5 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-400 active:scale-[0.95] transition-all"
                 >
-                  Counter Offer
+                  {currentStatus === "pending" ? "Counter Offer" : "Counter Back"}
                 </button>
                 <button
                   disabled={isProcessing}
                   onClick={handleAcceptOffer}
                   className="rounded-full bg-brand-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all"
                 >
-                  {isProcessing ? "Accepting..." : "Accept Offer"}
+                  {isProcessing ? "Accepting..." : currentStatus === "pending" ? "Accept Offer" : "Accept Counter-offer"}
                 </button>
               </div>
             </div>
@@ -413,7 +418,7 @@ export function TransactionChatModal({
           )}
 
           {/* BUYER ACTIONS TO FUND ESCROW */}
-          {!isSeller && (currentStatus === "accepted" || currentStatus === "countered") && (
+          {!isSeller && currentStatus === "accepted" && (
             <div className="flex items-center justify-between bg-brand-50/60 p-3.5 rounded-[16px] border border-brand-200">
               <div>
                 <span className="text-xs font-semibold text-brand-950 block">

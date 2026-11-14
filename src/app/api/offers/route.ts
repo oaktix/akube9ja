@@ -189,7 +189,7 @@ export async function GET(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
-    const { id, status, ...extraData } = body;
+    const { id, status, messages, ...extraData } = body;
 
     if (!id || !status) {
       return NextResponse.json(
@@ -211,6 +211,67 @@ export async function PATCH(request: NextRequest) {
       .single();
 
     if (error) throw error;
+
+    // Persist messages to offer_messages table if provided
+    if (messages && Array.isArray(messages)) {
+      for (const msg of messages) {
+        if (msg.id && (msg.id.startsWith("sys-") || msg.id.startsWith("counter-") || msg.id.startsWith("msg-"))) {
+          const { error: msgError } = await supabase.from("offer_messages").upsert({
+            offer_id: id,
+            sender_id: msg.sender === "system" ? data.seller_id : (msg.sender === "seller" ? data.seller_id : data.buyer_id),
+            sender_type: msg.sender,
+            sender_name: msg.senderName,
+            text: msg.text,
+            message_type: msg.type || "message",
+            data: msg.data || {},
+            created_at: new Date().toISOString(),
+          }, { onConflict: "id" });
+          if (msgError) console.warn("Could not upsert message:", msgError);
+        }
+      }
+    }
+
+    // Send push notification to the other party on status change
+    try {
+      const pushUrl = new URL("/api/push/send", request.url).toString();
+      const targetUserId = status === "countered" ? data.buyer_id : data.seller_id;
+      const amountNairaFormatted = `₦${(data.amount_kobo / 100).toLocaleString("en-NG")}`;
+      const counterAmount = data.counter_amount_kobo ? `₦${(data.counter_amount_kobo / 100).toLocaleString("en-NG")}` : amountNairaFormatted;
+
+      let title: string;
+      let body: string;
+
+      if (status === "countered") {
+        title = "Counter-offer Received";
+        body = `Seller ${data.seller_name || "Seller"} counter-offered ${counterAmount} on your item "${data.listing_title || "Listing"}".`;
+      } else if (status === "accepted") {
+        title = "Offer Accepted";
+        body = `Buyer ${data.buyer_name || "Buyer"} accepted your offer of ${counterAmount}. Fund escrow to proceed.`;
+      } else if (status === "in_collection") {
+        title = "Escrow Funded";
+        body = `Buyer has locked ${counterAmount} in escrow. Physical address unlocked.`;
+      } else if (status === "completed") {
+        title = "Transaction Completed";
+        body = `Your item has been collected and payment released.`;
+      } else {
+        title = "Offer Status Update";
+        body = `Your offer status changed to ${status}.`;
+      }
+
+      await fetch(pushUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          body,
+          url: "/dashboard/buy",
+          target: "user",
+          targetUserId,
+        }),
+      });
+    } catch (pushErr) {
+      console.warn("Failed to send push notification on status change:", pushErr);
+    }
 
     return NextResponse.json({ success: true, offer: data });
   } catch (err: any) {
