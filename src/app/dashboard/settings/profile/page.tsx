@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Camera,
   Lock,
@@ -16,7 +16,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { NIGERIAN_STATES } from "@/lib/data";
 import { UserAddress } from "@/lib/users";
-import { updateLiveProfile } from "@/lib/supabase/data";
+import { updateLiveProfile, getLiveProfile } from "@/lib/supabase/data";
 
 export default function ProfileSettingsPage() {
   const { user, isNinVerified, updateProfile, deleteAccount } = useAuth();
@@ -33,10 +33,58 @@ export default function ProfileSettingsPage() {
     state: user?.address?.state || "Lagos",
   });
 
+  const [isLoadingProfile, setIsLoadingProfile] = useState(true);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState("");
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      if (user.name) setName(user.name);
+      if (user.email) setEmail(user.email);
+      if (user.phone) setPhone(user.phone);
+      if (user.avatar) setAvatar(user.avatar);
+      if (user.address) {
+        setAddress({
+          houseNumber: user.address.houseNumber || "",
+          landmark: user.address.landmark || "",
+          area: user.address.area || "Ikeja",
+          city: user.address.city || "Ikeja",
+          state: user.address.state || "Lagos",
+        });
+      }
+    }
+
+    async function loadLive() {
+      if (!user?.id) {
+        setIsLoadingProfile(false);
+        return;
+      }
+      try {
+        const live = await getLiveProfile(user.id);
+        if (live) {
+          if (live.full_name) setName(live.full_name);
+          if (live.email) setEmail(live.email);
+          if (live.phone_number) setPhone(live.phone_number);
+          if (live.avatar_url) setAvatar(live.avatar_url);
+          setAddress({
+            houseNumber: live.house_number || "",
+            landmark: live.landmark || "",
+            area: live.area || "Ikeja",
+            city: live.city || "Ikeja",
+            state: live.state || "Lagos",
+          });
+        }
+      } catch (err) {
+        console.error("Error fetching live profile:", err);
+      } finally {
+        setIsLoadingProfile(false);
+      }
+    }
+
+    loadLive();
+  }, [user]);
 
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -120,6 +168,23 @@ export default function ProfileSettingsPage() {
         </p>
       </div>
 
+      {isLoadingProfile ? (
+        <div className="space-y-6 animate-pulse">
+          <div className="flex items-center gap-5">
+            <div className="h-20 w-20 rounded-full bg-stone-200" />
+            <div className="space-y-2">
+              <div className="h-8 w-28 bg-stone-200 rounded-xl" />
+              <div className="h-3 w-48 bg-stone-100 rounded" />
+            </div>
+          </div>
+          <div className="h-10 bg-stone-100 rounded-[14px]" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="h-10 bg-stone-100 rounded-[14px]" />
+            <div className="h-10 bg-stone-100 rounded-[14px]" />
+          </div>
+          <div className="h-40 bg-stone-100 rounded-[14px]" />
+        </div>
+      ) : (
       <form onSubmit={handleSaveAccount} className="space-y-6">
         {/* Avatar Upload */}
         <div className="flex items-center gap-5">
@@ -347,6 +412,7 @@ export default function ProfileSettingsPage() {
           </button>
         </div>
       </form>
+      )}
 
       {/* Delete Confirmation Modal */}
       {showDeleteConfirm && (

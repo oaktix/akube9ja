@@ -21,7 +21,8 @@ import { formatNaira } from "@/lib/utils";
 import { Offer } from "@/lib/types";
 import { TransactionChatModal } from "@/components/dashboard/TransactionChatModal";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { getLiveOffers } from "@/lib/supabase/data";
+import { getLiveOffers, isSupabaseConfigured } from "@/lib/supabase/data";
+import { createClient } from "@/lib/supabase/client";
 
 export default function BuyPurchasesPage() {
   const { user } = useAuth();
@@ -35,7 +36,7 @@ export default function BuyPurchasesPage() {
     async function loadOffers() {
       setIsLoading(true);
       try {
-        const live = await getLiveOffers();
+        const live = await getLiveOffers(user?.id, "buyer");
         setOffers(live || []);
       } catch (err) {
         console.error("Error loading buyer offers from Supabase:", err);
@@ -45,7 +46,38 @@ export default function BuyPurchasesPage() {
       }
     }
     loadOffers();
-  }, []);
+  }, [user?.id]);
+
+  // Real-time Supabase subscription for buyer offers
+  useEffect(() => {
+    if (!user?.id || !isSupabaseConfigured()) return;
+
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`buyer-offers-${user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "offers",
+          filter: `buyer_id=eq.${user.id}`,
+        },
+        async () => {
+          try {
+            const updated = await getLiveOffers(user.id, "buyer");
+            setOffers(updated || []);
+          } catch (err) {
+            console.error("Failed to refresh buyer offers in real-time:", err);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id]);
 
   const filteredPurchases = offers.filter((offer) => {
     const matchesSearch =

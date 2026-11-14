@@ -22,6 +22,8 @@ import {
 } from "@phosphor-icons/react";
 import { Listing } from "@/lib/types";
 import { formatNaira } from "@/lib/utils";
+import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
 import { MakeOfferModal } from "@/components/marketplace/MakeOfferModal";
 import { ShimmerBadge } from "@/components/ui/ShimmerBadge";
 import { getLiveListingById } from "@/lib/supabase/data";
@@ -30,6 +32,8 @@ export default function ProductDetailPage() {
   const params = useParams();
   const router = useRouter();
   const id = params?.id as string;
+  const { user } = useAuth();
+  const { addToCart, hasItem } = useCart();
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -48,6 +52,12 @@ export default function ProductDetailPage() {
         if (live) {
           setListing(live);
           setNotFound(false);
+          // Increment view count after load
+          fetch("/api/listings", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id, views: (live.views || 0) + 1 }),
+          }).catch((err) => console.warn("Could not increment listing views:", err));
         } else {
           setListing(null);
           setNotFound(true);
@@ -321,6 +331,38 @@ export default function ProductDetailPage() {
               </Link>
 
               <button
+                onClick={() => {
+                  if (!hasItem(listing.id)) {
+                    addToCart({
+                      listingId: listing.id,
+                      title: listing.title,
+                      priceKobo: listing.priceKobo,
+                      imageUrl: listing.images[0],
+                      sellerName: listing.seller.name,
+                      addedAt: Date.now(),
+                    });
+                  }
+                }}
+                className={`w-full flex items-center justify-center gap-2 rounded-full border py-3.5 px-6 text-[15px] font-medium active:scale-[0.95] transition-all ${
+                  hasItem(listing.id)
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-800 cursor-default"
+                    : "border-[#d2d2d7] bg-white text-[#1d1d1f] hover:border-stone-400"
+                }`}
+              >
+                {hasItem(listing.id) ? (
+                  <>
+                    <Check className="h-4 w-4 text-emerald-600" />
+                    <span>In Bag ✓</span>
+                  </>
+                ) : (
+                  <>
+                    <ShoppingBag className="h-4 w-4 text-brand-600" />
+                    <span>Add to Bag</span>
+                  </>
+                )}
+              </button>
+
+              <button
                 onClick={() => setIsOfferOpen(true)}
                 className="w-full flex items-center justify-center gap-2 rounded-full border border-[#d2d2d7] bg-white py-3.5 px-6 text-[15px] font-medium text-[#1d1d1f] hover:border-stone-400 active:scale-[0.95] transition-all"
               >
@@ -412,6 +454,9 @@ export default function ProductDetailPage() {
         isOpen={isOfferOpen}
         onClose={() => setIsOfferOpen(false)}
         onSubmit={() => {}}
+        buyerId={user?.id}
+        buyerName={user?.name}
+        sellerId={listing.seller.id}
       />
     </div>
   );

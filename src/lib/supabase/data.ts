@@ -32,6 +32,7 @@ export async function getLiveListings(): Promise<Listing[]> {
         *,
         seller:profiles(*)
       `)
+      .neq("status", "deleted")
       .order("created_at", { ascending: false });
 
     if (error) {
@@ -170,7 +171,7 @@ export async function saveLiveListing(listing: Partial<Listing>): Promise<{ succ
 // 2. OFFERS & AUDIT TRAIL SERVICE (Strict Live Supabase Source of Truth)
 // ============================================================================
 
-export async function getLiveOffers(): Promise<Offer[]> {
+export async function getLiveOffers(userId?: string, role?: "buyer" | "seller" | "all"): Promise<Offer[]> {
   if (!isSupabaseConfigured()) {
     console.warn("Supabase is not configured. Returning empty offers to prevent showing mock data.");
     return [];
@@ -178,7 +179,7 @@ export async function getLiveOffers(): Promise<Offer[]> {
 
   try {
     const supabase = createClient();
-    const { data, error } = await supabase
+    let query = supabase
       .from("offers")
       .select(`
         *,
@@ -187,6 +188,20 @@ export async function getLiveOffers(): Promise<Offer[]> {
         seller:profiles!seller_id(*)
       `)
       .order("created_at", { ascending: false });
+
+    // Filter by user role when provided
+    if (userId && role === "buyer") {
+      query = query.eq("buyer_id", userId);
+    } else if (userId && role === "seller") {
+      query = query.eq("seller_id", userId);
+    } else if (userId && role === "all") {
+      query = query.or(`buyer_id.eq.${userId},seller_id.eq.${userId}`);
+    } else if (userId) {
+      // default: filter by seller
+      query = query.or(`buyer_id.eq.${userId},seller_id.eq.${userId}`);
+    }
+
+    const { data, error } = await query;
 
     if (error) {
       console.error("Supabase error querying offers:", error.message);
@@ -266,13 +281,14 @@ export async function getLiveWallet(userId: string): Promise<WalletData | null> 
       .single();
 
     if (error) {
-      // Wallet row may not exist yet — initialize with zero balance and default PIN
+      // Wallet row may not exist yet — initialize with zero balance and dynamic account
+      const generatedAcct = "9" + Math.floor(100000000 + Math.random() * 900000000).toString();
       return {
         availableBalanceKobo: 0,
         escrowLockedKobo: 0,
         lifetimeSettledKobo: 0,
-        virtualAccountNumber: "9921401823",
-        virtualBankName: "Wema Bank",
+        virtualAccountNumber: generatedAcct,
+        virtualBankName: "Providus Bank",
         walletPin: "1234",
       };
     }
@@ -281,9 +297,9 @@ export async function getLiveWallet(userId: string): Promise<WalletData | null> 
       availableBalanceKobo: data.available_balance_kobo ?? 0,
       escrowLockedKobo: data.escrow_locked_kobo ?? 0,
       lifetimeSettledKobo: data.lifetime_settled_kobo ?? 0,
-      virtualAccountNumber: data.virtual_account_number ?? "9921401823",
-      virtualBankName: data.virtual_bank_name ?? "Wema Bank",
-      walletPin: data.wallet_pin ?? "1234",
+      virtualAccountNumber: data.virtual_account_number || "9" + Math.floor(100000000 + Math.random() * 900000000).toString(),
+      virtualBankName: data.virtual_bank_name || "Providus Bank",
+      walletPin: data.wallet_pin || "1234",
     };
   } catch (err: any) {
     console.error("Error fetching wallet:", err);
@@ -492,6 +508,24 @@ export async function getLiveOfferById(offerId: string): Promise<import("@/lib/t
 // ============================================================================
 // 4. USER PROFILE SERVICE (Strict Live Supabase Source of Truth)
 // ============================================================================
+
+export async function getLiveProfile(userId: string): Promise<any | null> {
+  if (!isSupabaseConfigured() || !userId) return null;
+  try {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    return data;
+  } catch (err: any) {
+    console.error("Error fetching live profile from Supabase:", err);
+    return null;
+  }
+}
 
 export async function updateLiveProfile(userId: string, profileData: any) {
   try {

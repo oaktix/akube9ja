@@ -215,6 +215,9 @@ export async function PUT(request: NextRequest) {
     if (body.lga !== undefined) updatePayload.lga = body.lga;
     if (body.neighborhood !== undefined) updatePayload.neighborhood = body.neighborhood;
     if (body.status !== undefined) updatePayload.status = body.status;
+    if (body.views !== undefined) updatePayload.views = Number(body.views);
+    if (body.saves !== undefined) updatePayload.saves = Number(body.saves);
+    if (body.deletion_reason !== undefined) updatePayload.deletion_reason = body.deletion_reason;
     updatePayload.updated_at = new Date().toISOString();
 
     const { data, error } = await supabase

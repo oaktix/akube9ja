@@ -551,7 +551,7 @@ export default function WalletPage() {
 
                 <div className="rounded-[14px] border border-[#e0e0e0] bg-[#fafafc] p-4 space-y-1">
                   <span className="text-[10px] font-medium uppercase text-stone-400 block">Verified Legal Name (from NIMC/NIN)</span>
-                  <span className="text-xs font-semibold text-[#1d1d1f] block">{user?.name || "Emeka Okafor"}</span>
+                  <span className="text-xs font-semibold text-[#1d1d1f] block">{user?.name || "Member"}</span>
                   <span className="text-[10px] text-emerald-700 font-medium block">✓ Matches NIMC Records</span>
                 </div>
 

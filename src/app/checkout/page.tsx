@@ -22,6 +22,7 @@ import {
 import { Listing } from "@/lib/types";
 import { formatNaira } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
+import { useCart } from "@/context/CartContext";
 import {
   getLiveListings,
   getLiveListingById,
@@ -36,6 +37,7 @@ function CheckoutContent() {
   const searchParams = useSearchParams();
   const itemId = searchParams?.get("item") || "";
   const { user, role, switchRole } = useAuth();
+  const { clearCart } = useCart();
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [wallet, setWallet] = useState<WalletData | null>(null);
@@ -73,6 +75,12 @@ function CheckoutContent() {
     }
     loadData();
   }, [itemId, user?.id]);
+
+  useEffect(() => {
+    if (paymentStep === "confirmed") {
+      clearCart();
+    }
+  }, [paymentStep, clearCart]);
 
   // RLS Gate for Guest
   if (role === "guest") {
@@ -214,6 +222,7 @@ function CheckoutContent() {
       setConfirmedOfferId(res.offerId || null);
       setConfirmedOtp(res.otpCode || null);
       setPaymentStep("confirmed");
+      clearCart();
 
       setWallet(prev => prev ? {
         ...prev,
@@ -232,13 +241,21 @@ function CheckoutContent() {
       <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 space-y-8">
         {/* Navigation Breadcrumb */}
         <div className="flex items-center justify-between">
-          <Link
-            href={`/item/${listing.id}`}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 hover:text-[#1d1d1f] transition-colors"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to Product Details</span>
-          </Link>
+          <div className="flex items-center gap-4">
+            <Link
+              href={`/item/${listing.id}`}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 hover:text-[#1d1d1f] transition-colors"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Back to Product Details</span>
+            </Link>
+            <button
+              onClick={clearCart}
+              className="text-xs text-stone-400 hover:text-rose-600 transition-colors"
+            >
+              Clear Bag
+            </button>
+          </div>
 
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
             <ShieldCheck className="h-4 w-4 text-emerald-700" />

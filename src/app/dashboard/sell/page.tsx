@@ -37,7 +37,9 @@ import { Listing, Offer } from "@/lib/types";
 import { TransactionChatModal } from "@/components/dashboard/TransactionChatModal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TextViolationAlert, WatermarkViolationCard } from "@/components/dashboard/AiListingGuard";
-import { getLiveListings, saveLiveListing, getLiveOffers } from "@/lib/supabase/data";
+import { DeleteListingModal } from "@/components/dashboard/DeleteListingModal";
+import { getLiveListings, saveLiveListing, getLiveOffers, isSupabaseConfigured } from "@/lib/supabase/data";
+import { createClient } from "@/lib/supabase/client";
 
 export default function SellListingsPage() {
   const { user } = useAuth();
@@ -47,6 +49,10 @@ export default function SellListingsPage() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [editingListing, setEditingListing] = useState<Listing | null>(null);
   const [showAddListingModal, setShowAddListingModal] = useState(false);
+  const [deletingListing, setDeletingListing] = useState<Listing | null>(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeletingListing, setIsDeletingListing] = useState(false);
+  const [deleteToast, setDeleteToast] = useState<string | null>(null);
 
   // State for offers
   const [offers, setOffers] = useState<Offer[]>([]);
@@ -81,7 +87,7 @@ export default function SellListingsPage() {
       try {
         const [liveListings, liveOffers] = await Promise.all([
           getLiveListings(),
-          getLiveOffers()
+          getLiveOffers(user?.id, "seller")
         ]);
         setListings(liveListings || []);
         setOffers(liveOffers || []);
@@ -94,7 +100,63 @@ export default function SellListingsPage() {
       }
     }
     loadData();
-  }, []);
+  }, [user?.id]);
+
+  // Real-time Supabase subscriptions for seller offers and listings
+  useEffect(() => {
+    if (!user?.id || !isSupabaseConfigured()) return;
+
+    const supabase = createClient();
+
+    // Subscribe to offers changes for this seller
+    const offersChannel = supabase
+      .channel(`seller-offers-${user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "offers",
+          filter: `seller_id=eq.${user.id}`,
+        },
+        async () => {
+          try {
+            const updated = await getLiveOffers(user.id, "seller");
+            setOffers(updated || []);
+          } catch (err) {
+            console.error("Failed to refresh seller offers in real-time:", err);
+          }
+        }
+      )
+      .subscribe();
+
+    // Subscribe to listings changes for this seller
+    const listingsChannel = supabase
+      .channel(`seller-listings-${user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "listings",
+          filter: `seller_id=eq.${user.id}`,
+        },
+        async () => {
+          try {
+            const updated = await getLiveListings();
+            setListings(updated || []);
+          } catch (err) {
+            console.error("Failed to refresh seller listings in real-time:", err);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(offersChannel);
+      supabase.removeChannel(listingsChannel);
+    };
+  }, [user?.id]);
 
   // Upload multiple new photos to Cloudinary
   const handleAddPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -424,6 +486,48 @@ export default function SellListingsPage() {
     }
   };
 
+  const handleDeleteListing = (listing: Listing) => {
+    setDeletingListing(listing);
+    setShowDeleteModal(true);
+  };
+
+  const confirmDelete = async (listing: Listing, reason?: string) => {
+    setIsDeletingListing(true);
+    try {
+      if (reason) {
+        // Record deletion reason before deleting
+        await fetch("/api/listings", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: listing.id,
+            status: "deleted",
+            deletion_reason: reason,
+          }),
+        }).catch((err) => console.warn("Failed to set deletion reason:", err));
+      }
+
+      const res = await fetch(`/api/listings?id=${encodeURIComponent(listing.id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to delete listing");
+      }
+
+      setListings((prev) => prev.filter((item) => item.id !== listing.id));
+      setShowDeleteModal(false);
+      setDeletingListing(null);
+      setDeleteToast("Listing removed successfully.");
+      setTimeout(() => setDeleteToast(null), 4000);
+    } catch (err: any) {
+      console.error("Error deleting listing:", err);
+      alert(err?.message || "Could not delete listing. Please try again.");
+    } finally {
+      setIsDeletingListing(false);
+    }
+  };
+
   // Filter offers based on search and product
   const filteredOffers = offers.filter((offer) => {
     const matchesSearch =
@@ -595,6 +699,14 @@ export default function SellListingsPage() {
                       >
                         <PencilSimple weight="bold" className="h-3.5 w-3.5" />
                         <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteListing(item)}
+                        title="Delete listing"
+                        className="flex items-center justify-center rounded-full p-2 text-stone-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-100 active:scale-[0.95] transition-all"
+                      >
+                        <Trash weight="bold" className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </div>
@@ -1243,6 +1355,29 @@ export default function SellListingsPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Toast Notification */}
+      {deleteToast && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-full bg-[#1d1d1f] px-4 py-2.5 text-xs font-medium text-white shadow-xl">
+          <CheckCircle weight="fill" className="h-4 w-4 text-emerald-400" />
+          <span>{deleteToast}</span>
+        </div>
+      )}
+
+      {/* Delete Listing Modal */}
+      {showDeleteModal && deletingListing && (
+        <DeleteListingModal
+          listing={deletingListing}
+          isDeleting={isDeletingListing}
+          onConfirm={confirmDelete}
+          onClose={() => {
+            if (!isDeletingListing) {
+              setShowDeleteModal(false);
+              setDeletingListing(null);
+            }
+          }}
+        />
       )}
     </DashboardLayout>
   );

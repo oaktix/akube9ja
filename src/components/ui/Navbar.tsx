@@ -15,11 +15,13 @@ import {
   ArrowRight
 } from "@phosphor-icons/react";
 import { useAuth } from "@/context/AuthContext";
+import { useCart } from "@/context/CartContext";
 import { AkubeLogo } from "@/components/ui/AkubeLogo";
 
 export function Navbar() {
   const pathname = usePathname();
   const { user, role } = useAuth();
+  const { cartCount } = useCart();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Dashboard, admin, and dedicated auth modes have their own self-contained headers
@@ -89,9 +91,11 @@ export function Navbar() {
               title="My Bag"
             >
               <ShoppingBag className="h-4 w-4" />
-              <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-brand-500 text-[9px] font-medium text-white shadow-2xs">
-                1
-              </span>
+              {cartCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-brand-500 text-[9px] font-medium text-white shadow-2xs">
+                  {cartCount}
+                </span>
+              )}
             </Link>
 
             {/* Auth Sign In or Profile */}

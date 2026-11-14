@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { X, ShieldCheck, Tag, ArrowRight } from "@phosphor-icons/react";
+import { useState, useEffect } from "react";
+import { X, ShieldCheck, Tag, ArrowRight, CircleNotch, WarningCircle } from "@phosphor-icons/react";
 import { Listing } from "@/lib/types";
 import { formatNaira } from "@/lib/utils";
 
@@ -9,7 +9,10 @@ interface MakeOfferModalProps {
   listing: Listing;
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (offerNaira: number) => void;
+  onSubmit?: (offerNaira: number) => void;
+  buyerId?: string;
+  buyerName?: string;
+  sellerId?: string;
 }
 
 export function MakeOfferModal({
@@ -17,26 +20,74 @@ export function MakeOfferModal({
   isOpen,
   onClose,
   onSubmit,
+  buyerId,
+  buyerName,
+  sellerId,
 }: MakeOfferModalProps) {
   const askingPriceNaira = listing.priceKobo / 100;
   const [offerPrice, setOfferPrice] = useState(
     Math.round(askingPriceNaira * 0.9)
   );
   const [submitted, setSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Sync asking price default when listing changes or modal opens
+  useEffect(() => {
+    if (isOpen) {
+      setOfferPrice(Math.round((listing.priceKobo / 100) * 0.9));
+      setSubmitted(false);
+      setIsSubmitting(false);
+      setErrorMessage(null);
+    }
+  }, [isOpen, listing.priceKobo]);
 
   if (!isOpen) return null;
 
   const commission = Math.round(offerPrice * 0.1);
   const sellerNet = offerPrice - commission;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
-    setTimeout(() => {
-      onSubmit(offerPrice);
-      setSubmitted(false);
-      onClose();
-    }, 1200);
+    setIsSubmitting(true);
+    setErrorMessage(null);
+
+    try {
+      const res = await fetch("/api/offers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          listingId: listing.id,
+          listingTitle: listing.title,
+          buyerId: buyerId || "usr-buyer-anon",
+          buyerName: buyerName || "Buyer",
+          sellerId: sellerId || listing.seller?.id,
+          amountKobo: offerPrice * 100,
+          originalPriceKobo: listing.priceKobo,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        setErrorMessage(data.error || "Failed to submit offer to database.");
+        setIsSubmitting(false);
+        return;
+      }
+
+      setSubmitted(true);
+      setIsSubmitting(false);
+      onSubmit?.(offerPrice);
+
+      setTimeout(() => {
+        setSubmitted(false);
+        onClose();
+      }, 1500);
+    } catch (err: any) {
+      console.error("Error submitting offer:", err);
+      setErrorMessage(err?.message || "Failed to connect to server. Please try again.");
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -65,7 +116,7 @@ export function MakeOfferModal({
             </div>
             <div className="space-y-1">
               <h4 className="text-lg font-semibold text-[#1d1d1f] tracking-tight">
-                Offer Sent to {listing.seller.name}
+                Offer Sent to {listing.seller?.name || "Seller"}
               </h4>
               <p className="text-xs text-stone-500 max-w-sm mx-auto leading-relaxed">
                 The seller will review your offer of ₦{offerPrice.toLocaleString("en-NG")}. You will be notified when they accept, counter, or decline.
@@ -92,6 +143,14 @@ export function MakeOfferModal({
                 </div>
               </div>
             </div>
+
+            {/* Error Message if API fails */}
+            {errorMessage && (
+              <div className="rounded-[14px] bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700 flex items-start gap-2">
+                <WarningCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
 
             {/* Offer Input */}
             <div>
@@ -167,16 +226,27 @@ export function MakeOfferModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="flex-1 rounded-full border border-[#d2d2d7] py-3 text-xs font-medium text-stone-700 hover:border-stone-400 active:scale-[0.95] transition-all"
+                disabled={isSubmitting}
+                className="flex-1 rounded-full border border-[#d2d2d7] py-3 text-xs font-medium text-stone-700 hover:border-stone-400 active:scale-[0.95] transition-all disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-brand-600 py-3 text-xs font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all"
+                disabled={isSubmitting}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-brand-600 py-3 text-xs font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all disabled:opacity-50"
               >
-                <span>Send Offer</span>
-                <ArrowRight className="h-3.5 w-3.5" />
+                {isSubmitting ? (
+                  <>
+                    <CircleNotch className="h-3.5 w-3.5 animate-spin" />
+                    <span>Sending...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Send Offer</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </>
+                )}
               </button>
             </div>
           </form>

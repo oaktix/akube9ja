@@ -27,12 +27,15 @@ import { useAuth } from "@/context/AuthContext";
 import { formatNaira } from "@/lib/utils";
 import { TransactionChatModal } from "@/components/dashboard/TransactionChatModal";
 import { Offer } from "@/lib/types";
-import { getLiveOffers, getLiveWallet } from "@/lib/supabase/data";
+import { getLiveOffers, getLiveWallet, isSupabaseConfigured } from "@/lib/supabase/data";
+import { createClient } from "@/lib/supabase/client";
 
 export default function DashboardHomePage() {
   const { user } = useAuth();
   const [offers, setOffers] = useState<Offer[]>([]);
   const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
+  const [activeListingsCount, setActiveListingsCount] = useState<number | null>(null);
+  const [outgoingOffersCount, setOutgoingOffersCount] = useState<number | null>(null);
   const [wallet, setWallet] = useState<{
     availableBalanceKobo: number;
     escrowLockedKobo: number;
@@ -44,15 +47,26 @@ export default function DashboardHomePage() {
   useEffect(() => {
     async function loadDashboardData() {
       try {
-        const live = await getLiveOffers();
+        const live = await getLiveOffers(user?.id, "all");
         setOffers(live || []);
+        if (user?.id) {
+          const outgoing = (live || []).filter((o) => o.buyerId === user.id);
+          setOutgoingOffersCount(outgoing.length);
+        } else {
+          setOutgoingOffersCount(0);
+        }
       } catch (err) {
         setOffers([]);
+        setOutgoingOffersCount(0);
       }
 
       if (user?.id) {
         try {
-          const liveWallet = await getLiveWallet(user.id);
+          const [liveWallet, listingsRes] = await Promise.all([
+            getLiveWallet(user.id),
+            fetch(`/api/listings?sellerId=${user.id}`).then((r) => r.json()).catch(() => ({ success: false })),
+          ]);
+
           if (liveWallet) {
             setWallet({
               availableBalanceKobo: liveWallet.availableBalanceKobo,
@@ -61,18 +75,112 @@ export default function DashboardHomePage() {
               virtualBankName: liveWallet.virtualBankName,
             });
           }
+
+          if (listingsRes?.success && Array.isArray(listingsRes.listings)) {
+            const active = listingsRes.listings.filter((l: any) => l.status !== "deleted" && l.status !== "removed");
+            setActiveListingsCount(active.length);
+          } else {
+            setActiveListingsCount(0);
+          }
         } catch {
-          // fallback
+          setActiveListingsCount(0);
         }
+      } else {
+        setActiveListingsCount(0);
       }
     }
     loadDashboardData();
   }, [user?.id]);
 
+  // Real-time Supabase subscriptions for dashboard offers and wallet
+  useEffect(() => {
+    if (!user?.id || !isSupabaseConfigured()) return;
+
+    const supabase = createClient();
+
+    const reloadOffers = async () => {
+      try {
+        const live = await getLiveOffers(user.id, "all");
+        setOffers(live || []);
+        const outgoing = (live || []).filter((o) => o.buyerId === user.id);
+        setOutgoingOffersCount(outgoing.length);
+      } catch (err) {
+        console.error("Error refreshing dashboard offers in real-time:", err);
+      }
+    };
+
+    const reloadWallet = async () => {
+      try {
+        const liveWallet = await getLiveWallet(user.id);
+        if (liveWallet) {
+          setWallet({
+            availableBalanceKobo: liveWallet.availableBalanceKobo,
+            escrowLockedKobo: liveWallet.escrowLockedKobo,
+            virtualAccountNumber: liveWallet.virtualAccountNumber,
+            virtualBankName: liveWallet.virtualBankName,
+          });
+        }
+      } catch (err) {
+        console.error("Error refreshing dashboard wallet in real-time:", err);
+      }
+    };
+
+    // 1. Subscribe to offers changes (as buyer and as seller)
+    const offersBuyerChannel = supabase
+      .channel(`dashboard-offers-buyer-${user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "offers",
+          filter: `buyer_id=eq.${user.id}`,
+        },
+        () => reloadOffers()
+      )
+      .subscribe();
+
+    const offersSellerChannel = supabase
+      .channel(`dashboard-offers-seller-${user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "offers",
+          filter: `seller_id=eq.${user.id}`,
+        },
+        () => reloadOffers()
+      )
+      .subscribe();
+
+    // 2. Subscribe to wallet changes
+    const walletChannel = supabase
+      .channel(`dashboard-wallet-${user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "wallets",
+          filter: `user_id=eq.${user.id}`,
+        },
+        () => reloadWallet()
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(offersBuyerChannel);
+      supabase.removeChannel(offersSellerChannel);
+      supabase.removeChannel(walletChannel);
+    };
+  }, [user?.id]);
+
   const handleCopyAccount = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    const acc = wallet?.virtualAccountNumber || "9820194821";
+    const acc = wallet?.virtualAccountNumber || "";
+    if (!acc || acc === "—") return;
     navigator.clipboard.writeText(acc);
     setCopiedAccount(true);
     setTimeout(() => setCopiedAccount(false), 2000);
@@ -156,7 +264,7 @@ export default function DashboardHomePage() {
 
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
               <div className="text-3xl sm:text-4xl font-semibold tracking-tight text-white">
-                {formatNaira(wallet?.availableBalanceKobo ?? 148500000)}
+                {formatNaira(wallet?.availableBalanceKobo ?? 0)}
               </div>
               <span className="text-xs text-stone-400 font-normal">
                 Available Cleared Funds
@@ -168,7 +276,7 @@ export default function DashboardHomePage() {
                 <Lock className="h-3.5 w-3.5 text-amber-400" />
                 <span>Locked in Escrow:</span>
                 <strong className="text-stone-200 font-semibold">
-                  {formatNaira(wallet?.escrowLockedKobo ?? 24000000)}
+                  {formatNaira(wallet?.escrowLockedKobo ?? 0)}
                 </strong>
               </div>
               <span className="text-stone-600 hidden sm:inline">•</span>
@@ -181,7 +289,7 @@ export default function DashboardHomePage() {
                   className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-0.5 font-mono text-xs text-white hover:bg-white/20 active:scale-95 transition-all"
                   title="Click to copy account number"
                 >
-                  <span>{wallet?.virtualAccountNumber ?? "9820194821"}</span>
+                  <span>{wallet?.virtualAccountNumber ?? "—"}</span>
                   {copiedAccount ? (
                     <Check className="h-3 w-3 text-emerald-400" />
                   ) : (
@@ -189,7 +297,7 @@ export default function DashboardHomePage() {
                   )}
                 </button>
                 <span className="text-[11px] text-stone-400">
-                  ({wallet?.virtualBankName ?? "Providus / Monnify"})
+                  ({wallet?.virtualBankName ?? "Dedicated Reserve"})
                 </span>
               </div>
             </div>
@@ -272,7 +380,7 @@ export default function DashboardHomePage() {
                 <Tag className="h-5 w-5" />
               </div>
               <span className="text-xs font-medium text-brand-600 bg-brand-50 px-2.5 py-0.5 rounded-full border border-brand-200">
-                6 Active Listings
+                {activeListingsCount !== null ? `${activeListingsCount} Active Listing${activeListingsCount === 1 ? "" : "s"}` : "Loading..."}
               </span>
             </div>
             <div>
@@ -301,7 +409,7 @@ export default function DashboardHomePage() {
                 <ShoppingBag className="h-5 w-5" />
               </div>
               <span className="text-xs font-medium text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
-                3 Outgoing Offers
+                {outgoingOffersCount !== null ? `${outgoingOffersCount} Outgoing Offer${outgoingOffersCount === 1 ? "" : "s"}` : "Loading..."}
               </span>
             </div>
             <div>

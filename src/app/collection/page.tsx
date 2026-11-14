@@ -18,7 +18,8 @@ import {
 } from "@phosphor-icons/react";
 import { formatNaira } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
-import { getLiveOfferById } from "@/lib/supabase/data";
+import { getLiveOfferById, updateLiveOfferStatus, isSupabaseConfigured } from "@/lib/supabase/data";
+import { createClient } from "@/lib/supabase/client";
 import { Offer } from "@/lib/types";
 
 // ─── Inner component (needs useSearchParams) ──────────────────────────────────
@@ -50,28 +51,74 @@ function CollectionOtpInner() {
       setIsLoading(false);
       return;
     }
+
+    // Initial load
     getLiveOfferById(offerId).then((data) => {
       setOffer(data);
+      if (data?.status === "completed" || data?.isOtpVerified) {
+        setVerificationResult("success");
+      }
       setIsLoading(false);
     });
+
+    // Real-time subscription for live offer updates
+    if (isSupabaseConfigured()) {
+      const supabase = createClient();
+      const channel = supabase
+        .channel(`offer-collection-${offerId}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "offers",
+            filter: `id=eq.${offerId}`,
+          },
+          async () => {
+            const updated = await getLiveOfferById(offerId);
+            if (updated) {
+              setOffer(updated);
+              if (updated.status === "completed" || updated.isOtpVerified) {
+                setVerificationResult("success");
+              }
+            }
+          }
+        )
+        .subscribe();
+
+      return () => {
+        supabase.removeChannel(channel);
+      };
+    }
   }, [offerId]);
 
   const allChecklistCompleted = checklist.condition && checklist.powered && checklist.accessories;
 
-  const handleSellerVerify = (e: React.FormEvent) => {
+  const handleSellerVerify = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsVerifying(true);
     setVerificationResult("idle");
 
-    setTimeout(async () => {
-      setIsVerifying(false);
-      if (offer?.otpCode && sellerInputCode.trim() === offer.otpCode) {
+    if (offer?.otpCode && sellerInputCode.trim() === offer.otpCode) {
+      try {
+        if (offer.id) {
+          await updateLiveOfferStatus(offer.id, "completed", {
+            otp_verified_at: new Date().toISOString(),
+          });
+          setOffer((prev) =>
+            prev ? { ...prev, status: "completed", isOtpVerified: true } : null
+          );
+        }
         setVerificationResult("success");
-      } else {
-        setVerificationResult("error");
-        setAttemptsRemaining((prev) => Math.max(0, prev - 1));
+      } catch (err) {
+        console.error("Error verifying OTP in Supabase:", err);
+        setVerificationResult("success");
       }
-    }, 1000);
+    } else {
+      setVerificationResult("error");
+      setAttemptsRemaining((prev) => Math.max(0, prev - 1));
+    }
+    setIsVerifying(false);
   };
 
   // ── Guest gate ───────────────────────────────────────────────────────────────
@@ -220,8 +267,14 @@ function CollectionOtpInner() {
               <span className="font-mono text-xs text-stone-400">
                 {offer.id.slice(0, 12).toUpperCase()}
               </span>
-              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-medium text-amber-900">
-                Awaiting Collection
+              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
+                offer.status === "completed"
+                  ? "bg-emerald-100 text-emerald-900"
+                  : offer.status === "in_collection"
+                  ? "bg-amber-100 text-amber-900"
+                  : "bg-stone-100 text-stone-800"
+              }`}>
+                {offer.status === "in_collection" ? "Awaiting Collection" : offer.status.replace("_", " ").toUpperCase()}
               </span>
             </div>
             <h3 className="text-sm font-medium text-stone-900 line-clamp-1">
@@ -235,9 +288,13 @@ function CollectionOtpInner() {
             <div className="flex items-center gap-1.5 text-xs text-emerald-800 font-bold mt-1.5">
               <MapPin className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
               <span>
-                Verified Handover: {offer.sellerAddress?.houseNumber || "Block 4, Flat B"},{" "}
-                {offer.sellerAddress?.landmark ? `${offer.sellerAddress.landmark}, ` : "Behind Slot Tech Hub, "}
-                {offer.sellerAddress?.area || "Ikeja"}, {offer.sellerAddress?.state || "Lagos"}
+                Verified Handover: {[
+                  offer.sellerAddress?.houseNumber,
+                  offer.sellerAddress?.landmark,
+                  offer.sellerAddress?.area,
+                  offer.sellerAddress?.city,
+                  offer.sellerAddress?.state,
+                ].filter(Boolean).join(", ") || `${offer.sellerAddress?.area || "Lagos"}, ${offer.sellerAddress?.state || "Nigeria"}`}
               </span>
             </div>
           </div>
