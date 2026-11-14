@@ -19,15 +19,11 @@ import {
   ArrowUpRight
 } from "@phosphor-icons/react";
 import { NairaIcon } from "@/components/ui/NairaIcon";
-import {
-  MOCK_TRANSACTIONS,
-  MOCK_LEDGER_ENTRIES,
-  MOCK_DISPUTES
-} from "@/lib/data";
 import { formatNaira } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
 import { AdminCommunicationsCenter } from "@/components/admin/AdminCommunicationsCenter";
+import { getLiveLedgerEntries } from "@/lib/supabase/data";
 
 interface AdminStats {
   completedGmvNaira: number;
@@ -45,6 +41,12 @@ export default function AdminPage() {
     platformRevenueNaira: 0,
     verifiedUsers: 0,
   });
+  const [transactions, setTransactions] = useState<any[]>([]);
+  const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
+  const [disputes, setDisputes] = useState<any[]>([]);
+  const [isLoadingTransactions, setIsLoadingTransactions] = useState(true);
+  const [isLoadingLedger, setIsLoadingLedger] = useState(true);
+  const [isLoadingDisputes, setIsLoadingDisputes] = useState(true);
 
   useEffect(() => {
     async function loadStats() {
@@ -64,7 +66,50 @@ export default function AdminPage() {
         console.error("Failed to load admin stats:", e);
       }
     }
+
+    async function loadTransactions() {
+      try {
+        const res = await fetch("/api/transactions?role=all");
+        if (res.ok) {
+          const data = await res.json();
+          setTransactions(data.transactions || []);
+        }
+      } catch (e) {
+        console.error("Failed to load transactions:", e);
+      } finally {
+        setIsLoadingTransactions(false);
+      }
+    }
+
+    async function loadLedgerEntries() {
+      try {
+        const entries = await getLiveLedgerEntries("all");
+        setLedgerEntries(entries || []);
+      } catch (e) {
+        console.error("Failed to load ledger entries:", e);
+      } finally {
+        setIsLoadingLedger(false);
+      }
+    }
+
+    async function loadDisputes() {
+      try {
+        const res = await fetch("/api/disputes");
+        if (res.ok) {
+          const data = await res.json();
+          setDisputes(data.disputes || []);
+        }
+      } catch (e) {
+        console.error("Failed to load disputes:", e);
+      } finally {
+        setIsLoadingDisputes(false);
+      }
+    }
+
     loadStats();
+    loadTransactions();
+    loadLedgerEntries();
+    loadDisputes();
   }, []);
 
   // RLS Security Gate: Administrative Access Only
@@ -172,7 +217,10 @@ export default function AdminPage() {
               Escrow Flow &amp; Trade Velocity
             </h3>
             <p className="text-xs text-stone-500">
-              Active concurrent users right now: <strong className="text-brand-700 font-bold">342 online</strong>
+              Active concurrent users right now:{" "}
+              <strong className="text-brand-700 font-bold">
+                {transactions.length} live transactions
+              </strong>
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -185,31 +233,50 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {/* Visual Chart Bars (Figma 107:2646 Frame bars) */}
+        {/* Visual Chart Bars (computed from live transactions) */}
         <div className="flex items-end justify-between h-44 pt-6 px-4">
-          {[
-            { label: "Wk 1", completed: "40%", escrow: "60%" },
-            { label: "Wk 2", completed: "55%", escrow: "75%" },
-            { label: "Wk 3", completed: "70%", escrow: "85%" },
-            { label: "Wk 4", completed: "85%", escrow: "95%" },
-            { label: "Current", completed: "90%", escrow: "100%", active: true },
-          ].map((bar, i) => (
-            <div key={i} className="flex flex-col items-center gap-2">
-              <div className="flex items-end gap-1.5 h-32">
-                <div
-                  className="w-4 sm:w-6 rounded-t bg-brand-700 shadow-sm"
-                  style={{ height: bar.completed }}
-                />
-                <div
-                  className="w-4 sm:w-6 rounded-t bg-amber-400/80 shadow-sm"
-                  style={{ height: bar.escrow }}
-                />
+          {(() => {
+            const now = new Date();
+            const weeks = [];
+            for (let i = 3; i >= 0; i--) {
+              const start = new Date(now);
+              start.setDate(now.getDate() - i * 7);
+              start.setHours(0, 0, 0, 0);
+              const end = new Date(start);
+              end.setDate(start.getDate() + 6);
+              end.setHours(23, 59, 59, 999);
+              const weekTx = transactions.filter((tx) => {
+                const d = new Date(tx.createdAt);
+                return d >= start && d <= end;
+              });
+              const completed = weekTx.filter((t) => t.status === "COMPLETED").length;
+              const inEscrow = weekTx.filter((t) => t.status === "AWAITING_COLLECTION").length;
+              const total = weekTx.length || 1;
+              weeks.push({
+                label: `Wk ${4 - i}`,
+                completed: `${Math.round((completed / total) * 100)}%`,
+                escrow: `${Math.round((inEscrow / total) * 100)}%`,
+                active: i === 0,
+              });
+            }
+            return weeks.map((bar, i) => (
+              <div key={i} className="flex flex-col items-center gap-2">
+                <div className="flex items-end gap-1.5 h-32">
+                  <div
+                    className="w-4 sm:w-6 rounded-t bg-brand-700 shadow-sm"
+                    style={{ height: bar.completed }}
+                  />
+                  <div
+                    className="w-4 sm:w-6 rounded-t bg-amber-400/80 shadow-sm"
+                    style={{ height: bar.escrow }}
+                  />
+                </div>
+                <span className={`text-[11px] font-semibold ${bar.active ? "font-bold text-stone-900" : "text-stone-400"}`}>
+                  {bar.label}
+                </span>
               </div>
-              <span className={`text-[11px] font-semibold ${bar.active ? "font-bold text-stone-900" : "text-stone-400"}`}>
-                {bar.label}
-              </span>
-            </div>
-          ))}
+            ));
+          })()}
         </div>
       </div>
 
@@ -219,7 +286,7 @@ export default function AdminPage() {
           { id: "overview", label: "Live Protected Orders" },
           { id: "compliance", label: "NIN/BVN Verification Queue" },
           { id: "ledger", label: "Double-Entry Ledger" },
-          { id: "disputes", label: "Disputes Desk (1)" },
+          { id: "disputes", label: `Disputes Desk (${disputes.length})` },
           { id: "communications", label: "Communications & Alerts" },
         ].map((tab) => (
           <button
@@ -251,7 +318,20 @@ export default function AdminPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {MOCK_TRANSACTIONS.map((tx) => (
+                {isLoadingTransactions ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-stone-400 text-xs">
+                      Loading transactions…
+                    </td>
+                  </tr>
+                ) : transactions.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-stone-400 text-xs">
+                      No completed transactions found.
+                    </td>
+                  </tr>
+                ) : (
+                  transactions.map((tx) => (
                   <tr key={tx.id} className="hover:bg-stone-50 transition-colors">
                     <td className="py-4 px-6 font-mono font-bold text-stone-900">
                       {tx.id}
@@ -337,7 +417,20 @@ export default function AdminPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {MOCK_LEDGER_ENTRIES.map((entry) => (
+                {isLoadingLedger ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-stone-400 text-xs">
+                      Loading ledger entries…
+                    </td>
+                  </tr>
+                ) : ledgerEntries.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-stone-400 text-xs">
+                      No ledger entries found.
+                    </td>
+                  </tr>
+                ) : (
+                  ledgerEntries.map((entry) => (
                   <tr key={entry.id}>
                     <td className="py-3 px-4 text-stone-400">{entry.id}</td>
                     <td className="py-3 px-4 font-bold text-stone-800">{entry.transactionId}</td>
@@ -359,7 +452,12 @@ export default function AdminPage() {
       {/* TAB CONTENT: DISPUTES */}
       {activeTab === "disputes" && (
         <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
-          {MOCK_DISPUTES.map((disp) => (
+          {isLoadingDisputes ? (
+            <div className="py-8 text-center text-stone-400 text-xs">Loading disputes…</div>
+          ) : disputes.length === 0 ? (
+            <div className="py-8 text-center text-stone-400 text-xs">No disputes found.</div>
+          ) : (
+            disputes.map((disp) => (
             <div key={disp.id} className="rounded-[14px] border border-amber-200 bg-amber-50/40 p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="font-mono font-bold text-xs text-stone-900">{disp.id}</span>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Bell, X, ShieldCheck, CheckCircle } from "@phosphor-icons/react";
 import { subscribeUserToPush } from "@/lib/pushClient";
+import { useAuth } from "@/context/AuthContext";
 
 interface PushNotificationPromptProps {
   isActive: boolean;
@@ -10,6 +11,7 @@ interface PushNotificationPromptProps {
 }
 
 export function PushNotificationPrompt({ isActive, onClose }: PushNotificationPromptProps) {
+  const { user } = useAuth();
   const [permission, setPermission] = useState<NotificationPermission>("default");
   const [isOpen, setIsOpen] = useState(false);
   const [isSubscribing, setIsSubscribing] = useState(false);
@@ -36,7 +38,11 @@ export function PushNotificationPrompt({ isActive, onClose }: PushNotificationPr
         setPermission(result);
         if (result === "granted") {
           // Subscribe to push via PushManager and VAPID key
-          await subscribeUserToPush();
+          await subscribeUserToPush({
+            userId: user?.id,
+            email: user?.email,
+            role: user?.role,
+          });
           setIsOpen(false);
           onClose();
           return;

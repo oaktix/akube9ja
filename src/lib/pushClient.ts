@@ -15,7 +15,9 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return outputArray;
 }
 
-export async function subscribeUserToPush(): Promise<{ success: boolean; subscription?: PushSubscription; error?: string }> {
+export async function subscribeUserToPush(
+  metadata?: { userId?: string; email?: string; role?: string }
+): Promise<{ success: boolean; subscription?: PushSubscription; error?: string }> {
   if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
     return { success: false, error: "Push notifications are not supported on this browser." };
   }
@@ -37,7 +39,7 @@ export async function subscribeUserToPush(): Promise<{ success: boolean; subscri
     await fetch("/api/push/subscribe", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ subscription }),
+      body: JSON.stringify({ subscription, ...metadata }),
     });
 
     return { success: true, subscription };

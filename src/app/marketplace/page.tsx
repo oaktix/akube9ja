@@ -11,7 +11,6 @@ import {
   ShieldCheck,
   X
 } from "@phosphor-icons/react";
-import { CATEGORIES } from "@/lib/data";
 import { Listing } from "@/lib/types";
 import { ProductCard } from "@/components/marketplace/ProductCard";
 import { FilterDrawer, FilterState } from "@/components/marketplace/FilterDrawer";
@@ -28,6 +27,7 @@ export default function MarketplacePage() {
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [sortBy, setSortBy] = useState<"newest" | "price_asc" | "price_desc" | "rating">("newest");
   const [appliedFilters, setAppliedFilters] = useState<FilterState | null>(null);
+  const [listingCategories, setListingCategories] = useState<string[]>([]);
 
   // Sync strictly with live Supabase database (Source of Truth - No Mock Fallbacks)
   useEffect(() => {
@@ -36,6 +36,12 @@ export default function MarketplacePage() {
       try {
         const live = await getLiveListings();
         setAllListings(live || []);
+        // Derive categories from live listings
+        if (live) {
+          const cats = [...new Set(live.map((l) => l.category).filter(Boolean))];
+          setListingCategories(cats);
+          if (!selectedCategory && cats.length > 0) setSelectedCategory(cats[0]);
+        }
       } catch (err) {
         console.error("Error loading live listings:", err);
         setAllListings([]);
@@ -179,18 +185,18 @@ export default function MarketplacePage() {
 
       {/* Category Pills (Figma 2:830 Tag/Ordinary) */}
       <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none" data-lenis-prevent>
-        {CATEGORIES.map((cat) => {
-          const isActive = selectedCategory === cat.id;
+        {listingCategories.map((cat) => {
+          const isActive = selectedCategory === cat;
           return (
             <button
-              key={cat.id}
-              onClick={() => setSelectedCategory(cat.id)}
+              key={cat}
+              onClick={() => setSelectedCategory(cat)}
               className={`rounded-full px-4 py-2 text-xs font-medium whitespace-nowrap transition-all ${isActive
                 ? "bg-stone-900 text-white shadow-sm"
                 : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
                 }`}
             >
-              {cat.name}
+              {cat}
             </button>
           );
         })}

@@ -66,9 +66,10 @@ export default function SellListingsPage() {
   // Form state for editing/adding listing
   const [formTitle, setFormTitle] = useState("");
   const [formPriceNaira, setFormPriceNaira] = useState("");
-  const [formCategory, setFormCategory] = useState("electronics");
+  const [formCategory, setFormCategory] = useState("");
   const [formCondition, setFormCondition] = useState<Listing["condition"]>("Like new");
   const [formDescription, setFormDescription] = useState("");
+  const [listingCategories, setListingCategories] = useState<string[]>([]);
 
   // AI Security, Vision and Photos states
   const [formImages, setFormImages] = useState<string[]>([]);
@@ -92,6 +93,12 @@ export default function SellListingsPage() {
         ]);
         setListings(liveListings || []);
         setOffers(liveOffers || []);
+        // Derive categories from live listings
+        if (liveListings) {
+          const cats = [...new Set(liveListings.map((l) => l.category).filter(Boolean))];
+          setListingCategories(cats);
+          if (!formCategory && cats.length > 0) setFormCategory(cats[0]);
+        }
       } catch (err) {
         console.error("Error loading seller data from Supabase:", err);
         setListings([]);
@@ -1191,8 +1198,8 @@ export default function SellListingsPage() {
                     onChange={(e) => setFormCategory(e.target.value)}
                     className="w-full rounded-[14px] border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
                   >
-                    {CATEGORIES.filter((c) => c.id !== "all").map((cat) => (
-                      <option key={cat.id} value={cat.id}>{cat.name}</option>
+                    {listingCategories.map((cat) => (
+                      <option key={cat} value={cat}>{cat}</option>
                     ))}
                   </select>
                 </div>
