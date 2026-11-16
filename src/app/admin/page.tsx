@@ -16,7 +16,11 @@ import {
   Lock,
   ArrowRight,
   ShieldWarning,
-  ArrowUpRight
+  ArrowUpRight,
+  List,
+  Table,
+  Building,
+  Clock
 } from "@phosphor-icons/react";
 import { NairaIcon } from "@/components/ui/NairaIcon";
 import { formatNaira } from "@/lib/utils";
@@ -30,23 +34,81 @@ interface AdminStats {
   activeEscrowNaira: number;
   platformRevenueNaira: number;
   verifiedUsers: number;
+  totalUsers: number;
+  totalActiveListings: number;
+}
+
+interface AdminUser {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  phone: string;
+  isNinVerified: boolean;
+  isBvnVerified: boolean;
+  avatar: string | null;
+  availableBalanceKobo: number;
+  escrowLockedKobo: number;
+  lifetimeSettledKobo: number;
+  createdAt: string;
+}
+
+interface AdminListing {
+  id: string;
+  title: string;
+  priceKobo: number;
+  category: string;
+  condition: string;
+  state: string;
+  status: string;
+  images: string[];
+  views: number;
+  saves: number;
+  createdAt: string;
+  seller: any;
+}
+
+interface KycQueueItem {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  phone: string;
+  nin: string | null;
+  bvn: string | null;
+  ninVerified: boolean;
+  bvnVerified: boolean;
+  ninStatus: string;
+  bvnStatus: string;
+  overallStatus: string;
+  avatar: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export default function AdminPage() {
   const { role, switchRole } = useAuth();
-  const [activeTab, setActiveTab] = useState<"overview" | "compliance" | "ledger" | "disputes" | "communications">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "compliance" | "ledger" | "disputes" | "communications" | "users" | "listings">("overview");
   const [adminStats, setAdminStats] = useState<AdminStats>({
     completedGmvNaira: 0,
     activeEscrowNaira: 0,
     platformRevenueNaira: 0,
     verifiedUsers: 0,
+    totalUsers: 0,
+    totalActiveListings: 0,
   });
   const [transactions, setTransactions] = useState<any[]>([]);
   const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
   const [disputes, setDisputes] = useState<any[]>([]);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [listings, setListings] = useState<AdminListing[]>([]);
+  const [kycQueue, setKycQueue] = useState<KycQueueItem[]>([]);
   const [isLoadingTransactions, setIsLoadingTransactions] = useState(true);
   const [isLoadingLedger, setIsLoadingLedger] = useState(true);
   const [isLoadingDisputes, setIsLoadingDisputes] = useState(true);
+  const [isLoadingUsers, setIsLoadingUsers] = useState(true);
+  const [isLoadingListings, setIsLoadingListings] = useState(true);
+  const [isLoadingKyc, setIsLoadingKyc] = useState(true);
 
   useEffect(() => {
     async function loadStats() {
@@ -60,6 +122,8 @@ export default function AdminPage() {
             activeEscrowNaira: s.activeEscrowNaira ?? 0,
             platformRevenueNaira: s.platformRevenueNaira ?? 0,
             verifiedUsers: s.verifiedUsers ?? 0,
+            totalUsers: s.totalUsers ?? 0,
+            totalActiveListings: s.totalActiveListings ?? 0,
           });
         }
       } catch (e) {
@@ -106,10 +170,55 @@ export default function AdminPage() {
       }
     }
 
+    async function loadUsers() {
+      try {
+        const res = await fetch("/api/admin/users?role=all&limit=100");
+        if (res.ok) {
+          const data = await res.json();
+          setUsers(data.users || []);
+        }
+      } catch (e) {
+        console.error("Failed to load users:", e);
+      } finally {
+        setIsLoadingUsers(false);
+      }
+    }
+
+    async function loadListings() {
+      try {
+        const res = await fetch("/api/admin/listings?status=all&limit=100");
+        if (res.ok) {
+          const data = await res.json();
+          setListings(data.listings || []);
+        }
+      } catch (e) {
+        console.error("Failed to load listings:", e);
+      } finally {
+        setIsLoadingListings(false);
+      }
+    }
+
+    async function loadKycQueue() {
+      try {
+        const res = await fetch("/api/admin/kyc-queue?status=pending&limit=100");
+        if (res.ok) {
+          const data = await res.json();
+          setKycQueue(data.kycQueue || []);
+        }
+      } catch (e) {
+        console.error("Failed to load KYC queue:", e);
+      } finally {
+        setIsLoadingKyc(false);
+      }
+    }
+
     loadStats();
     loadTransactions();
     loadLedgerEntries();
     loadDisputes();
+    loadUsers();
+    loadListings();
+    loadKycQueue();
   }, []);
 
   // RLS Security Gate: Administrative Access Only
@@ -154,8 +263,47 @@ export default function AdminPage() {
       subtitle="Identity Compliance, Settlement Ledger &amp; Operational Audit"
       isAdmin={true}
     >
-      {/* 4 Metric Cards (Figma 107:2692 Cards) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 6 Metric Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="rounded-[18px] border border-stone-200 bg-white p-5 space-y-1">
+          <div className="flex items-center justify-between text-xs text-stone-400 uppercase tracking-wider font-bold">
+            <span>Total Registered Users</span>
+            <Users className="h-4 w-4 text-brand-700" />
+          </div>
+          <div className="text-2xl font-semibold text-stone-900 tracking-tight">
+            {adminStats.totalUsers.toLocaleString()}
+          </div>
+          <div className="text-[11px] text-stone-400">
+            All platform accounts
+          </div>
+        </div>
+
+        <div className="rounded-[18px] border border-stone-200 bg-white p-5 space-y-1">
+          <div className="flex items-center justify-between text-xs text-stone-400 uppercase tracking-wider font-bold">
+            <span>Verified NIN Accounts</span>
+            <ShieldCheck className="h-4 w-4 text-brand-700" />
+          </div>
+          <div className="text-2xl font-semibold text-stone-900 tracking-tight">
+            {adminStats.verifiedUsers.toLocaleString()}
+          </div>
+          <div className="text-[11px] text-stone-400">
+            NIN-verified users
+          </div>
+        </div>
+
+        <div className="rounded-[18px] border border-stone-200 bg-white p-5 space-y-1">
+          <div className="flex items-center justify-between text-xs text-stone-400 uppercase tracking-wider font-bold">
+            <span>Total Products Posted</span>
+            <Package className="h-4 w-4 text-brand-700" />
+          </div>
+          <div className="text-2xl font-semibold text-stone-900 tracking-tight">
+            {adminStats.totalActiveListings.toLocaleString()}
+          </div>
+          <div className="text-[11px] text-stone-400">
+            Active listings
+          </div>
+        </div>
+
         <div className="rounded-[18px] border border-stone-200 bg-white p-5 space-y-1">
           <div className="flex items-center justify-between text-xs text-stone-400 uppercase tracking-wider font-bold">
             <span>Total Transacted GMV</span>
@@ -194,22 +342,9 @@ export default function AdminPage() {
             Retained fee earnings
           </div>
         </div>
-
-        <div className="rounded-[18px] border border-stone-200 bg-white p-5 space-y-1">
-          <div className="flex items-center justify-between text-xs text-stone-400 uppercase tracking-wider font-bold">
-            <span>Verified NIN Accounts</span>
-            <ShieldCheck className="h-4 w-4 text-brand-700" />
-          </div>
-          <div className="text-2xl font-semibold text-stone-900 tracking-tight">
-            {adminStats.verifiedUsers.toLocaleString()}
-          </div>
-          <div className="text-[11px] text-stone-400">
-            NIN-verified users
-          </div>
-        </div>
       </div>
 
-      {/* Visual Transaction & Escrow Graph (Figma 107:2635 Graph & transaction graph) */}
+      {/* Visual Transaction & Escrow Graph */}
       <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-100 pb-4">
           <div>
@@ -233,7 +368,6 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {/* Visual Chart Bars (computed from live transactions) */}
         <div className="flex items-end justify-between h-44 pt-6 px-4">
           {(() => {
             const now = new Date();
@@ -280,13 +414,15 @@ export default function AdminPage() {
         </div>
       </div>
 
-      {/* Module Tabs (Overview, Compliance, Ledger, Disputes, Communications) */}
+      {/* Module Tabs */}
       <div className="flex border-b border-stone-200 gap-1 overflow-x-auto">
         {[
           { id: "overview", label: "Live Protected Orders" },
-          { id: "compliance", label: "NIN/BVN Verification Queue" },
+          { id: "compliance", label: `NIN/BVN Verification Queue (${kycQueue.length})` },
           { id: "ledger", label: "Double-Entry Ledger" },
           { id: "disputes", label: `Disputes Desk (${disputes.length})` },
+          { id: "users", label: `Users (${users.length})` },
+          { id: "listings", label: `Listings (${listings.length})` },
           { id: "communications", label: "Communications & Alerts" },
         ].map((tab) => (
           <button
@@ -368,33 +504,75 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* TAB CONTENT: COMPLIANCE */}
+      {/* TAB CONTENT: KYC COMPLIANCE QUEUE */}
       {activeTab === "compliance" && (
         <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-stone-900">
-              National Identity Number (NIN) Verification Queue
-            </h3>
-            <span className="rounded-full bg-brand-50 border border-brand-200 px-3 py-1 text-xs font-bold text-brand-800">
-              1 Pending Review
-            </span>
-          </div>
-
-          <div className="rounded-[14px] border border-stone-200 p-4 bg-stone-50 flex items-center justify-between">
             <div>
-              <div className="text-xs font-bold text-stone-900">
-                Babatunde Adeyemi (Lagos State)
-              </div>
-              <div className="text-[11px] text-stone-500">
-                NIN: *******5821 &bull; Verification Match Score: 88% &bull; Name consistency checked
-              </div>
+              <h3 className="text-sm font-semibold text-stone-900">
+                National Identity Number (NIN) Verification Queue
+              </h3>
+              <p className="text-xs text-stone-500 mt-1">
+                Users awaiting identity verification
+              </p>
             </div>
             <div className="flex gap-2">
-              <button className="rounded-full bg-brand-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-brand-800 transition-all active:scale-[0.95]">
-                Approve NIN
-              </button>
+              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${kycQueue.filter((u) => u.ninStatus === "pending").length > 0 ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-900"}`}>
+                {kycQueue.filter((u) => u.ninStatus === "pending").length} Pending NIN
+              </span>
+              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${kycQueue.filter((u) => u.bvnStatus === "pending").length > 0 ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-900"}`}>
+                {kycQueue.filter((u) => u.bvnStatus === "pending").length} Pending BVN
+              </span>
             </div>
           </div>
+
+          {isLoadingKyc ? (
+            <div className="py-8 text-center text-stone-400 text-xs">Loading KYC queue…</div>
+          ) : kycQueue.length === 0 ? (
+            <div className="py-8 text-center text-stone-400 text-xs">
+              No KYC verification requests pending.
+            </div>
+          ) : (
+            <div className="overflow-x-auto border border-stone-200 rounded-[14px]">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-stone-50 border-b border-stone-200 text-stone-500 font-medium uppercase tracking-wider text-[11px]">
+                  <tr>
+                    <th className="py-3 px-4">User</th>
+                    <th className="py-3 px-4">Email</th>
+                    <th className="py-3 px-4">Role</th>
+                    <th className="py-3 px-4">NIN</th>
+                    <th className="py-3 px-4">BVN</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {kycQueue.map((item) => (
+                    <tr key={item.id} className="hover:bg-stone-50 transition-colors">
+                      <td className="py-3 px-4 flex items-center gap-2">
+                        <img src={item.avatar || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100"} alt={item.name} className="h-8 w-8 rounded-full object-cover" />
+                        <span className="text-xs font-medium text-stone-900">{item.name}</span>
+                      </td>
+                      <td className="py-3 px-4 text-xs text-stone-600 truncate max-w-xs">{item.email}</td>
+                      <td className="py-3 px-4 text-xs font-medium text-stone-900">{item.role}</td>
+                      <td className="py-3 px-4 text-xs font-mono text-stone-600">{item.nin || "—"}</td>
+                      <td className="py-3 px-4 text-xs font-mono text-stone-600">{item.bvn || "—"}</td>
+                      <td className="py-3 px-4">
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium uppercase ${item.overallStatus === "approved" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                          {item.overallStatus}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 flex gap-1">
+                        <button className="rounded-full bg-brand-700 px-3 py-1 text-[10px] font-medium text-white hover:bg-brand-800 transition-all active:scale-95">
+                          {item.overallStatus === "approved" ? "Verified" : "Review"}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 
@@ -478,9 +656,142 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* TAB CONTENT: USERS DIRECTORY */}
+      {activeTab === "users" && (
+        <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-stone-900">
+              Platform Users Directory
+            </h3>
+            <div className="flex gap-2">
+              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium bg-emerald-100 text-emerald-900`}>
+                {users.filter((u) => u.role === "buyer" || u.role === "user").length} Buyers
+              </span>
+              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium bg-brand-100 text-brand-900`}>
+                {users.filter((u) => u.role === "seller" || u.role === "verified_seller").length} Sellers
+              </span>
+            </div>
+          </div>
+
+          {isLoadingUsers ? (
+            <div className="py-8 text-center text-stone-400 text-xs">Loading users…</div>
+          ) : users.length === 0 ? (
+            <div className="py-8 text-center text-stone-400 text-xs">
+              No users found.
+            </div>
+          ) : (
+            <div className="overflow-x-auto border border-stone-200 rounded-[14px]">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-stone-50 border-b border-stone-200 text-stone-500 font-medium uppercase tracking-wider text-[11px]">
+                  <tr>
+                    <th className="py-3 px-4">User</th>
+                    <th className="py-3 px-4">Email</th>
+                    <th className="py-3 px-4">Role</th>
+                    <th className="py-3 px-4">NIN</th>
+                    <th className="py-3 px-4">BVN</th>
+                    <th className="py-3 px-4 text-right">Balance</th>
+                    <th className="py-3 px-4 text-right">Escrow</th>
+                    <th className="py-3 px-4 text-right">Settled</th>
+                    <th className="py-3 px-4">Joined</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {users.map((user) => (
+                    <tr key={user.id} className="hover:bg-stone-50 transition-colors">
+                      <td className="py-3 px-4 flex items-center gap-2">
+                        <img src={user.avatar || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100"} alt={user.name} className="h-8 w-8 rounded-full object-cover" />
+                        <span className="text-xs font-medium text-stone-900">{user.name}</span>
+                      </td>
+                      <td className="py-3 px-4 text-xs text-stone-600 truncate max-w-xs">{user.email}</td>
+                      <td className="py-3 px-4 text-xs font-medium text-stone-900 capitalize">{user.role}</td>
+                      <td className="py-3 px-4 text-xs font-mono text-stone-600">{user.isNinVerified ? "✓" : "✗"}</td>
+                      <td className="py-3 px-4 text-xs font-mono text-stone-600">{user.isBvnVerified ? "✓" : "✗"}</td>
+                      <td className="py-3 px-4 text-right text-xs font-mono text-stone-600">{formatNaira(user.availableBalanceKobo)}</td>
+                      <td className="py-3 px-4 text-right text-xs font-mono text-amber-600">{formatNaira(user.escrowLockedKobo)}</td>
+                      <td className="py-3 px-4 text-right text-xs font-mono text-brand-600">{formatNaira(user.lifetimeSettledKobo)}</td>
+                      <td className="py-3 px-4 text-xs text-stone-500">{new Date(user.createdAt).toLocaleDateString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB CONTENT: LISTINGS DIRECTORY */}
+      {activeTab === "listings" && (
+        <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-stone-900">
+              All Marketplace Listings
+            </h3>
+            <div className="flex gap-2">
+              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium bg-emerald-100 text-emerald-900`}>
+                {listings.filter((l) => l.status === "active").length} Active
+              </span>
+              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium bg-amber-100 text-amber-900`}>
+                {listings.filter((l) => l.status === "sold" || l.status === "reserved").length} Sold
+              </span>
+            </div>
+          </div>
+
+          {isLoadingListings ? (
+            <div className="py-8 text-center text-stone-400 text-xs">Loading listings…</div>
+          ) : listings.length === 0 ? (
+            <div className="py-8 text-center text-stone-400 text-xs">
+              No listings found.
+            </div>
+          ) : (
+            <div className="overflow-x-auto border border-stone-200 rounded-[14px]">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-stone-50 border-b border-stone-200 text-stone-500 font-medium uppercase tracking-wider text-[11px]">
+                  <tr>
+                    <th className="py-3 px-4">Listing</th>
+                    <th className="py-3 px-4">Category</th>
+                    <th className="py-3 px-4">Price</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Seller</th>
+                    <th className="py-3 px-4 text-right">Views</th>
+                    <th className="py-3 px-4 text-right">Saves</th>
+                    <th className="py-3 px-4">Posted</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {listings.map((listing) => (
+                    <tr key={listing.id} className="hover:bg-stone-50 transition-colors">
+                      <td className="py-3 px-4 flex items-center gap-2">
+                        {listing.images?.[0] ? (
+                          <img src={listing.images[0]} alt={listing.title} className="h-8 w-8 rounded object-cover" />
+                        ) : (
+                          <div className="h-8 w-8 rounded bg-stone-100 flex items-center justify-center">
+                            <Package className="h-4 w-4 text-stone-400" />
+                          </div>
+                        )}
+                        <span className="text-xs font-medium text-stone-900 truncate max-w-xs">{listing.title}</span>
+                      </td>
+                      <td className="py-3 px-4 text-xs text-stone-600 capitalize">{listing.category}</td>
+                      <td className="py-3 px-4 text-xs font-mono text-stone-900">{formatNaira(listing.priceKobo)}</td>
+                      <td className="py-3 px-4">
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium uppercase ${listing.status === "active" ? "bg-emerald-100 text-emerald-800" : listing.status === "sold" || listing.status === "reserved" ? "bg-amber-100 text-amber-800" : "bg-stone-100 text-stone-700"}`}>
+                          {listing.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-xs text-stone-600 truncate max-w-sm">{listing.seller?.full_name || "Unknown"}</td>
+                      <td className="py-3 px-4 text-right text-xs text-stone-500">{listing.views}</td>
+                      <td className="py-3 px-4 text-right text-xs text-stone-500">{listing.saves}</td>
+                      <td className="py-3 px-4 text-xs text-stone-500">{new Date(listing.createdAt).toLocaleDateString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* TAB CONTENT: COMMUNICATIONS & NOTIFICATIONS DISPATCH */}
       {activeTab === "communications" && <AdminCommunicationsCenter />}
     </DashboardLayout>
   );
 }
-
