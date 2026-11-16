@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { saveSubscription } from "@/lib/pushServer";
+import { useAuth } from "@/context/AuthContext";
 
 export async function POST(request: Request) {
   try {
@@ -13,7 +14,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const saved = saveSubscription(subscription, { userId, email, role });
+    const saved = await saveSubscription(subscription, { userId, email, role });
     return NextResponse.json({ success: true, recordId: saved.id });
   } catch (err: any) {
     console.error("Error saving push subscription:", err);

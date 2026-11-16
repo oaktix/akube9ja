@@ -226,7 +226,7 @@ export async function GET(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
-    const { id, status, messages, userId, ...extraData } = body;
+    const { id, status, messages, userId, generateOtp, ...extraData } = body;
 
     if (!id || !status) {
       return NextResponse.json(
@@ -247,7 +247,7 @@ export async function PATCH(request: NextRequest) {
     // Verify the offer exists and the actor is a participant (buyer or seller)
     const { data: existingOffer, error: fetchErr } = await supabase
       .from("offers")
-      .select("id, buyer_id, seller_id, status, listing_id")
+      .select("id, buyer_id, seller_id, status, listing_id, amount_kobo, counter_amount_kobo")
       .eq("id", id)
       .maybeSingle();
 
@@ -262,18 +262,124 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    // Build update payload
+    const updatePayload: Record<string, any> = {
+      status,
+      ...extraData,
+      updated_at: new Date().toISOString(),
+    };
+
+    // Handle OTP generation when buyer confirms satisfaction
+    if (generateOtp && status === "in_collection" && existingOffer.buyer_id === userId) {
+      const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+      updatePayload.otp_code = generatedOtp;
+    }
+
     const { data, error } = await supabase
       .from("offers")
-      .update({
-        status,
-        ...extraData,
-        updated_at: new Date().toISOString(),
-      })
+      .update(updatePayload)
       .eq("id", id)
       .select()
       .single();
 
     if (error) throw error;
+
+    // When offer is completed, credit seller wallet minus platform commission
+    if (status === "completed") {
+      try {
+        const amountKobo = Number(data.amount_kobo || existingOffer.amount_kobo);
+        const commissionKobo = Math.round(amountKobo * 0.1);
+        const sellerPayoutKobo = amountKobo - commissionKobo;
+
+        // Credit seller wallet
+        try {
+          const { data: sellerWallet } = await supabase
+            .from("wallets")
+            .select("available_balance_kobo")
+            .eq("user_id", data.seller_id)
+            .maybeSingle();
+
+          if (sellerWallet) {
+            await supabase
+              .from("wallets")
+              .update({
+                available_balance_kobo: Number(sellerWallet.available_balance_kobo || 0) + sellerPayoutKobo,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("user_id", data.seller_id);
+          } else {
+            await supabase
+              .from("wallets")
+              .insert({
+                user_id: data.seller_id,
+                available_balance_kobo: sellerPayoutKobo,
+                escrow_locked_kobo: 0,
+                updated_at: new Date().toISOString(),
+              });
+          }
+        } catch (walletErr) {
+          console.warn("Failed to credit seller wallet:", walletErr);
+        }
+
+        // Release buyer's escrow lock
+        try {
+          const { data: buyerWalletData } = await supabase
+            .from("wallets")
+            .select("escrow_locked_kobo")
+            .eq("user_id", data.buyer_id)
+            .maybeSingle();
+          const currentLocked = Number(buyerWalletData?.escrow_locked_kobo || 0);
+          await supabase
+            .from("wallets")
+            .update({
+              escrow_locked_kobo: Math.max(0, currentLocked - amountKobo),
+              updated_at: new Date().toISOString(),
+            })
+            .eq("user_id", data.buyer_id);
+        } catch (lockErr) {
+          console.warn("Failed to release buyer escrow lock:", lockErr);
+        }
+
+        // Record ledger entries
+        await supabase.from("ledger_transactions").insert([
+          {
+            transaction_ref: `TX-COMPLETED-${data.id.slice(0, 8).toUpperCase()}`,
+            offer_id: data.id,
+            user_id: data.seller_id,
+            account: "Seller Payout (Net of Commission)",
+            debit_kobo: 0,
+            credit_kobo: sellerPayoutKobo,
+            reference: `PAYOUT-COMPLETED-${data.id.slice(0, 6).toUpperCase()}`,
+          },
+          {
+            transaction_ref: `TX-COMMISSION-${data.id.slice(0, 8).toUpperCase()}`,
+            offer_id: data.id,
+            user_id: data.seller_id,
+            account: "Platform Commission (10%)",
+            debit_kobo: commissionKobo,
+            credit_kobo: 0,
+            reference: `COMMISSION-COMPLETED-${data.id.slice(0, 6).toUpperCase()}`,
+          },
+        ]);
+
+        // Insert completion message
+        await supabase.from("offer_messages").insert({
+          offer_id: data.id,
+          sender_id: data.seller_id,
+          sender_type: "system",
+          sender_name: "Akube9ja Settlement Ledger",
+          text: `✅ Transaction completed. Seller payout of ₦${(sellerPayoutKobo / 100).toLocaleString("en-NG")} credited (₦${(commissionKobo / 100).toLocaleString("en-NG")} platform commission deducted).`,
+          message_type: "completed",
+          data: {
+            amountKobo: sellerPayoutKobo,
+            commissionKobo,
+          },
+        });
+
+      } catch (payoutErr) {
+        console.warn("Failed to process seller payout on completion:", payoutErr);
+      }
+    }
 
     // Persist messages to offer_messages table if provided
     if (messages && Array.isArray(messages)) {

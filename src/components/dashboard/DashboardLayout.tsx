@@ -34,12 +34,13 @@ import {
 import { NairaIcon } from "@/components/ui/NairaIcon";
 import { AkubeLogo } from "@/components/ui/AkubeLogo";
 import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
+import { RequiredProfilePicture } from "@/components/ui/RequiredProfilePicture";
+import { PushNotificationPrompt } from "@/components/pwa/PushNotificationPrompt";
 import { useAuth } from "@/context/AuthContext";
 import { getLiveOffers } from "@/lib/supabase/data";
 import { playNotificationSound } from "@/lib/sound";
 import { formatNaira } from "@/lib/utils";
 import { Offer } from "@/lib/types";
-import { RequiredProfilePicture } from "@/components/ui/RequiredProfilePicture";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -62,6 +63,7 @@ export function DashboardLayout({
   const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [showAvatarPopup, setShowAvatarPopup] = useState<boolean | null>(null);
+  const [showPushPrompt, setShowPushPrompt] = useState<boolean | null>(null);
   const [notifications, setNotifications] = useState<Offer[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -105,6 +107,17 @@ export function DashboardLayout({
   // Show required profile picture popup when user has no avatar
   useEffect(() => {
     setShowAvatarPopup(Boolean(user && !user.avatar));
+  }, [user]);
+
+  // Show push notification prompt for authenticated users without subscription
+  useEffect(() => {
+    if (user?.id && typeof window !== "undefined") {
+      // Check if already subscribed via localStorage flag
+      const subscribed = localStorage.getItem(`akube9ja_push_${user.id}`);
+      setShowPushPrompt(!subscribed);
+    } else {
+      setShowPushPrompt(false);
+    }
   }, [user]);
 
   // Admin Navigation Items (> 5 items, keeps side menu on mobile)
@@ -577,6 +590,19 @@ export function DashboardLayout({
           </div>
         </div>
       </div>
+
+      {/* Push Notification Prompt (Dashboard pages) */}
+      {showPushPrompt && (
+        <PushNotificationPrompt
+          isActive={true}
+          onClose={() => {
+            setShowPushPrompt(false);
+            if (user?.id) {
+              localStorage.setItem(`akube9ja_push_${user.id}`, "dismissed");
+            }
+          }}
+        />
+      )}
 
       {/* Required Profile Picture Popup (Dashboard pages) */}
       {showAvatarPopup && (

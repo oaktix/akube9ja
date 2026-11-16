@@ -129,6 +129,91 @@ begin
     array['https://images.unsplash.com/photo-1606813907291-d86efa9b94db?auto=format&fit=crop&w=800&q=80'],
     'active',
     false
+  ), 
+  -- 5. Fashion Category Sample Listing
+  (
+    'e4eebc99-9c0b-4ef8-bb6d-6bb9bd380e55',
+    demo_user_id,
+    'Designer Handbag - Medium Size',
+    'Genuine leather handbag, excellent condition. Brand name, authentic. Includes dust bag and authenticity card. Perfect for daily use or special occasions.',
+    45000000,
+    'fashion',
+    'Accessories',
+    'Like new',
+    'Lagos',
+    'Ikeja',
+    'Computer Village',
+    array['https://images.unsplash.com/photo-1548051449-03c5387d6f3e?auto=format&fit=crop&w=800&q=80'],
+    'active',
+    false
+  ),
+  -- 6. Home Category Sample Listing
+  (
+    'f5eebc99-9c0b-4ef8-bb6d-6bb9bd380f66',
+    demo_user_id,
+    'Modern Sofa Set - 3 Seater',
+    'Fabric sofa set, comfortable and stylish. Smoke-free home, pet-friendly. Comes with 2 throw pillows. Available for local delivery within Lagos.',
+    65000000,
+    'home',
+    'Furniture',
+    'Good',
+    'Lagos',
+    'Ikeja',
+    'Ajah',
+    array['https://images.unsplash.com/photo-1552663955-4383fba98890?auto=format&fit=crop&w=800&q=80'],
+    'active',
+    false
+  ),
+  -- 7. Appliances Category Sample Listing
+  (
+    'g6eebc99-9c0b-4ef8-bb6d-6bb9bd380g77',
+    demo_user_id,
+    'Refrigerator - 180 Liters',
+    'Used refrigerator, 180 liters capacity. Cooling works perfectly. Minor scratches on sides. Includes 1-year warranty. Available for inspection at Oyingbo, Lagos.',
+    85000000,
+    'appliances',
+    'Home Appliances',
+    'Fair',
+    'Lagos',
+    'Oshodi',
+    'Oyingbo',
+    array['https://images.unsplash.com/photo-1502209149738-6288a71cd8f4?auto=format&fit=crop&w=800&q=80'],
+    'active',
+    false
+  ),
+  -- 8. Beauty Category Sample Listing
+  (
+    'h8eebc99-9c0b-4ef8-bb6d-6bb9bd380h88',
+    demo_user_id,
+    'Hair Dryer - Professional Grade',
+    'Used hair dryer, professional condition. Multiple heat and speed settings. Includes concentrator nozzle. Tested and working perfectly. Slight cosmetic wear on body.',
+    15000000,
+    'beauty',
+    'Personal Care',
+    'Like new',
+    'Lagos',
+    'Ikeja',
+    'Victoria Island',
+    array['https://images.unsplash.com/photo-1526673318998-8a46a7e7f38e?auto=format&fit=crop&w=800&q=80'],
+    'active',
+    false
+  ),
+  -- 9. Sports Category Sample Listing
+  (
+    'i9eebc99-9c0b-4ef8-bb6d-6bb9bd380i99',
+    demo_user_id,
+    'Brand New Tennis Racket',
+    'Unused tennis racket, factory sealed. Includes carry case and 3 additional grips. Perfect for beginners and intermediate players. Available for pickup at Lagos Island.',
+    2500000,
+    'sports',
+    'Equipment',
+    'Brand new',
+    'Lagos',
+    'Lekki',
+    'Lagos Island',
+    array['https://images.unsplash.com/photo-1532316501125-6e1101f6b5f6?auto=format&fit=crop&w=800&q=80'],
+    'active',
+    false
   ) on conflict (id) do nothing;
 
 end $$;

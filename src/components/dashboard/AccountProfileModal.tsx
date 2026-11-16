@@ -27,6 +27,7 @@ import { NIGERIAN_STATES } from "@/lib/data";
 import { UserAddress } from "@/lib/users";
 import { updateLiveProfile } from "@/lib/supabase/data";
 import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
+import { compressImageFile } from "@/lib/utils";
 
 export type ProfileTab = "account" | "security" | "notifications";
 
@@ -89,16 +90,14 @@ export function AccountProfileModal({
     };
     reader.readAsDataURL(file);
 
-    // Upload directly to Cloudinary via server route
+    // Upload directly to Cloudinary via server route with client-side compression
     try {
       setIsUploadingAvatar(true);
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("folder", "akube9ja/avatars");
-
+      const compressedDataUrl = await compressImageFile(file, 1000, 0.8);
       const res = await fetch("/api/upload", {
         method: "POST",
-        body: formData,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image: compressedDataUrl, folder: "akube9ja/avatars" }),
       });
 
       const data = await res.json();

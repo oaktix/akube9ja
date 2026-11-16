@@ -1,9 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, ShieldCheck, Tag, ArrowRight, CircleNotch, WarningCircle } from "@phosphor-icons/react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { X, ShieldCheck, Tag, ArrowRight, CircleNotch, WarningCircle, Lock } from "@phosphor-icons/react";
 import { Listing } from "@/lib/types";
 import { formatNaira } from "@/lib/utils";
+import { useAuth } from "@/context/AuthContext";
 
 interface MakeOfferModalProps {
   listing: Listing;
@@ -24,6 +27,9 @@ export function MakeOfferModal({
   buyerName,
   sellerId,
 }: MakeOfferModalProps) {
+  const { user } = useAuth();
+  const router = useRouter();
+
   const askingPriceNaira = listing.priceKobo / 100;
   const [offerPrice, setOfferPrice] = useState(
     Math.round(askingPriceNaira * 0.9)
@@ -43,6 +49,61 @@ export function MakeOfferModal({
   }, [isOpen, listing.priceKobo]);
 
   if (!isOpen) return null;
+
+  // If user is not authenticated, show login required prompt
+  if (!user || !buyerId) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-in fade-in">
+        <div className="w-full max-w-md rounded-[22px] bg-white border border-[#e0e0e0] overflow-hidden">
+          <div className="flex items-center justify-between border-b border-[#e0e0e0] px-6 py-4 bg-[#fafafc]">
+            <div className="flex items-center gap-2">
+              <Lock className="h-4 w-4 text-brand-600" />
+              <h3 className="text-base font-semibold text-[#1d1d1f] tracking-tight">
+                Sign In Required
+              </h3>
+            </div>
+            <button
+              onClick={onClose}
+              className="h-7 w-7 rounded-full flex items-center justify-center bg-[#f5f5f7] text-stone-500 hover:text-[#1d1d1f] active:scale-[0.95] transition-all"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="p-8 text-center space-y-4">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-rose-50 border border-rose-200 text-rose-700">
+              <Lock className="h-7 w-7" />
+            </div>
+            <div className="space-y-1">
+              <h4 className="text-lg font-semibold text-[#1d1d1f] tracking-tight">
+                You need to be logged in to make offers
+              </h4>
+              <p className="text-xs text-stone-500 max-w-sm mx-auto leading-relaxed">
+                Sign in or create an account to submit offers, negotiate with sellers, and complete secure escrow transactions.
+              </p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Link
+                href="/login?redirect=/item/{listing.id}"
+                className="w-full inline-block rounded-full bg-brand-600 py-3.5 text-[15px] font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all"
+              >
+                <ArrowRight className="h-4 w-4 ml-2" />
+                Sign In to Your Account
+              </Link>
+              <button
+                onClick={() => {
+                  onClose();
+                  router.push("/signup");
+                }}
+                className="w-full rounded-full border border-[#d2d2d7] bg-white py-3 text-[14px] font-medium text-[#1d1d1f] hover:border-stone-400 active:scale-[0.95] transition-all"
+              >
+                Create New Account
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const commission = Math.round(offerPrice * 0.1);
   const sellerNet = offerPrice - commission;

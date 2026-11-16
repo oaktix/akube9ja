@@ -23,6 +23,7 @@ import { UserAddress, formatPublicLocation } from "@/lib/users";
 import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import { ShimmerBadge } from "@/components/ui/ShimmerBadge";
 import { setLiveWalletPin, updateLiveProfile } from "@/lib/supabase/data";
+import { compressImageFile } from "@/lib/utils";
 import { AkubeLogo } from "@/components/ui/AkubeLogo";
 
 export default function OnboardingPage() {
@@ -97,13 +98,11 @@ export default function OnboardingPage() {
       setIsUploadingPhoto(true);
       setStep2Error("");
 
-      const uploadData = new FormData();
-      uploadData.append("file", file);
-      uploadData.append("folder", "akube9ja/avatars");
-
+      const compressedDataUrl = await compressImageFile(file, 1000, 0.8);
       const res = await fetch("/api/upload", {
         method: "POST",
-        body: uploadData,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image: compressedDataUrl, folder: "akube9ja/avatars" }),
       });
 
       const data = await res.json();

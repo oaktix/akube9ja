@@ -317,6 +317,7 @@ export function TransactionChatModal({
               const isMe = (isSeller && msg.sender === "seller") || (!isSeller && msg.sender === "buyer");
 
               if (isSystem) {
+                const isCompleted = currentStatus === "completed";
                 return (
                   <div
                     key={msg.id}
@@ -333,6 +334,12 @@ export function TransactionChatModal({
                     {msg.data?.otpCode && !isSeller && (
                       <div className="mt-2 inline-block rounded-full bg-[#1d1d1f] px-4 py-1.5 text-white font-mono text-base font-semibold tracking-widest">
                         {msg.data.otpCode}
+                      </div>
+                    )}
+                    {isCompleted && (
+                      <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 border border-emerald-200">
+                        <CheckCircle className="h-3 w-3 fill-emerald-700" />
+                        <span>Collected</span>
                       </div>
                     )}
                   </div>

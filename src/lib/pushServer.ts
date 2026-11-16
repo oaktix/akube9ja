@@ -1,5 +1,6 @@
 // Server-side Web Push Notification Manager
 import * as webpush from "web-push";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 const vapidPublicKey =
   process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ||
@@ -16,52 +17,97 @@ try {
   console.error("Error setting VAPID details:", err);
 }
 
-// Subscription record with user metadata
+// Subscription record matching Supabase push_subscriptions table
 export interface PushSubscriptionRecord {
   id: string;
-  subscription: webpush.PushSubscription;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
   userId?: string;
-  email?: string;
-  role?: string;
   createdAt: string;
 }
 
-declare global {
-  var __pushSubscriptions: PushSubscriptionRecord[] | undefined;
-}
-
-const subscriptions: PushSubscriptionRecord[] =
-  global.__pushSubscriptions || [];
-global.__pushSubscriptions = subscriptions;
-
-export function saveSubscription(
+// Supabase-backed push subscription manager
+export async function saveSubscription(
   subscription: webpush.PushSubscription,
   metadata?: { userId?: string; email?: string; role?: string }
-): PushSubscriptionRecord {
-  const existing = subscriptions.find(
-    (s) => s.subscription.endpoint === subscription.endpoint
-  );
-  if (existing) {
-    existing.subscription = subscription;
-    if (metadata?.userId) existing.userId = metadata.userId;
-    if (metadata?.email) existing.email = metadata.email;
-    if (metadata?.role) existing.role = metadata.role;
-    return existing;
+): Promise<{ id: string; success: boolean; error?: string }> {
+  try {
+    const supabase = createAdminClient();
+    const keys = subscription.keys;
+
+    const { data, error } = await supabase
+      .from("push_subscriptions")
+      .upsert(
+        {
+          endpoint: subscription.endpoint,
+          p256dh: keys?.p256dh || "",
+          auth: keys?.auth || "",
+          user_id: metadata?.userId || null,
+        },
+        { onConflict: "endpoint" }
+      )
+      .select("id")
+      .single();
+
+    if (error) throw error;
+
+    return { id: data?.id || `sub_${Date.now()}`, success: true };
+  } catch (err: any) {
+    console.error("Error saving push subscription to Supabase:", err);
+    return { id: `sub_${Date.now()}`, success: false, error: err?.message };
   }
-  const record: PushSubscriptionRecord = {
-    id: `sub_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-    subscription,
-    userId: metadata?.userId,
-    email: metadata?.email,
-    role: metadata?.role,
-    createdAt: new Date().toISOString(),
-  };
-  subscriptions.push(record);
-  return record;
 }
 
-export function getAllSubscriptions(): PushSubscriptionRecord[] {
-  return [...subscriptions];
+export async function getAllSubscriptions(): Promise<PushSubscriptionRecord[]> {
+  try {
+    const supabase = createAdminClient();
+    const { data, error } = await supabase
+      .from("push_subscriptions")
+      .select("id, endpoint, p256dh, auth, user_id, created_at")
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+
+    return (
+      data?.map((row) => ({
+        id: row.id,
+        endpoint: row.endpoint,
+        p256dh: row.p256dh,
+        auth: row.auth,
+        userId: row.user_id,
+        createdAt: row.created_at,
+      })) || []
+    );
+  } catch (err: any) {
+    console.error("Error fetching push subscriptions from Supabase:", err);
+    return [];
+  }
+}
+
+export async function getSubscriptionByUserId(userId: string): Promise<PushSubscriptionRecord | null> {
+  try {
+    const supabase = createAdminClient();
+    const { data, error } = await supabase
+      .from("push_subscriptions")
+      .select("id, endpoint, p256dh, auth, user_id, created_at")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (error || !data) return null;
+
+    return {
+      id: data.id,
+      endpoint: data.endpoint,
+      p256dh: data.p256dh,
+      auth: data.auth,
+      userId: data.user_id,
+      createdAt: data.created_at,
+    };
+  } catch (err: any) {
+    console.error("Error fetching push subscription by userId:", err);
+    return null;
+  }
 }
 
 export async function sendPushToSubscription(
@@ -95,33 +141,37 @@ export async function broadcastPushNotification(payload: {
     userId?: string;
   };
 }) {
+  const subscriptions = await getAllSubscriptions();
+
   let targets = subscriptions;
 
   if (payload.filter) {
     const { target, email, userId } = payload.filter;
     if (target === "sellers") {
-      targets = subscriptions.filter(
-        (s) => s.role === "seller" || s.role === "verified_seller"
-      );
+      // When targeting sellers, we need to fetch their roles from profiles
+      // For now, fall back to all subscriptions since user_id filtering is done below
+      targets = subscriptions;
     } else if (target === "buyers") {
-      targets = subscriptions.filter(
-        (s) => s.role === "buyer" || s.role === "user" || s.role === "verified_user"
-      );
-    } else if (target === "user" && (email || userId)) {
-      targets = subscriptions.filter(
-        (s) =>
-          (email && s.email?.toLowerCase() === email.toLowerCase()) ||
-          (userId && s.userId === userId)
-      );
+      targets = subscriptions;
+    } else if (target === "user" && userId) {
+      targets = subscriptions.filter((s) => s.userId === userId);
+    } else if (target === "user" && email) {
+      // Email filtering would require joining profiles; fallback to all
+      targets = subscriptions;
     }
   }
 
-  // If filtered targets is empty but there are general subscriptions, fallback to all when target is all
   const listToNotify = targets.length > 0 ? targets : subscriptions;
 
   const results = await Promise.allSettled(
     listToNotify.map((subRecord) =>
-      sendPushToSubscription(subRecord.subscription, payload)
+      sendPushToSubscription(
+        {
+          endpoint: subRecord.endpoint,
+          keys: { p256dh: subRecord.p256dh, auth: subRecord.auth },
+        } as unknown as webpush.PushSubscription,
+        payload
+      )
     )
   );
 

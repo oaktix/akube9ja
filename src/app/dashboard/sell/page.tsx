@@ -41,6 +41,7 @@ import { DeleteListingModal } from "@/components/dashboard/DeleteListingModal";
 import { getLiveListings, saveLiveListing, getLiveOffers, isSupabaseConfigured } from "@/lib/supabase/data";
 import { createClient } from "@/lib/supabase/client";
 import { playNotificationSound } from "@/lib/sound";
+import { compressImageFile } from "@/lib/utils";
 
 export default function SellListingsPage() {
   const { user } = useAuth();
@@ -212,13 +213,16 @@ export default function SellListingsPage() {
     try {
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
+        // Compress image before upload to speed up transfer
+        const compressedDataUrl = await compressImageFile(file, 1400, 0.8);
         const formData = new FormData();
-        formData.append("file", file);
+        formData.append("file", compressedDataUrl);
         formData.append("folder", "akube9ja/listings");
 
         const res = await fetch("/api/upload", {
           method: "POST",
-          body: formData,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image: compressedDataUrl, folder: "akube9ja/listings" }),
         });
 
         const data = await res.json();
@@ -258,13 +262,11 @@ export default function SellListingsPage() {
     setListingFormError("");
 
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("folder", "akube9ja/listings");
-
+      const compressedDataUrl = await compressImageFile(file, 1400, 0.8);
       const res = await fetch("/api/upload", {
         method: "POST",
-        body: formData,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image: compressedDataUrl, folder: "akube9ja/listings" }),
       });
 
       const data = await res.json();

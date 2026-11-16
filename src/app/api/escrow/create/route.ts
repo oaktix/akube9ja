@@ -114,10 +114,7 @@ export async function POST(request: NextRequest) {
         .eq("user_id", validBuyerUuid);
     }
 
-    // 3. Generate 6-digit OTP
-    const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
-
-    // 4. Update buyer wallet balances
+    // 3. Update buyer wallet balances (DEBIT from available, LOCK in escrow)
     const newAvailable = available - numericAmount;
     const newEscrowLocked = Number(buyerWallet.escrow_locked_kobo || 0) + numericAmount;
 
@@ -130,7 +127,7 @@ export async function POST(request: NextRequest) {
       })
       .eq("user_id", validBuyerUuid);
 
-    // 5. Insert Offer
+    // 5. Insert Offer - OTP NOT generated yet; generated only after buyer confirms satisfaction
     const { data: offerData, error: offerErr } = await supabase
       .from("offers")
       .insert({
@@ -140,7 +137,7 @@ export async function POST(request: NextRequest) {
         amount_kobo: numericAmount,
         original_price_kobo: numericAmount,
         status: "in_collection",
-        otp_code: generatedOtp,
+        otp_code: null, // OTP generated after buyer satisfaction confirmation
       })
       .select()
       .single();
@@ -170,11 +167,10 @@ export async function POST(request: NextRequest) {
       sender_id: validBuyerUuid,
       sender_type: "system",
       sender_name: "Akube9ja Settlement Ledger",
-      text: `🔒 Escrow payment of ₦${(numericAmount / 100).toLocaleString()} locked from buyer wallet. Seller physical address revealed. 6-Digit Handshake OTP [${generatedOtp}] issued to buyer.`,
+      text: `🔒 Escrow payment of ₦${(numericAmount / 100).toLocaleString()} locked from buyer wallet. Seller physical address revealed. OTP will be issued after buyer confirms item satisfaction.`,
       message_type: "escrow_lock",
       data: {
         amountKobo: numericAmount,
-        otpCode: generatedOtp,
       },
     });
 
@@ -254,7 +250,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       offerId: offerData.id,
-      otpCode: generatedOtp,
+      otpCode: null,
     });
   } catch (err: any) {
     console.error("POST /api/escrow/create error:", err);

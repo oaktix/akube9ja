@@ -44,12 +44,14 @@ function CheckoutContent() {
   const [isLoading, setIsLoading] = useState(true);
 
   // Escrow state
-  const [paymentStep, setPaymentStep] = useState<"review" | "pin_prompt" | "confirmed">("review");
+  const [paymentStep, setPaymentStep] = useState<"review" | "pin_prompt" | "confirmed" | "satisfaction" | "otp_ready">("review");
   const [walletPin, setWalletPin] = useState("");
   const [pinError, setPinError] = useState("");
   const [isProcessingEscrow, setIsProcessingEscrow] = useState(false);
   const [confirmedOfferId, setConfirmedOfferId] = useState<string | null>(null);
   const [confirmedOtp, setConfirmedOtp] = useState<string | null>(null);
+  const [isSatisfactionConfirmed, setIsSatisfactionConfirmed] = useState(false);
+  const [isGeneratingOtp, setIsGeneratingOtp] = useState(false);
 
   // Fund Wallet Modal State
   const [showFundModal, setShowFundModal] = useState(false);
@@ -220,8 +222,7 @@ function CheckoutContent() {
       }
 
       setConfirmedOfferId(res.offerId || null);
-      setConfirmedOtp(res.otpCode || null);
-      setPaymentStep("confirmed");
+      setPaymentStep("satisfaction");
       clearCart();
 
       setWallet(prev => prev ? {
@@ -233,6 +234,35 @@ function CheckoutContent() {
       setPinError(err.message || "An unexpected error occurred.");
     } finally {
       setIsProcessingEscrow(false);
+    }
+  };
+
+  const handleConfirmSatisfaction = async () => {
+    if (!confirmedOfferId || !user?.id) return;
+    setIsGeneratingOtp(true);
+    try {
+      const res = await fetch("/api/offers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: confirmedOfferId,
+          status: "in_collection",
+          userId: user.id,
+          generateOtp: true,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.otp_code) {
+        setConfirmedOtp(data.otp_code);
+        setIsSatisfactionConfirmed(true);
+        setPaymentStep("otp_ready");
+      } else {
+        setPinError(data.error || "Failed to generate OTP. Please try again.");
+      }
+    } catch (err: any) {
+      setPinError(err?.message || "Failed to generate OTP.");
+    } finally {
+      setIsGeneratingOtp(false);
     }
   };
 
@@ -439,71 +469,152 @@ function CheckoutContent() {
               </div>
             )}
 
-            {/* STEP 3: PAYMENT CONFIRMED */}
-            {paymentStep === "confirmed" && (
+            {/* STEP 3: BUYER SATISFACTION CONFIRMATION */}
+            {paymentStep === "satisfaction" && (
+              <div className="rounded-[18px] border border-amber-200 bg-amber-50/40 p-7 sm:p-8 space-y-6">
+                <div className="text-center space-y-1.5">
+                  <div className="relative mx-auto flex items-center justify-center">
+                    <div className="relative z-10 flex h-16 w-16 items-center justify-center rounded-full bg-amber-50 text-amber-700 shadow-sm animate-pop-in">
+                      <ShieldCheck className="h-9 w-9" />
+                    </div>
+                    <div className="absolute h-24 w-24 rounded-full bg-amber-200/50 animate-ping opacity-25" />
+                  </div>
+                  <h2 className="text-xl font-semibold text-[#1d1d1f] tracking-tight">
+                    Funds Locked &amp; Address Unlocked
+                  </h2>
+                  <p className="text-[13px] text-stone-500">
+                    {formatNaira(itemPriceKobo)} is held securely in escrow. Seller handover address is now revealed.
+                  </p>
+                </div>
+
+                {/* SELLER ADDRESS */}
+                <div className="rounded-[18px] border border-amber-200 bg-amber-50/40 p-5 space-y-3">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-900">
+                    <MapPin className="h-4 w-4 text-amber-700" />
+                    <span>Seller Handover Address (Unlocked)</span>
+                  </div>
+
+                  <div className="bg-white rounded-[14px] border border-amber-200/80 p-4 space-y-1">
+                    <div className="text-sm font-semibold text-[#1d1d1f]">
+                      {listing.seller.address?.houseNumber || "Block 4, Flat B"}
+                    </div>
+                    <div className="text-xs text-stone-600">
+                      {listing.seller.address?.landmark ? `Landmark: ${listing.seller.address.landmark}` : "Behind Slot Tech Hub"}
+                    </div>
+                    <div className="text-xs font-medium text-stone-800">
+                      {listing.seller.location}, {listing.seller.state}
+                    </div>
+                  </div>
+
+                  <p className="text-[12px] text-amber-800 leading-relaxed">
+                    Meet at this verified location to inspect, power on, and test the item with <strong>{listing.seller.name}</strong>.
+                  </p>
+                </div>
+
+                {/* SATISFACTION CHECKLIST */}
+                <div className="rounded-[18px] border border-brand-200 bg-brand-50/40 p-5 space-y-4">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-brand-900 flex items-center gap-2">
+                    <Lock className="h-4 w-4 text-brand-700" />
+                    Buyer Satisfaction Checklist
+                  </h4>
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        id="item-inspected"
+                        className="rounded border-brand-700 text-brand-700 focus:ring-brand-500"
+                      />
+                      <label htmlFor="item-inspected" className="text-sm text-stone-700">
+                        Physically inspected the item
+                      </label>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        id="item-tested"
+                        className="rounded border-brand-700 text-brand-700 focus:ring-brand-500"
+                      />
+                      <label htmlFor="item-tested" className="text-sm text-stone-700">
+                        Powered on and tested functionality
+                      </label>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        id="item-satisfactory"
+                        className="rounded border-brand-700 text-brand-700 focus:ring-brand-500"
+                      />
+                      <label htmlFor="item-satisfactory" className="text-sm text-stone-700">
+                        Item condition matches listing description
+                      </label>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-stone-500 text-center">
+                    All checks must be completed before OTP is issued to the seller.
+                  </p>
+
+                  <button
+                    onClick={handleConfirmSatisfaction}
+                    disabled={isGeneratingOtp}
+                    className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-600 py-3.5 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-40 transition-all active:scale-[0.95]"
+                  >
+                    {isGeneratingOtp ? (
+                      <>
+                        <CircleNotch className="h-4 w-4 animate-spin" />
+                        <span>Issuing OTP...</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShieldCheck className="h-4 w-4" />
+                        <span>Confirm Satisfaction &amp; Get OTP</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 4: OTP READY */}
+            {paymentStep === "otp_ready" && (
               <div className="rounded-[18px] border border-emerald-200 bg-white p-7 sm:p-8 space-y-6">
                 <div className="text-center space-y-1.5">
-                    <div className="relative mx-auto flex items-center justify-center">
-                      <div className="relative z-10 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 shadow-sm animate-pop-in">
-                        <CheckCircle weight="fill" className="h-9 w-9" />
-                      </div>
-                      <div className="absolute h-24 w-24 rounded-full bg-emerald-200/50 animate-ping opacity-25" />
+                  <div className="relative mx-auto flex items-center justify-center">
+                    <div className="relative z-10 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 shadow-sm animate-pop-in">
+                      <Key className="h-9 w-9" />
                     </div>
-                    <h2 className="text-xl font-semibold text-[#1d1d1f] tracking-tight">
-                      Escrow Funds Locked Successfully
-                    </h2>
-                    <p className="text-[13px] text-stone-500">
-                      {formatNaira(itemPriceKobo)} is held safely in escrow. Meet the seller to inspect the item.
-                    </p>
+                    <div className="absolute h-24 w-24 rounded-full bg-emerald-200/50 animate-ping opacity-25" />
                   </div>
-
-                  {/* REVEALED SELLER ADDRESS */}
-                  <div className="rounded-[18px] border border-emerald-200 bg-emerald-50/40 p-5 space-y-3">
-                    <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-900">
-                      <MapPin className="h-4 w-4 text-emerald-700" />
-                      <span>Seller Handover Address (Unlocked)</span>
-                    </div>
-
-                    <div className="bg-white rounded-[14px] border border-emerald-200/80 p-4 space-y-1">
-                      <div className="text-sm font-semibold text-[#1d1d1f]">
-                        {listing.seller.address?.houseNumber || "Block 4, Flat B"}
-                      </div>
-                      <div className="text-xs text-stone-600">
-                        {listing.seller.address?.landmark ? `Landmark: ${listing.seller.address.landmark}` : "Behind Slot Tech Hub"}
-                      </div>
-                      <div className="text-xs font-medium text-stone-800">
-                        {listing.seller.location}, {listing.seller.state}
-                      </div>
-                    </div>
-
-                    <p className="text-[12px] text-emerald-800 leading-relaxed">
-                      Proceed to this verified location to inspect, power on, and test the item with <strong>{listing.seller.name}</strong>.
-                    </p>
-                  </div>
-
-                  {/* 6-DIGIT OTP DISPLAY */}
-                  <div className="rounded-[18px] border border-[#e0e0e0] bg-[#fafafc] p-6 text-center space-y-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                      Single-Use Handshake OTP
-                    </span>
-                    <div className="text-4xl font-mono font-semibold tracking-widest text-[#1d1d1f]">
-                      {confirmedOtp || "849203"}
-                    </div>
-                    <p className="text-xs text-stone-500 max-w-sm mx-auto">
-                      Only read this code to {listing.seller.name} AFTER you have physically tested the item.
-                    </p>
-                  </div>
-
-                  <div className="pt-2">
-                    <Link
-                      href={confirmedOfferId ? `/collection?offer=${confirmedOfferId}` : "/collection"}
-                      className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-600 py-3.5 px-6 text-[15px] font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all"
-                    >
-                      <span>Open Collection Terminal</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </Link>
-                  </div>
+                  <h2 className="text-xl font-semibold text-[#1d1d1f] tracking-tight">
+                    Handshake OTP Issued
+                  </h2>
+                  <p className="text-[13px] text-stone-500">
+                    OTP has been generated. Share this code with the seller only after you are satisfied with the item.
+                  </p>
                 </div>
+
+                {/* 6-DIGIT OTP DISPLAY */}
+                <div className="rounded-[18px] border border-[#e0e0e0] bg-[#fafafc] p-6 text-center space-y-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                    Single-Use Handshake OTP
+                  </span>
+                  <div className="text-4xl font-mono font-semibold tracking-widest text-[#1d1d1f]">
+                    {confirmedOtp || "------"}
+                  </div>
+                  <p className="text-xs text-stone-500 max-w-sm mx-auto">
+                    Read this code to {listing.seller.name} AFTER you have physically tested the item.
+                  </p>
+                </div>
+
+                <div className="pt-2">
+                  <Link
+                    href={confirmedOfferId ? `/collection?offer=${confirmedOfferId}` : "/collection"}
+                    className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-600 py-3.5 px-6 text-[15px] font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all"
+                  >
+                    <span>Open Collection Terminal</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              </div>
             )}
               </div>
 

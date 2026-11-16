@@ -28,6 +28,7 @@ import { MakeOfferModal } from "@/components/marketplace/MakeOfferModal";
 import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import { ShimmerBadge } from "@/components/ui/ShimmerBadge";
 import { getLiveListingById } from "@/lib/supabase/data";
+import { PushNotificationPrompt } from "@/components/pwa/PushNotificationPrompt";
 
 export default function ProductDetailPage() {
   const params = useParams();
@@ -43,6 +44,7 @@ export default function ProductDetailPage() {
   const [isSaved, setIsSaved] = useState(false);
   const [isOfferOpen, setIsOfferOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [showPushPrompt, setShowPushPrompt] = useState<boolean | null>(null);
 
   useEffect(() => {
     async function loadItem() {
@@ -73,6 +75,16 @@ export default function ProductDetailPage() {
     }
     loadItem();
   }, [id]);
+
+  // Show push notification prompt for authenticated users without subscription
+  useEffect(() => {
+    if (user?.id && typeof window !== "undefined") {
+      const subscribed = localStorage.getItem(`akube9ja_push_${user.id}`);
+      setShowPushPrompt(!subscribed);
+    } else {
+      setShowPushPrompt(false);
+    }
+  }, [user]);
 
   const handleShare = () => {
     if (typeof window !== "undefined") {
@@ -454,6 +466,17 @@ export default function ProductDetailPage() {
       </div>
 
       {/* Offer Modal */}
+      {showPushPrompt && (
+        <PushNotificationPrompt
+          isActive={true}
+          onClose={() => {
+            setShowPushPrompt(false);
+            if (user?.id) {
+              localStorage.setItem(`akube9ja_push_${user.id}`, "dismissed");
+            }
+          }}
+        />
+      )}
       <MakeOfferModal
         listing={listing}
         isOpen={isOfferOpen}

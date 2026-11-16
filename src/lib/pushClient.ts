@@ -35,12 +35,22 @@ export async function subscribeUserToPush(
       });
     }
 
-    // Send subscription to server
-    await fetch("/api/push/subscribe", {
+    // Send subscription to server with metadata
+    const body: any = { subscription };
+    if (metadata?.userId) body.userId = metadata.userId;
+    if (metadata?.email) body.email = metadata.email;
+    if (metadata?.role) body.role = metadata.role;
+
+    const res = await fetch("/api/push/subscribe", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ subscription, ...metadata }),
+      body: JSON.stringify(body),
     });
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || "Subscription failed");
+    }
 
     return { success: true, subscription };
   } catch (err: any) {
@@ -48,4 +58,3 @@ export async function subscribeUserToPush(
     return { success: false, error: err?.message || "Subscription failed" };
   }
 }
-

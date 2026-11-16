@@ -26,8 +26,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const subscriptions = getAllSubscriptions();
-
     const pushResult = await broadcastPushNotification({
       title: title || "Akube9ja Platform Notification",
       body: content || "You have a new update from Akube9ja administration.",
@@ -38,6 +36,8 @@ export async function POST(request: Request) {
         userId: targetUserId,
       },
     });
+
+    const subscriptions = await getAllSubscriptions();
 
     let emailSent = false;
     if (sendEmail && targetUserEmail) {
