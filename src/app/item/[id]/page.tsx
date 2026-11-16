@@ -25,6 +25,7 @@ import { formatNaira } from "@/lib/utils";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { MakeOfferModal } from "@/components/marketplace/MakeOfferModal";
+import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import { ShimmerBadge } from "@/components/ui/ShimmerBadge";
 import { getLiveListingById } from "@/lib/supabase/data";
 
@@ -287,11 +288,15 @@ export default function ProductDetailPage() {
 
               <div className="flex items-center gap-3">
                 <div className="relative h-12 w-12 rounded-full overflow-hidden bg-stone-100 border border-[#e0e0e0] shrink-0">
-                  <img
-                    src={listing.seller.avatar}
-                    alt={listing.seller.name}
-                    className="h-full w-full object-cover"
-                  />
+                  {listing.seller.avatar ? (
+                    <img
+                      src={listing.seller.avatar}
+                      alt={listing.seller.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <InitialsAvatar name={listing.seller.name} size="md" className="h-12 w-12" />
+                  )}
                 </div>
                 <div>
                   <h4 className="text-sm font-semibold text-[#1d1d1f]">

@@ -33,11 +33,13 @@ import {
 } from "@phosphor-icons/react";
 import { NairaIcon } from "@/components/ui/NairaIcon";
 import { AkubeLogo } from "@/components/ui/AkubeLogo";
+import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import { useAuth } from "@/context/AuthContext";
 import { getLiveOffers } from "@/lib/supabase/data";
 import { playNotificationSound } from "@/lib/sound";
 import { formatNaira } from "@/lib/utils";
 import { Offer } from "@/lib/types";
+import { RequiredProfilePicture } from "@/components/ui/RequiredProfilePicture";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -59,6 +61,7 @@ export function DashboardLayout({
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [showAvatarPopup, setShowAvatarPopup] = useState<boolean | null>(null);
   const [notifications, setNotifications] = useState<Offer[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -98,6 +101,11 @@ export function DashboardLayout({
     const interval = setInterval(fetchNotifs, 4000);
     return () => clearInterval(interval);
   }, [user?.id]);
+
+  // Show required profile picture popup when user has no avatar
+  useEffect(() => {
+    setShowAvatarPopup(Boolean(user && !user.avatar));
+  }, [user]);
 
   // Admin Navigation Items (> 5 items, keeps side menu on mobile)
   const adminNav = [
@@ -205,7 +213,7 @@ export function DashboardLayout({
                   {user?.avatar ? (
                     <img src={user.avatar} alt="" className="h-full w-full object-cover" />
                   ) : (
-                    user?.name?.charAt(0) || "U"
+                    <InitialsAvatar name={user?.name || "User"} size="md" className="h-9 w-9 text-[10px]" />
                   )}
                 </div>
                 <div className="min-w-0 opacity-0 group-hover/sidebar:opacity-100 transition-opacity duration-200 whitespace-nowrap">
@@ -386,7 +394,7 @@ export function DashboardLayout({
                     {user?.avatar ? (
                       <img src={user.avatar} alt="Avatar" className="h-full w-full object-cover" />
                     ) : (
-                      user?.name?.charAt(0) || "U"
+                      <InitialsAvatar name={user?.name || "User"} size="md" className="h-8 w-8 text-[10px]" />
                     )}
                   </div>
                   <CaretDown weight="bold" className="h-3.5 w-3.5 text-stone-400 hidden sm:block" />
@@ -569,6 +577,11 @@ export function DashboardLayout({
           </div>
         </div>
       </div>
+
+      {/* Required Profile Picture Popup (Dashboard pages) */}
+      {showAvatarPopup && (
+        <RequiredProfilePicture onComplete={() => setShowAvatarPopup(false)} />
+      )}
 
       {/* MOBILE FLOATING 5-ICON BOTTOM NAVBAR (FOR REGULAR USER ONLY) */}
       {!isAdmin && (

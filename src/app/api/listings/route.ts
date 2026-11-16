@@ -65,6 +65,7 @@ export async function POST(request: NextRequest) {
       sellerId,
       seller_id,
       seller,
+      userId,
     } = body;
 
     const finalPriceKobo = Number(priceKobo ?? price_kobo);
@@ -75,10 +76,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Require authenticated user ID — only the creator can own a listing
+    const actorUserId = userId || sellerId || seller_id || seller?.id;
+    if (!actorUserId) {
+      return NextResponse.json(
+        { success: false, error: "Authentication required: userId is needed to create a listing." },
+        { status: 401 }
+      );
+    }
+
     const supabase = createAdminClient();
 
-    // Resolve seller UUID
-    let targetSellerId = sellerId || seller_id || seller?.id;
+    // Resolve seller UUID from the authenticated actor only
+    let targetSellerId = actorUserId;
 
     // Map legacy admin id if encountered
     if (targetSellerId === "usr-admin-01" || targetSellerId === "admin") {
@@ -128,7 +138,7 @@ export async function POST(request: NextRequest) {
           phone_number: seller?.phone || "08012345678",
           role: "buyer",
           is_nin_verified: Boolean(seller?.isNinVerified),
-          avatar_url: seller?.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+          avatar_url: seller?.avatar || null,
           state: state || "Lagos",
           city: lga || "Ikeja",
           area: neighborhood || "Ikeja",
@@ -193,13 +203,35 @@ export async function POST(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     const body = await request.json();
-    const { id } = body;
+    const { id, userId } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, error: "Listing ID is required" }, { status: 400 });
     }
 
+    if (!userId) {
+      return NextResponse.json({ success: false, error: "Authentication required: userId is needed to update a listing." }, { status: 401 });
+    }
+
     const supabase = createAdminClient();
+
+    // Verify the listing exists and belongs to the authenticated actor
+    const { data: existingListing, error: fetchErr } = await supabase
+      .from("listings")
+      .select("id, seller_id, status, title")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (fetchErr || !existingListing) {
+      return NextResponse.json({ success: false, error: "Listing not found." }, { status: 404 });
+    }
+
+    if (existingListing.seller_id !== userId) {
+      return NextResponse.json({ success: false, error: "Forbidden: you do not own this listing." }, { status: 403 });
+    }
+
+    // Fetch current status before updating to detect "back to market" transitions
+    let previousStatus: string | null = existingListing.status || null;
 
     const updatePayload: Record<string, any> = {};
     if (body.title !== undefined) updatePayload.title = body.title.trim();
@@ -229,6 +261,52 @@ export async function PUT(request: NextRequest) {
 
     if (error) throw error;
 
+    // Back-to-market notification: when a sold/reserved listing returns to active,
+    // notify buyers who previously made offers on it
+    if (
+      body.status !== undefined &&
+      previousStatus &&
+      previousStatus !== body.status &&
+      ["sold", "reserved"].includes(previousStatus) &&
+      body.status === "active"
+    ) {
+      try {
+        const { data: pastOffers } = await supabase
+          .from("offers")
+          .select("id, buyer_id, buyer:profiles(full_name)")
+          .eq("listing_id", id)
+          .in("status", ["pending", "countered", "accepted", "rejected"]);
+
+        if (pastOffers && pastOffers.length > 0) {
+          const uniqueBuyerIds = [...new Set(pastOffers.map((o) => o.buyer_id))];
+          const pushUrl = new URL("/api/push/send", request.url).toString();
+          const listingTitle = data.title || "this item";
+
+          await Promise.all(
+            uniqueBuyerIds.map(async (buyerId) => {
+              try {
+                await fetch(pushUrl, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    title: "Item Is Back on the Market",
+                    body: `Good news! "${listingTitle}" is back on the market and available for purchase or negotiation again.`,
+                    url: `/item/${id}`,
+                    target: "user",
+                    targetUserId: buyerId,
+                  }),
+                });
+              } catch (err) {
+                console.warn(`Failed to notify buyer ${buyerId}:`, err);
+              }
+            })
+          );
+        }
+      } catch (backErr) {
+        console.warn("Failed to send back-to-market notifications:", backErr);
+      }
+    }
+
     return NextResponse.json({ success: true, listing: data });
   } catch (err: any) {
     console.error("PUT /api/listings error:", err);
@@ -245,16 +323,32 @@ export async function DELETE(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
     const reason = searchParams.get("reason");
+    const userId = searchParams.get("userId");
 
     if (!id) {
       return NextResponse.json({ success: false, error: "ID is required" }, { status: 400 });
     }
 
-    if (reason) {
-      console.log(`[Listing Telemetry] Listing ${id} deletion reason: "${reason}"`);
+    if (!userId) {
+      return NextResponse.json({ success: false, error: "Authentication required: userId is needed to delete a listing." }, { status: 401 });
     }
 
     const supabase = createAdminClient();
+
+    // Verify the listing exists and belongs to the authenticated actor
+    const { data: existingListing, error: fetchErr } = await supabase
+      .from("listings")
+      .select("id, seller_id")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (fetchErr || !existingListing) {
+      return NextResponse.json({ success: false, error: "Listing not found." }, { status: 404 });
+    }
+
+    if (existingListing.seller_id !== userId) {
+      return NextResponse.json({ success: false, error: "Forbidden: you do not own this listing." }, { status: 403 });
+    }
 
     // 1. Fetch any offers associated with this listing
     const { data: offers } = await supabase

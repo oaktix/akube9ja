@@ -55,8 +55,12 @@ export default function MarketplacePage() {
   // Filter & Sort Logic
   const filteredListings = useMemo(() => {
     return allListings.filter((item) => {
-      // Exclude deleted or removed items
-      if (item.status === "removed" || (item.status as string) === "deleted") {
+      // Exclude deleted, removed, or sold items
+      if (
+        item.status === "removed" ||
+        (item.status as string) === "deleted" ||
+        item.status === "sold"
+      ) {
         return false;
       }
 

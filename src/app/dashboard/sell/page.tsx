@@ -91,7 +91,9 @@ export default function SellListingsPage() {
           getLiveListings(),
           getLiveOffers(user?.id, "seller")
         ]);
-        setListings(liveListings || []);
+        // Sell page only shows listings owned by the current user
+        const ownListings = (liveListings || []).filter((l) => l.seller.id === user?.id);
+        setListings(ownListings);
         setOffers(liveOffers || []);
         // Derive categories from live listings
         if (liveListings) {
@@ -182,7 +184,9 @@ export default function SellListingsPage() {
         async () => {
           try {
             const updated = await getLiveListings();
-            setListings(updated || []);
+            // Only show listings owned by the current user
+            const ownListings = (updated || []).filter((l) => l.seller.id === user.id);
+            setListings(ownListings);
           } catch (err) {
             console.error("Failed to refresh seller listings in real-time:", err);
           }
@@ -418,6 +422,7 @@ export default function SellListingsPage() {
       condition: formCondition,
       description: formDescription.trim(),
       images: formImages,
+      userId: user?.id,
     };
 
     setIsSaving(true);
@@ -475,12 +480,11 @@ export default function SellListingsPage() {
       views: 1,
       saves: 0,
       createdAt: new Date().toISOString(),
+      userId: user?.id,
       seller: {
         id: sellerUuid || "e0eebc99-9c0b-4ef8-bb6d-6bb9bd380e01",
         name: user?.name || "Verified Seller",
-        avatar:
-          user?.avatar ||
-          "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+        avatar: user?.avatar || user?.name?.charAt(0).toUpperCase() || "U",
         location: `${user?.address?.area || "Ikeja"}, ${
           user?.address?.state || "Lagos"
         }`,
@@ -534,8 +538,8 @@ export default function SellListingsPage() {
     setIsDeletingListing(true);
     try {
       const deleteUrl = reason
-        ? `/api/listings?id=${encodeURIComponent(listing.id)}&reason=${encodeURIComponent(reason)}`
-        : `/api/listings?id=${encodeURIComponent(listing.id)}`;
+        ? `/api/listings?id=${encodeURIComponent(listing.id)}&userId=${encodeURIComponent(user?.id || "")}&reason=${encodeURIComponent(reason)}`
+        : `/api/listings?id=${encodeURIComponent(listing.id)}&userId=${encodeURIComponent(user?.id || "")}`;
 
       const res = await fetch(deleteUrl, {
         method: "DELETE",
@@ -607,6 +611,7 @@ export default function SellListingsPage() {
                 body: JSON.stringify({
                   id: updated.id,
                   status: updated.status,
+                  userId: user?.id,
                   counterAmountKobo: updated.counterAmountKobo,
                   otpCode: updated.otpCode,
                   isOtpVerified: updated.isOtpVerified,

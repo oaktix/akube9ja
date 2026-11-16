@@ -26,6 +26,7 @@ import { useAuth } from "@/context/AuthContext";
 import { NIGERIAN_STATES } from "@/lib/data";
 import { UserAddress } from "@/lib/users";
 import { updateLiveProfile } from "@/lib/supabase/data";
+import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 
 export type ProfileTab = "account" | "security" | "notifications";
 
@@ -249,9 +250,7 @@ export function AccountProfileModal({
                   {avatar ? (
                     <img src={avatar} alt="Profile" className="h-full w-full object-cover" />
                   ) : (
-                    <span className="text-2xl font-black text-stone-400">
-                      {name.charAt(0) || "U"}
-                    </span>
+                    <InitialsAvatar name={name || user?.name || "User"} size="xl" />
                   )}
                   {isUploadingAvatar && (
                     <div className="absolute inset-0 bg-black/60 flex items-center justify-center rounded-full">

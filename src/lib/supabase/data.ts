@@ -40,7 +40,7 @@ function mapDbListingToType(item: any): Listing {
     seller: {
       id: item.seller?.id || item.seller_id || "seller-unknown",
       name: item.seller?.full_name || "Verified Seller",
-      avatar: item.seller?.avatar_url || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+      avatar: item.seller?.avatar_url || null,
       location: `${item.seller?.area || item.neighborhood || "Ikeja"}, ${item.seller?.state || item.state || "Lagos"}`,
       state: item.seller?.state || item.state || "Lagos",
       lga: item.seller?.city || item.lga || "Ikeja",
@@ -181,7 +181,7 @@ function mapDbOfferToType(item: any): Offer {
     listingImage: item.listing?.images?.[0] || "",
     buyerId: item.buyer_id,
     buyerName: item.buyer?.full_name || "Buyer",
-    buyerAvatar: item.buyer?.avatar_url || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+    buyerAvatar: item.buyer?.avatar_url || null,
     sellerId: item.seller_id,
     sellerName: item.seller?.full_name || "Seller",
     amountKobo: item.amount_kobo,
@@ -268,14 +268,14 @@ export async function getLiveOffers(userId?: string, role?: "buyer" | "seller" |
   }
 }
 
-export async function updateLiveOfferStatus(offerId: string, status: string, extraData?: any) {
+export async function updateLiveOfferStatus(offerId: string, status: string, extraData?: any, userId?: string) {
   // Use server API route first in browser environment
   if (typeof window !== "undefined") {
     try {
       const res = await fetch("/api/offers", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: offerId, status, ...extraData }),
+        body: JSON.stringify({ id: offerId, status, userId, ...extraData }),
       });
       const data = await res.json();
       if (res.ok && data.success) {

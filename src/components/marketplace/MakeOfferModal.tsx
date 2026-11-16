@@ -56,15 +56,15 @@ export function MakeOfferModal({
       const res = await fetch("/api/offers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          listingId: listing.id,
-          listingTitle: listing.title,
-          buyerId: buyerId || "usr-buyer-anon",
-          buyerName: buyerName || "Buyer",
-          sellerId: sellerId || listing.seller?.id,
-          amountKobo: offerPrice * 100,
-          originalPriceKobo: listing.priceKobo,
-        }),
+          body: JSON.stringify({
+            listingId: listing.id,
+            listingTitle: listing.title,
+            buyerId: buyerId,
+            buyerName: buyerName || "Buyer",
+            sellerId: sellerId || listing.seller?.id,
+            amountKobo: offerPrice * 100,
+            originalPriceKobo: listing.priceKobo,
+          }),
       });
 
       const data = await res.json();

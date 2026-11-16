@@ -58,6 +58,8 @@ export interface Listing {
   createdAt: string;
   views: number;
   saves: number;
+  // userId is passed in API request bodies for ownership verification only (not a DB column)
+  userId?: string;
 }
 
 export type OfferStatus = 

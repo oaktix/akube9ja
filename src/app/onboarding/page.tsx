@@ -20,6 +20,7 @@ import {
 import { NIGERIAN_STATES } from "@/lib/data";
 import { useAuth } from "@/context/AuthContext";
 import { UserAddress, formatPublicLocation } from "@/lib/users";
+import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import { ShimmerBadge } from "@/components/ui/ShimmerBadge";
 import { setLiveWalletPin, updateLiveProfile } from "@/lib/supabase/data";
 import { AkubeLogo } from "@/components/ui/AkubeLogo";
@@ -42,7 +43,7 @@ export default function OnboardingPage() {
 
   // Step 2: Picture Upload & NIN
   const [avatarPreview, setAvatarPreview] = useState(
-    user?.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80"
+    user?.avatar || null
   );
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [ninNumber, setNinNumber] = useState("");
@@ -139,7 +140,7 @@ export default function OnboardingPage() {
       if (user?.id) {
         try {
           await updateLiveProfile(user.id, {
-            avatar: avatarPreview,
+            avatar: avatarPreview ?? undefined,
             nin: ninNumber,
             isNinVerified: true,
             role: formData.role === "sell" ? "seller" : "buyer",
@@ -149,7 +150,7 @@ export default function OnboardingPage() {
         }
       }
       updateProfile({
-        avatar: avatarPreview,
+        avatar: avatarPreview ?? undefined,
         isNinVerified: true,
       });
       switchRole(formData.role === "sell" ? "verified_seller" : "verified_user");
@@ -198,7 +199,7 @@ export default function OnboardingPage() {
       name: formData.name.trim(),
       email: formData.email.trim(),
       phone: formData.phone.trim(),
-      avatar: avatarPreview,
+      avatar: avatarPreview ?? undefined,
       address,
     });
     setStep(4);
@@ -407,7 +408,11 @@ export default function OnboardingPage() {
 
               <div className="flex items-center gap-4 pt-1">
                 <div className="relative h-16 w-16 rounded-[14px] overflow-hidden bg-stone-200 border-2 border-brand-700 shrink-0">
-                  <img src={avatarPreview} alt="Preview" className="h-full w-full object-cover" />
+                  {avatarPreview ? (
+                    <img src={avatarPreview} alt="Preview" className="h-full w-full object-cover" />
+                  ) : (
+                    <InitialsAvatar name={formData.name || user?.name || "User"} size="lg" className="h-16 w-16" />
+                  )}
                   {isUploadingPhoto && (
                     <div className="absolute inset-0 bg-black/50 flex items-center justify-center text-[10px] text-white font-medium">
                       Saving...
@@ -764,7 +769,11 @@ export default function OnboardingPage() {
 
               <div className="flex items-center gap-3">
                 <div className="relative h-12 w-12 rounded-[12px] overflow-hidden bg-stone-200 border border-brand-700 shrink-0">
-                  <img src={avatarPreview} alt="" className="h-full w-full object-cover" />
+                  {avatarPreview ? (
+                    <img src={avatarPreview} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <InitialsAvatar name={formData.name || user?.name || "User"} size="md" className="h-12 w-12" />
+                  )}
                 </div>
                 <div>
                   <div className="flex items-center gap-1.5">

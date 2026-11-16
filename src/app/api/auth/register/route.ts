@@ -104,7 +104,7 @@ export async function POST(request: NextRequest) {
         role: "user",
         isNinVerified: false,
         isBvnVerified: false,
-        avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80",
+        avatar: null,
         address: {
           houseNumber: "",
           landmark: "",

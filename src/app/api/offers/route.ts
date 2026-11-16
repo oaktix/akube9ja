@@ -6,26 +6,49 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const listingId = body.listingId || body.listing_id;
     const buyerId = body.buyerId || body.buyer_id;
-    const sellerId = body.sellerId || body.seller_id;
     const amountKobo = body.amountKobo ?? body.amount_kobo;
     const originalPriceKobo = body.originalPriceKobo ?? body.original_price_kobo ?? amountKobo;
     const listingTitle = body.listingTitle || body.title || "Listing";
     const buyerName = body.buyerName || "Buyer";
 
-    if (!listingId || !sellerId || amountKobo === undefined || amountKobo === null) {
+    if (!listingId || !buyerId || amountKobo === undefined || amountKobo === null) {
       return NextResponse.json(
-        { success: false, error: "Missing required fields: listingId, sellerId, and amountKobo are required." },
+        { success: false, error: "Missing required fields: listingId, buyerId, and amountKobo are required." },
         { status: 400 }
+      );
+    }
+
+    // Only authenticated users can make offers — no anonymous fallback
+    if (!buyerId || buyerId === "usr-buyer-anon") {
+      return NextResponse.json(
+        { success: false, error: "Authentication required: you must be signed in to make an offer." },
+        { status: 401 }
       );
     }
 
     const supabase = createAdminClient();
 
-    // Generate 6-digit handshake OTP
-    const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+    // Fetch the listing to derive the real seller and validate it exists
+    const { data: listing, error: listingErr } = await supabase
+      .from("listings")
+      .select("id, title, seller_id, price_kobo, status")
+      .eq("id", listingId)
+      .maybeSingle();
 
-    const numericAmount = Number(amountKobo);
-    const numericOriginalPrice = Number(originalPriceKobo);
+    if (listingErr || !listing) {
+      return NextResponse.json(
+        { success: false, error: "Listing not found." },
+        { status: 404 }
+      );
+    }
+
+    // Block self-offers: a user cannot offer to buy their own product
+    if (listing.seller_id === buyerId) {
+      return NextResponse.json(
+        { success: false, error: "You cannot make an offer on your own listing." },
+        { status: 403 }
+      );
+    }
 
     // UUID validator regex
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -37,19 +60,19 @@ export async function POST(request: NextRequest) {
     }
 
     if (!validBuyerUuid) {
-      const { data: firstBuyer } = await supabase.from("profiles").select("id").eq("role", "buyer").limit(1).maybeSingle();
-      validBuyerUuid = firstBuyer?.id || "e0eebc99-9c0b-4ef8-bb6d-6bb9bd380e01";
+      return NextResponse.json(
+        { success: false, error: "Invalid buyer account." },
+        { status: 400 }
+      );
     }
 
-    let validSellerUuid: string | null = null;
-    if (sellerId && isUuid.test(sellerId)) {
-      const { data: p } = await supabase.from("profiles").select("id").eq("id", sellerId).maybeSingle();
-      if (p?.id) validSellerUuid = p.id;
-    }
+    const validSellerUuid = listing.seller_id;
 
-    if (!validSellerUuid) {
-      validSellerUuid = "e0eebc99-9c0b-4ef8-bb6d-6bb9bd380e01";
-    }
+    const numericAmount = Number(amountKobo);
+    const numericOriginalPrice = Number(originalPriceKobo);
+
+    // Generate 6-digit handshake OTP
+    const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
 
     const { data: offerData, error: offerErr } = await supabase
       .from("offers")
@@ -74,12 +97,20 @@ export async function POST(request: NextRequest) {
     }
 
     // Try to record initial offer message in audit trail
+    let buyerProfile: any = null;
     try {
+      const { data: bp } = await supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", validBuyerUuid)
+        .maybeSingle();
+      buyerProfile = bp;
+
       await supabase.from("offer_messages").insert({
         offer_id: offerData.id,
         sender_id: validBuyerUuid,
         sender_type: "buyer",
-        sender_name: buyerName,
+        sender_name: buyerName || buyerProfile?.full_name || "Buyer",
         text: `Submitted structured offer of ₦${(numericAmount / 100).toLocaleString("en-NG")}`,
         message_type: "offer",
         data: {
@@ -90,8 +121,14 @@ export async function POST(request: NextRequest) {
       console.warn("Could not insert initial offer message:", msgErr);
     }
 
-    // Trigger push notification to seller
+    // Trigger push notification to the actual seller of the listing
     try {
+      const { data: sellerProfile } = await supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", validSellerUuid)
+        .maybeSingle();
+
       const pushUrl = new URL("/api/push/send", request.url).toString();
       const amountNairaFormatted = `₦${(numericAmount / 100).toLocaleString("en-NG")}`;
 
@@ -99,11 +136,11 @@ export async function POST(request: NextRequest) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: `New Offer on ${listingTitle}`,
-          body: `${buyerName} submitted an offer of ${amountNairaFormatted}.`,
+          title: `New Offer on ${listing.title || listingTitle}`,
+          body: `${buyerName || buyerProfile?.full_name || "A buyer"} submitted an offer of ${amountNairaFormatted}.`,
           url: "/dashboard/sell",
           target: "user",
-          targetUserId: sellerId,
+          targetUserId: validSellerUuid,
         }),
       });
     } catch (pushErr) {
@@ -189,7 +226,7 @@ export async function GET(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
-    const { id, status, messages, ...extraData } = body;
+    const { id, status, messages, userId, ...extraData } = body;
 
     if (!id || !status) {
       return NextResponse.json(
@@ -198,7 +235,33 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    if (!userId) {
+      return NextResponse.json(
+        { success: false, error: "Authentication required: userId is needed to update an offer." },
+        { status: 401 }
+      );
+    }
+
     const supabase = createAdminClient();
+
+    // Verify the offer exists and the actor is a participant (buyer or seller)
+    const { data: existingOffer, error: fetchErr } = await supabase
+      .from("offers")
+      .select("id, buyer_id, seller_id, status, listing_id")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (fetchErr || !existingOffer) {
+      return NextResponse.json({ success: false, error: "Offer not found." }, { status: 404 });
+    }
+
+    if (existingOffer.buyer_id !== userId && existingOffer.seller_id !== userId) {
+      return NextResponse.json(
+        { success: false, error: "Forbidden: you are not a participant in this offer." },
+        { status: 403 }
+      );
+    }
+
     const { data, error } = await supabase
       .from("offers")
       .update({
@@ -228,6 +291,63 @@ export async function PATCH(request: NextRequest) {
           }, { onConflict: "id" });
           if (msgError) console.warn("Could not upsert message:", msgError);
         }
+      }
+    }
+
+    // When offer is accepted/completed, mark listing and reject competing offers
+    if (status === "accepted" || status === "in_collection" || status === "completed") {
+      try {
+        const listingStatus = status === "accepted" ? "reserved" : "sold";
+
+        // Mark listing as reserved/sold
+        await supabase
+          .from("listings")
+          .update({ status: listingStatus, updated_at: new Date().toISOString() })
+          .eq("id", data.listing_id);
+
+        // Reject all other pending/countered offers on this listing
+        const { data: competingOffers } = await supabase
+          .from("offers")
+          .select("id, buyer_id, buyer:profiles(full_name)")
+          .eq("listing_id", data.listing_id)
+          .neq("id", id)
+          .in("status", ["pending", "countered"]);
+
+        if (competingOffers && competingOffers.length > 0) {
+          const competingIds = competingOffers.map((o) => o.id);
+
+          await supabase
+            .from("offers")
+            .update({ status: "rejected", updated_at: new Date().toISOString() })
+            .in("id", competingIds);
+
+          // Notify each competing buyer that the item is no longer negotiable
+          const pushUrl = new URL("/api/push/send", request.url).toString();
+          const amountNairaFormatted = `₦${(data.amount_kobo / 100).toLocaleString("en-NG")}`;
+          const listingTitle = data.listing_title || "this item";
+
+          await Promise.all(
+            competingOffers.map(async (o) => {
+              try {
+                await fetch(pushUrl, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    title: "Item No Longer Available for Negotiation",
+                    body: `The item "${listingTitle}" has been ${status === "accepted" ? "reserved by another buyer" : "sold"}. Your offer has been closed.`,
+                    url: "/dashboard/buy",
+                    target: "user",
+                    targetUserId: o.buyer_id,
+                  }),
+                });
+              } catch (err) {
+                console.warn(`Failed to notify buyer ${o.buyer_id}:`, err);
+              }
+            })
+          );
+        }
+      } catch (compErr) {
+        console.warn("Failed to handle competing offers on status change:", compErr);
       }
     }
 

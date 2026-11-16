@@ -6,9 +6,13 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     let { listingId, buyerId, sellerId, amountKobo, walletPin } = body;
 
-    const ADMIN_UUID = "e0eebc99-9c0b-4ef8-bb6d-6bb9bd380e01";
-    if (buyerId === "usr-admin-01" || buyerId === "admin") buyerId = ADMIN_UUID;
-    if (sellerId === "usr-admin-01" || sellerId === "admin") sellerId = ADMIN_UUID;
+    // Only authenticated users can create escrow — no anonymous fallback
+    if (!buyerId || buyerId === "usr-admin-01" || buyerId === "admin") {
+      return NextResponse.json(
+        { success: false, error: "Authentication required: you must be signed in to complete checkout." },
+        { status: 401 }
+      );
+    }
 
     if (!listingId || !buyerId || !sellerId || !amountKobo || !walletPin) {
       return NextResponse.json(
@@ -27,8 +31,10 @@ export async function POST(request: NextRequest) {
       if (p?.id) validBuyerUuid = p.id;
     }
     if (!validBuyerUuid) {
-      const { data: firstBuyer } = await supabase.from("profiles").select("id").eq("role", "buyer").limit(1).maybeSingle();
-      validBuyerUuid = firstBuyer?.id || ADMIN_UUID;
+      return NextResponse.json(
+        { success: false, error: "Invalid buyer account." },
+        { status: 400 }
+      );
     }
 
     let validSellerUuid: string | null = null;
@@ -37,7 +43,18 @@ export async function POST(request: NextRequest) {
       if (p?.id) validSellerUuid = p.id;
     }
     if (!validSellerUuid) {
-      validSellerUuid = ADMIN_UUID;
+      return NextResponse.json(
+        { success: false, error: "Invalid seller account." },
+        { status: 400 }
+      );
+    }
+
+    // Block self-purchase: a user cannot buy their own listing via escrow
+    if (validBuyerUuid === validSellerUuid) {
+      return NextResponse.json(
+        { success: false, error: "You cannot purchase your own listing." },
+        { status: 403 }
+      );
     }
 
     // 1. Fetch buyer wallet and verify PIN
@@ -161,7 +178,62 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // 8. Trigger push notification to seller
+    // 8. Mark listing as sold so it disappears from active marketplace
+    try {
+      await supabase
+        .from("listings")
+        .update({ status: "sold", updated_at: new Date().toISOString() })
+        .eq("id", listingId);
+    } catch (listingErr) {
+      console.warn("Failed to mark listing as sold:", listingErr);
+    }
+
+    // 9. Reject all other pending/countered offers on this listing and notify their buyers
+    try {
+      const { data: otherOffers } = await supabase
+        .from("offers")
+        .select("id, buyer_id, buyer:profiles(full_name)")
+        .eq("listing_id", listingId)
+        .neq("id", offerData.id)
+        .in("status", ["pending", "countered"]);
+
+      if (otherOffers && otherOffers.length > 0) {
+        const otherOfferIds = otherOffers.map((o) => o.id);
+
+        await supabase
+          .from("offers")
+          .update({ status: "rejected", updated_at: new Date().toISOString() })
+          .in("id", otherOfferIds);
+
+        // Notify each rejected buyer
+        const pushUrl = new URL("/api/push/send", request.url).toString();
+        const amountNairaFormatted = `₦${(numericAmount / 100).toLocaleString("en-NG")}`;
+
+        await Promise.all(
+          otherOffers.map(async (o) => {
+            try {
+              await fetch(pushUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  title: "Item No Longer Available",
+                  body: `The item you were negotiating on has been purchased by another buyer for ${amountNairaFormatted}. Your offer has been closed.`,
+                  url: "/dashboard/buy",
+                  target: "user",
+                  targetUserId: o.buyer_id,
+                }),
+              });
+            } catch (err) {
+              console.warn(`Failed to notify buyer ${o.buyer_id}:`, err);
+            }
+          })
+        );
+      }
+    } catch (rejectErr) {
+      console.warn("Failed to reject competing offers:", rejectErr);
+    }
+
+    // 10. Trigger push notification to seller
     try {
       const pushUrl = new URL("/api/push/send", request.url).toString();
       await fetch(pushUrl, {

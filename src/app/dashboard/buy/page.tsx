@@ -138,6 +138,7 @@ export default function BuyPurchasesPage() {
                 body: JSON.stringify({
                   id: updated.id,
                   status: updated.status,
+                  userId: user?.id,
                   counterAmountKobo: updated.counterAmountKobo,
                   otpCode: updated.otpCode,
                   isOtpVerified: updated.isOtpVerified,

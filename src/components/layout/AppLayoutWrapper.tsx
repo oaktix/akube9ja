@@ -3,6 +3,8 @@
 import { usePathname } from "next/navigation";
 import { Navbar } from "@/components/ui/Navbar";
 import { Footer } from "@/components/ui/Footer";
+import { useAuth } from "@/context/AuthContext";
+import { RequiredProfilePicture } from "@/components/ui/RequiredProfilePicture";
 
 interface AppLayoutWrapperProps {
   children: React.ReactNode;
@@ -10,6 +12,7 @@ interface AppLayoutWrapperProps {
 
 export function AppLayoutWrapper({ children }: AppLayoutWrapperProps) {
   const pathname = usePathname();
+  const { user } = useAuth();
 
   // Hide global Navbar and Footer on dashboard, admin, and authentication pages
   const isDashboardOrAuth =
@@ -19,11 +22,18 @@ export function AppLayoutWrapper({ children }: AppLayoutWrapperProps) {
     pathname === "/signup" ||
     pathname === "/onboarding";
 
+  // Only show the required-profile-picture popup for authenticated users
+  // without an avatar, and not on auth/onboarding pages.
+  const shouldShowAvatarPopup = Boolean(user && !user.avatar && !isDashboardOrAuth);
+
   return (
     <>
       {!isDashboardOrAuth && <Navbar />}
       <main className="flex-1">{children}</main>
       {!isDashboardOrAuth && <Footer />}
+      {shouldShowAvatarPopup && (
+        <RequiredProfilePicture onComplete={() => {}} />
+      )}
     </>
   );
 }

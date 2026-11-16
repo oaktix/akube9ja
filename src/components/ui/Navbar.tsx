@@ -17,6 +17,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { AkubeLogo } from "@/components/ui/AkubeLogo";
+import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 
 export function Navbar() {
   const pathname = usePathname();
@@ -116,7 +117,7 @@ export function Navbar() {
                   {user.avatar ? (
                     <img src={user.avatar} alt="" className="h-full w-full object-cover" />
                   ) : (
-                    user.name.charAt(0)
+                    <InitialsAvatar name={user.name} size="sm" className="h-6 w-6 text-[10px]" />
                   )}
                 </div>
                 <span className="text-[13px] font-normal text-stone-800 hidden sm:inline truncate max-w-[100px]">

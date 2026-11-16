@@ -106,7 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 role: (profile.role === "admin" ? "admin" : profile.role === "verified_seller" ? "verified_seller" : profile.is_nin_verified ? "verified_user" : "user"),
                 isNinVerified: profile.is_nin_verified ?? false,
                 isBvnVerified: profile.is_bvn_verified ?? false,
-                avatar: profile.avatar_url || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80",
+                avatar: profile.avatar_url || null,
                 address: {
                   houseNumber: profile.house_number || "",
                   landmark: profile.landmark || "",
@@ -143,7 +143,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             role: (profile?.role === "admin" ? "admin" : profile?.role === "verified_seller" ? "verified_seller" : profile?.is_nin_verified ? "verified_user" : "user"),
             isNinVerified: profile?.is_nin_verified ?? false,
             isBvnVerified: profile?.is_bvn_verified ?? false,
-            avatar: profile?.avatar_url || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80",
+            avatar: profile?.avatar_url || null,
             address: {
               houseNumber: profile?.house_number || "",
               landmark: profile?.landmark || "",
@@ -215,7 +215,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         role: "user",
         isNinVerified: false,
         isBvnVerified: false,
-        avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80",
+        avatar: userData.name?.charAt(0).toUpperCase() || "U",
         address: userData.address || {
           houseNumber: "",
           landmark: "",
