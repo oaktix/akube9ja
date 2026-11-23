@@ -69,6 +69,7 @@ export type OfferStatus =
   | "countered" 
   | "withdrawn" 
   | "expired"
+  | "cancelled"
   | "escrow_funded"
   | "in_collection"
   | "completed";
@@ -79,7 +80,7 @@ export interface TransactionAuditMessage {
   senderName: string;
   text: string;
   timestamp: string;
-  type?: "message" | "offer" | "counter" | "accept" | "escrow_lock" | "otp_generated" | "otp_verified" | "completed";
+  type?: "message" | "offer" | "counter" | "accept" | "escrow_lock" | "otp_generated" | "otp_verified" | "completed" | "text" | "offer_counter" | "otp_handshake";
   data?: {
     amountKobo?: number;
     otpCode?: string;

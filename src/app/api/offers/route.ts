@@ -174,7 +174,8 @@ export async function GET(request: NextRequest) {
         *,
         listing:listings(*),
         buyer:profiles!buyer_id(*),
-        seller:profiles!seller_id(*)
+        seller:profiles!seller_id(*),
+        messages:offer_messages(*)
       `)
       .order("created_at", { ascending: false });
 
@@ -226,7 +227,7 @@ export async function GET(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
-    const { id, status, messages, userId, generateOtp, ...extraData } = body;
+    const { id, status, messages, userId, generateOtp, counterAmountKobo, otpCode, isOtpVerified, ...extraData } = body;
 
     if (!id || !status) {
       return NextResponse.json(
@@ -247,7 +248,7 @@ export async function PATCH(request: NextRequest) {
     // Verify the offer exists and the actor is a participant (buyer or seller)
     const { data: existingOffer, error: fetchErr } = await supabase
       .from("offers")
-      .select("id, buyer_id, seller_id, status, listing_id, amount_kobo, counter_amount_kobo")
+      .select("id, buyer_id, seller_id, status, listing_id, amount_kobo, counter_amount_kobo, buyer:profiles!buyer_id(full_name), seller:profiles!seller_id(full_name)")
       .eq("id", id)
       .maybeSingle();
 
@@ -262,12 +263,24 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    // Build update payload
+    // Build update payload — only valid offers table columns; strip client-only fields
     const updatePayload: Record<string, any> = {
       status,
-      ...extraData,
       updated_at: new Date().toISOString(),
     };
+
+    // Map counter amount into amount_kobo when a counter-offer is proposed or accepted
+    if (typeof counterAmountKobo === "number" && (status === "countered" || status === "accepted")) {
+      updatePayload.amount_kobo = counterAmountKobo;
+    }
+
+    // Map OTP fields to snake_case columns
+    if (otpCode) {
+      updatePayload.otp_code = String(otpCode);
+    }
+    if (isOtpVerified) {
+      updatePayload.otp_verified_at = new Date().toISOString();
+    }
 
     // Handle OTP generation when buyer confirms satisfaction
     if (generateOtp && status === "in_collection" && existingOffer.buyer_id === userId) {
@@ -381,22 +394,36 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
-    // Persist messages to offer_messages table if provided
+    // Persist new (client-generated) audit messages to offer_messages
     if (messages && Array.isArray(messages)) {
+      const messageTypeMap: Record<string, string> = {
+        message: "text",
+        counter: "offer_counter",
+        offer: "offer_counter",
+        accept: "accept",
+        escrow_lock: "escrow_lock",
+        otp_generated: "otp_handshake",
+        otp_verified: "otp_handshake",
+        completed: "completed",
+      };
       for (const msg of messages) {
-        if (msg.id && (msg.id.startsWith("sys-") || msg.id.startsWith("counter-") || msg.id.startsWith("msg-"))) {
-          const { error: msgError } = await supabase.from("offer_messages").upsert({
-            offer_id: id,
-            sender_id: msg.sender === "system" ? data.seller_id : (msg.sender === "seller" ? data.seller_id : data.buyer_id),
-            sender_type: msg.sender,
-            sender_name: msg.senderName,
-            text: msg.text,
-            message_type: msg.type || "message",
-            data: msg.data || {},
-            created_at: new Date().toISOString(),
-          }, { onConflict: "id" });
-          if (msgError) console.warn("Could not upsert message:", msgError);
+        // Only persist client-generated pseudo-IDs; real UUIDs are already in the DB.
+        // Omit the id so Postgres gen_random_uuid() assigns a valid UUID.
+        if (!msg.id || !(msg.id.startsWith("sys-") || msg.id.startsWith("counter-") || msg.id.startsWith("msg-"))) {
+          continue;
         }
+        const dbType = messageTypeMap[msg.type || "message"] || "text";
+        const { error: msgError } = await supabase.from("offer_messages").insert({
+          offer_id: id,
+          sender_id: msg.sender === "system" ? data.seller_id : (msg.sender === "seller" ? data.seller_id : data.buyer_id),
+          sender_type: msg.sender,
+          sender_name: msg.senderName,
+          text: msg.text,
+          message_type: dbType,
+          data: msg.data || {},
+          created_at: new Date().toISOString(),
+        });
+        if (msgError) console.warn("Could not insert message:", msgError);
       }
     }
 
@@ -424,7 +451,7 @@ export async function PATCH(request: NextRequest) {
 
           await supabase
             .from("offers")
-            .update({ status: "rejected", updated_at: new Date().toISOString() })
+            .update({ status: "cancelled", updated_at: new Date().toISOString() })
             .in("id", competingIds);
 
           // Notify each competing buyer that the item is no longer negotiable
@@ -460,25 +487,36 @@ export async function PATCH(request: NextRequest) {
     // Send push notification to the other party on status change
     try {
       const pushUrl = new URL("/api/push/send", request.url).toString();
-      const targetUserId = status === "countered" ? data.buyer_id : data.seller_id;
       const amountNairaFormatted = `₦${(data.amount_kobo / 100).toLocaleString("en-NG")}`;
       const counterAmount = data.counter_amount_kobo ? `₦${(data.counter_amount_kobo / 100).toLocaleString("en-NG")}` : amountNairaFormatted;
+
+      // Dynamic routing: notify the party who did NOT act
+      const actorIsSeller = userId === existingOffer.seller_id;
+      const targetUserId = actorIsSeller ? existingOffer.buyer_id : existingOffer.seller_id;
+      const actorRole = actorIsSeller ? "Seller" : "Buyer";
+      const actorName = actorIsSeller
+        ? (existingOffer.seller as any)?.full_name || "Seller"
+        : (existingOffer.buyer as any)?.full_name || "Buyer";
+      const listingTitle = data.listing_title || data.listing_id || "Listing";
 
       let title: string;
       let body: string;
 
       if (status === "countered") {
-        title = "Counter-offer Received";
-        body = `Seller ${data.seller_name || "Seller"} counter-offered ${counterAmount} on your item "${data.listing_title || "Listing"}".`;
+        title = `Counter-offer from ${actorRole}`;
+        body = `${actorName} counter-offered ${counterAmount} on "${listingTitle}".`;
       } else if (status === "accepted") {
-        title = "Offer Accepted";
-        body = `Buyer ${data.buyer_name || "Buyer"} accepted your offer of ${counterAmount}. Fund escrow to proceed.`;
+        title = `Offer Accepted by ${actorRole}`;
+        body = `${actorName} accepted your offer of ${counterAmount}. ${actorIsSeller ? "Buyer has been notified to fund escrow." : "Seller has been notified."}`;
       } else if (status === "in_collection") {
         title = "Escrow Funded";
         body = `Buyer has locked ${counterAmount} in escrow. Physical address unlocked.`;
       } else if (status === "completed") {
         title = "Transaction Completed";
         body = `Your item has been collected and payment released.`;
+      } else if (status === "cancelled") {
+        title = "Offer Cancelled";
+        body = `${actorName} cancelled the negotiation for "${listingTitle}".`;
       } else {
         title = "Offer Status Update";
         body = `Your offer status changed to ${status}.`;

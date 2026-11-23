@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { 
   X, 
@@ -43,14 +43,62 @@ export function TransactionChatModal({
   const [enteredOtp, setEnteredOtp] = useState("");
   const [otpError, setOtpError] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
-
-  if (!isOpen) return null;
+  const [serverOffer, setServerOffer] = useState<Offer>(offer);
 
   const otherPartyName = mode === "seller" ? offer.buyerName : offer.sellerName;
   const isSeller = mode === "seller";
+  const other = isSeller ? "buyer" : "seller";
+
+  const mapDbMessage = (m: any): TransactionAuditMessage => ({
+    id: m.id,
+    sender: m.sender_type,
+    senderName: m.sender_name,
+    text: m.text,
+    timestamp: m.created_at,
+    type: m.message_type,
+    data: m.data,
+  });
+
+  const negotiationTypes = ["offer", "counter", "offer_counter", "accept"];
+  const negotiationMsgs = messages.filter((m) => negotiationTypes.includes(m.type || ""));
+  const lastNegotiationMsg = negotiationMsgs.length > 0 ? negotiationMsgs[negotiationMsgs.length - 1] : null;
+  const lastActor = lastNegotiationMsg?.sender;
+  const me = isSeller ? "seller" : "buyer";
+  const waitingForMe = lastActor === other;
+  const waitingForThem = lastActor === me;
+  const hasActiveNegotiation = currentStatus === "pending" || currentStatus === "countered";
+
+  const liveAmountKobo = lastNegotiationMsg?.data?.amountKobo ?? serverOffer.counterAmountKobo ?? serverOffer.amountKobo;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let interval: ReturnType<typeof setInterval>;
+    const load = async () => {
+      try {
+        const res = await fetch(`/api/offers?id=${encodeURIComponent(offer.id)}`);
+        if (res.ok) {
+          const json = await res.json();
+          if (json.success && json.offer) {
+            const o = json.offer;
+            setCurrentStatus(o.status);
+            setServerOffer(o as Offer);
+            setMessages((o.messages || []).map(mapDbMessage));
+          }
+        }
+      } catch (e) {
+        console.warn("Failed to refresh offer chat:", e);
+      }
+    };
+    load();
+    interval = setInterval(load, 3000);
+    return () => clearInterval(interval);
+  }, [isOpen, offer.id]);
+
+  if (!isOpen) return null;
 
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
+    if (hasActiveNegotiation) return;
     if (!inputText.trim()) return;
 
     const newMsg: TransactionAuditMessage = {
@@ -83,7 +131,7 @@ export function TransactionChatModal({
   };
 
   const handleAcceptOffer = () => {
-    const acceptedAmount = offer.counterAmountKobo || offer.amountKobo;
+    const acceptedAmount = liveAmountKobo;
     // ONE-TAP GO: Update state immediately
     const systemMsg: TransactionAuditMessage = {
       id: `sys-${Date.now()}`,
@@ -143,6 +191,30 @@ export function TransactionChatModal({
     }
   };
 
+  const handleCancelOffer = () => {
+    const cancelMsg: TransactionAuditMessage = {
+      id: `sys-${Date.now()}`,
+      sender: "system",
+      senderName: "Akube9ja Escrow Bot",
+      text: "❌ This offer has been cancelled.",
+      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      type: "text",
+      data: {},
+    };
+    const updatedMsgs = [...messages, cancelMsg];
+    setMessages(updatedMsgs);
+    setCurrentStatus("cancelled");
+    showToast("Offer cancelled.", "info");
+
+    if (onUpdateOffer) {
+      onUpdateOffer({
+        ...offer,
+        status: "cancelled",
+        messages: updatedMsgs,
+      });
+    }
+  };
+
   const handleFundEscrow = () => {
     // ONE-TAP GO: Instant escrow deposit
     const generatedOtp = "892104";
@@ -150,11 +222,11 @@ export function TransactionChatModal({
       id: `sys-escrow-${Date.now()}`,
       sender: "system",
       senderName: "Akube9ja Escrow Bot",
-      text: `🔒 Payment Protection Confirmed: ${formatNaira(offer.amountKobo)} transferred from Buyer wallet into escrow custody. Seller physical address unlocked. Collection OTP issued to Buyer.`,
+      text: `🔒 Payment Protection Confirmed: ${formatNaira(liveAmountKobo)} transferred from Buyer wallet into escrow custody. Seller physical address unlocked. Collection OTP issued to Buyer.`,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       type: "escrow_lock",
       data: {
-        amountKobo: offer.amountKobo,
+        amountKobo: liveAmountKobo,
         otpCode: generatedOtp,
       },
     };
@@ -178,7 +250,7 @@ export function TransactionChatModal({
     e.preventDefault();
     setOtpError("");
 
-    const expectedOtp = offer.otpCode || "892104";
+    const expectedOtp = serverOffer.otpCode || "892104";
     if (enteredOtp.trim() !== expectedOtp) {
       setOtpError(`Invalid OTP. Expected 6 digits from buyer.`);
       return;
@@ -373,36 +445,58 @@ export function TransactionChatModal({
 
         {/* Transaction Flow Action Bar (Dependent on Status and Role) */}
         <div className="border-t border-[#e0e0e0] bg-white p-4 space-y-3">
-          {/* SELLER ACTIONS FOR PENDING OR COUNTERED OFFER */}
-          {isSeller && (currentStatus === "pending" || currentStatus === "countered") && (
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-[#fafafc] p-3.5 rounded-[16px] border border-[#e0e0e0]">
+        {/* BIDIRECTIONAL NEGOTIATION ACTION BAR */}
+        {hasActiveNegotiation && (
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-[#fafafc] p-3.5 rounded-[16px] border border-[#e0e0e0]">
+            {waitingForThem ? (
+              <div className="flex flex-col gap-1">
+                <span className="text-xs font-semibold text-[#1d1d1f] block">
+                  Waiting for {otherPartyName} to respond…
+                </span>
+                <button
+                  onClick={handleCancelOffer}
+                  className="rounded-full border border-[#d2d2d7] bg-white px-3.5 py-1.5 text-xs font-medium text-rose-600 border-rose-200 hover:bg-rose-50 active:scale-[0.95] transition-all"
+                >
+                  Cancel Offer
+                </button>
+              </div>
+            ) : (
               <div>
                 <span className="text-xs font-semibold text-[#1d1d1f] block">
-                  {currentStatus === "pending" ? "Pending Offer" : "Buyer Counter-offer"}: {formatNaira(offer.counterAmountKobo || offer.amountKobo)}
+                  {currentStatus === "pending" ? "Pending Offer" : "Counter-offer"}: {formatNaira(liveAmountKobo)}
                 </span>
                 <span className="text-[11px] text-stone-500">
                   {currentStatus === "pending"
-                    ? "Accept to request buyer escrow deposit or suggest a counter-offer."
-                    : "Accept buyer's counter-offer or counter back."}
+                    ? "Accept to request escrow deposit or counter back."
+                    : "Accept their counter-offer or counter back."}
                 </span>
+                <div className="flex items-center gap-2 mt-2">
+                  {!showCounterInput && (
+                    <button
+                      onClick={() => setShowCounterInput(true)}
+                      className="rounded-full border border-[#d2d2d7] bg-white px-3.5 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-400 active:scale-[0.95] transition-all"
+                    >
+                      Counter Back
+                    </button>
+                  )}
+                  <button
+                    disabled={isProcessing}
+                    onClick={handleAcceptOffer}
+                    className="rounded-full bg-brand-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all"
+                  >
+                    {isProcessing ? "Accepting..." : currentStatus === "pending" ? "Accept Offer" : "Accept Counter-offer"}
+                  </button>
+                  <button
+                    onClick={handleCancelOffer}
+                    className="rounded-full border border-[#d2d2d7] bg-white px-3.5 py-1.5 text-xs font-medium text-rose-600 border-rose-200 hover:bg-rose-50 active:scale-[0.95] transition-all"
+                  >
+                    Cancel Offer
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setShowCounterInput(!showCounterInput)}
-                  className="rounded-full border border-[#d2d2d7] bg-white px-3.5 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-400 active:scale-[0.95] transition-all"
-                >
-                  {currentStatus === "pending" ? "Counter Offer" : "Counter Back"}
-                </button>
-                <button
-                  disabled={isProcessing}
-                  onClick={handleAcceptOffer}
-                  className="rounded-full bg-brand-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all"
-                >
-                  {isProcessing ? "Accepting..." : currentStatus === "pending" ? "Accept Offer" : "Accept Counter-offer"}
-                </button>
-              </div>
-            </div>
-          )}
+            )}
+          </div>
+        )}
 
           {/* COUNTER INPUT MODAL / DRAWER */}
           {showCounterInput && (
@@ -454,7 +548,7 @@ export function TransactionChatModal({
                   <Key weight="bold" className="h-4 w-4 text-amber-600" />
                   <span>Handshake OTP:</span>
                   <span className="font-mono text-base font-semibold text-brand-700 ml-1">
-                    {offer.otpCode || "892104"}
+                    {serverOffer.otpCode || "892104"}
                   </span>
                 </div>
                 <span className="text-[11px] text-amber-700 block mt-0.5">
@@ -516,23 +610,29 @@ export function TransactionChatModal({
             </form>
           )}
 
-          {/* CHAT INPUT BAR */}
-          <form onSubmit={handleSendMessage} className="flex items-center gap-2">
-            <input
-              type="text"
-              placeholder={`Message ${otherPartyName}...`}
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              className="flex-1 rounded-full border border-[#e0e0e0] bg-[#fafafc] px-4 py-2.5 text-xs text-[#1d1d1f] focus:bg-white focus:border-[#1d1d1f] focus:outline-none transition-colors"
-            />
-            <button
-              type="submit"
-              disabled={!inputText.trim()}
-              className="h-9 w-9 rounded-full bg-brand-600 flex items-center justify-center text-white hover:bg-brand-700 disabled:opacity-30 active:scale-[0.95] transition-all shrink-0"
-            >
-              <PaperPlaneTilt weight="bold" className="h-4 w-4" />
-            </button>
-          </form>
+          {/* CHAT INPUT BAR — unlocked only after negotiation is finalized */}
+          {hasActiveNegotiation ? (
+            <div className="flex items-center gap-2 text-xs text-stone-400">
+              Negotiation in progress — use Accept / Counter Back / Cancel Offer above. Free chat unlocks once the deal is finalized.
+            </div>
+          ) : (
+            <form onSubmit={handleSendMessage} className="flex items-center gap-2">
+              <input
+                type="text"
+                placeholder={`Message ${otherPartyName}...`}
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                className="flex-1 rounded-full border border-[#e0e0e0] bg-[#fafafc] px-4 py-2.5 text-xs text-[#1d1d1f] focus:bg-white focus:border-[#1d1d1f] focus:outline-none transition-colors"
+              />
+              <button
+                type="submit"
+                disabled={!inputText.trim()}
+                className="h-9 w-9 rounded-full bg-brand-600 flex items-center justify-center text-white hover:bg-brand-700 disabled:opacity-30 active:scale-[0.95] transition-all shrink-0"
+              >
+                <PaperPlaneTilt weight="bold" className="h-4 w-4" />
+              </button>
+            </form>
+          )}
         </div>
       </div>
     </div>
