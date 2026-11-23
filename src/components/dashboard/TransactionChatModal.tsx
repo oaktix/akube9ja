@@ -19,6 +19,7 @@ import {
 } from "@phosphor-icons/react";
 import { Offer, TransactionAuditMessage } from "@/lib/types";
 import { formatNaira } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
 
 interface TransactionChatModalProps {
   offer: Offer;
@@ -72,7 +73,7 @@ export function TransactionChatModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    let interval: ReturnType<typeof setInterval>;
+
     const load = async () => {
       try {
         const res = await fetch(`/api/offers?id=${encodeURIComponent(offer.id)}`);
@@ -89,9 +90,64 @@ export function TransactionChatModal({
         console.warn("Failed to refresh offer chat:", e);
       }
     };
+
     load();
-    interval = setInterval(load, 3000);
-    return () => clearInterval(interval);
+    const interval = setInterval(load, 3000);
+
+    // Realtime: status / amount changes on the offer
+    const supabase = createClient();
+    const offersChannel = supabase
+      .channel(`offer-changes-${offer.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "offers",
+          filter: `id=eq.${offer.id}`,
+        },
+        (payload) => {
+          const o = payload.new as any;
+          setCurrentStatus(o.status);
+          setServerOffer((prev) => ({ ...prev, amountKobo: o.amount_kobo, counterAmountKobo: o.counter_amount_kobo, status: o.status as Offer["status"] }));
+        }
+      )
+      .subscribe();
+
+    // Realtime: new audit messages
+    const messagesChannel = supabase
+      .channel(`offer-messages-${offer.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "offer_messages",
+          filter: `offer_id=eq.${offer.id}`,
+        },
+        (payload) => {
+          const m = payload.new as any;
+          const newMsg: TransactionAuditMessage = {
+            id: m.id,
+            sender: m.sender_type,
+            senderName: m.sender_name,
+            text: m.text,
+            timestamp: m.created_at,
+            type: m.message_type,
+            data: m.data,
+          };
+          setMessages((prev) => [...prev, newMsg]);
+          // Refresh status/amount from the offer row embedded in payload if present
+          setCurrentStatus((prevStatus) => prevStatus);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      clearInterval(interval);
+      supabase.removeChannel(offersChannel);
+      supabase.removeChannel(messagesChannel);
+    };
   }, [isOpen, offer.id]);
 
   if (!isOpen) return null;
@@ -257,14 +313,14 @@ export function TransactionChatModal({
     }
 
     // ONE-TAP GO: Instant verification & settlement
-    const netPayout = Math.round(offer.amountKobo * 0.9);
-    const commission = offer.amountKobo - netPayout;
+    const netPayout = Math.round(serverOffer.amountKobo * 0.9);
+    const commission = serverOffer.amountKobo - netPayout;
 
     const successMsg: TransactionAuditMessage = {
       id: `sys-success-${Date.now()}`,
       sender: "system",
       senderName: "Akube9ja Escrow Bot",
-      text: `✅ 6-Digit Handshake OTP [${enteredOtp}] VERIFIED. Physical collection completed successfully! ${formatNaira(netPayout)} net payout has been credited to ${offer.sellerName}'s wallet (${formatNaira(commission)} platform commission).`,
+      text: `✅ 6-Digit Handshake OTP [${enteredOtp}] VERIFIED. Physical collection completed successfully! ${formatNaira(netPayout)} net payout has been credited to ${serverOffer.sellerName}'s wallet (${formatNaira(commission)} platform commission).`,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       type: "completed",
       data: {
@@ -319,7 +375,7 @@ export function TransactionChatModal({
                 {offer.listingTitle}
               </h2>
               <p className="text-xs text-stone-500">
-                {isSeller ? `Offer from Buyer: ${offer.buyerName}` : `Offered to Seller: ${offer.sellerName}`} • Listed value: {formatNaira(offer.amountKobo)}
+                {isSeller ? `Offer from Buyer: ${offer.buyerName}` : `Offered to Seller: ${offer.sellerName}`} • Listed value: {formatNaira(serverOffer.amountKobo)}
               </p>
             </div>
           </div>
@@ -523,7 +579,7 @@ export function TransactionChatModal({
             <div className="flex items-center justify-between bg-brand-50/60 p-3.5 rounded-[16px] border border-brand-200">
               <div>
                 <span className="text-xs font-semibold text-brand-950 block">
-                  Offer Accepted: {formatNaira(offer.counterAmountKobo || offer.amountKobo)}
+                  Offer Accepted: {formatNaira(liveAmountKobo)}
                 </span>
                 <span className="text-[11px] text-brand-700">
                   Lock payment in escrow to release physical inspection details.

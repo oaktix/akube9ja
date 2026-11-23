@@ -248,7 +248,7 @@ export async function PATCH(request: NextRequest) {
     // Verify the offer exists and the actor is a participant (buyer or seller)
     const { data: existingOffer, error: fetchErr } = await supabase
       .from("offers")
-      .select("id, buyer_id, seller_id, status, listing_id, amount_kobo, counter_amount_kobo, buyer:profiles!buyer_id(full_name), seller:profiles!seller_id(full_name)")
+      .select("id, buyer_id, seller_id, status, listing_id, amount_kobo, counter_amount_kobo, listing:listings(title), buyer:profiles!buyer_id(full_name), seller:profiles!seller_id(full_name)")
       .eq("id", id)
       .maybeSingle();
 
@@ -457,7 +457,7 @@ export async function PATCH(request: NextRequest) {
           // Notify each competing buyer that the item is no longer negotiable
           const pushUrl = new URL("/api/push/send", request.url).toString();
           const amountNairaFormatted = `₦${(data.amount_kobo / 100).toLocaleString("en-NG")}`;
-          const listingTitle = data.listing_title || "this item";
+          const listingTitle = (existingOffer.listing as any)?.title || "this item";
 
           await Promise.all(
             competingOffers.map(async (o) => {
@@ -497,7 +497,7 @@ export async function PATCH(request: NextRequest) {
       const actorName = actorIsSeller
         ? (existingOffer.seller as any)?.full_name || "Seller"
         : (existingOffer.buyer as any)?.full_name || "Buyer";
-      const listingTitle = data.listing_title || data.listing_id || "Listing";
+      const listingTitle = (existingOffer.listing as any)?.title || "Listing";
 
       let title: string;
       let body: string;

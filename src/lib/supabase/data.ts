@@ -185,6 +185,7 @@ function mapDbOfferToType(item: any): Offer {
     sellerId: item.seller_id,
     sellerName: item.seller?.full_name || "Seller",
     amountKobo: item.amount_kobo,
+    counterAmountKobo: item.counter_amount_kobo,
     originalPriceKobo: item.original_price_kobo,
     status: item.status,
     createdAt: item.created_at,
