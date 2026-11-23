@@ -2,7 +2,7 @@
 
 import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import {
   Key,
   ShieldCheck,
@@ -25,6 +25,7 @@ import { Offer } from "@/lib/types";
 function CollectionOtpInner() {
   const { user } = useAuth();
   const searchParams = useSearchParams();
+  const router = useRouter();
   const offerId = searchParams.get("offer");
 
   const [offer, setOffer] = useState<Offer | null>(null);
@@ -271,7 +272,34 @@ function CollectionOtpInner() {
       </div>
 
       {/* BUYER INTERFACE */}
-      {isOfferBuyer && (
+      {isOfferBuyer && verificationResult === "success" && (
+        <div className="rounded-[18px] border border-emerald-200 bg-emerald-50/60 p-8 sm:p-12 text-center space-y-4">
+          <div className="relative mx-auto flex items-center justify-center">
+            <div className="relative z-10 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 shadow-sm animate-pop-in">
+              <CheckCircle weight="fill" className="h-9 w-9" />
+            </div>
+            <div className="absolute h-24 w-24 rounded-full bg-emerald-200/50 animate-ping opacity-25" />
+          </div>
+          <h3 className="text-xl font-semibold text-stone-900 tracking-tight">Collection Complete</h3>
+          <p className="text-xs text-stone-600 max-w-md mx-auto leading-relaxed">
+            The seller has verified your OTP. Funds have been released to their wallet and the transaction is complete.
+          </p>
+          <div className="rounded-[14px] border border-emerald-200 bg-white p-4 max-w-sm mx-auto text-xs space-y-2">
+            <div className="flex justify-between text-stone-500"><span>Sale Amount:</span><span>{formatNaira(offer.amountKobo)}</span></div>
+            <div className="flex justify-between text-stone-500"><span>Status:</span><span className="text-emerald-700 font-semibold">Completed</span></div>
+          </div>
+          <div className="pt-4">
+            <button
+              onClick={() => router.push("/dashboard")}
+              className="inline-flex items-center gap-2 rounded-full bg-brand-700 px-6 py-3 text-xs font-bold text-white shadow-md hover:bg-brand-800 transition-all active:scale-[0.95]"
+            >
+              <ArrowRight className="h-4 w-4" /> <span>Back to Dashboard</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isOfferBuyer && verificationResult !== "success" && (
         <div className="rounded-[18px] border border-stone-200 bg-white p-6 sm:p-8 space-y-6">
           <div>
             <span className="text-xs font-medium uppercase tracking-widest text-brand-700">Buyer Collection Protocol</span>

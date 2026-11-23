@@ -459,11 +459,6 @@ export function TransactionChatModal({
                     <p className="text-xs text-stone-700 leading-relaxed">
                       {msg.text}
                     </p>
-                    {msg.data?.otpCode && !isSeller && (
-                      <div className="mt-2 inline-block rounded-full bg-[#1d1d1f] px-4 py-1.5 text-white font-mono text-base font-semibold tracking-widest">
-                        {msg.data.otpCode}
-                      </div>
-                    )}
                     {isCompleted && (
                       <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 border border-emerald-200">
                         <CheckCircle className="h-3 w-3 fill-emerald-700" />
@@ -596,74 +591,26 @@ export function TransactionChatModal({
             </div>
           )}
 
-          {/* BUYER OTP DISPLAY IN ESCROW / IN_COLLECTION */}
-          {!isSeller && (currentStatus === "in_collection" || currentStatus === "escrow_funded") && (
+          {/* COLLECTION TERMINAL LINK — escrow locked, OTP handled on collection page only */}
+          {(currentStatus === "in_collection" || currentStatus === "escrow_funded") && (
             <div className="bg-amber-50/70 border border-amber-200 rounded-[16px] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <div className="flex items-center gap-1.5 text-xs font-medium text-amber-900">
-                  <Key weight="bold" className="h-4 w-4 text-amber-600" />
-                  <span>Handshake OTP:</span>
-                  <span className="font-mono text-base font-semibold text-brand-700 ml-1">
-                    {serverOffer.otpCode || "892104"}
-                  </span>
+                  <Lock className="h-4 w-4 text-amber-600" />
+                  <span>Payment locked in escrow — proceed to physical handover.</span>
                 </div>
                 <span className="text-[11px] text-amber-700 block mt-0.5">
-                  Read this OTP to {offer.sellerName} ONLY after you inspect and accept the pre-loved item.
+                  Open the Collection Terminal to reveal OTP (buyer) or verify OTP (seller).
                 </span>
               </div>
               <Link
                 href={`/collection?offer=${offer.id}`}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-900 bg-amber-200/70 hover:bg-amber-200 px-3.5 py-1.5 rounded-full shrink-0 self-start sm:self-auto active:scale-[0.95] transition-all"
+                className="inline-flex items-center gap-2 rounded-full bg-amber-600 px-4 py-2 text-xs font-medium text-white hover:bg-amber-700 active:scale-[0.95] transition-all shrink-0"
               >
-                <span>Full Handover Terminal</span>
                 <ArrowRight className="h-3 w-3" />
+                <span>Open Collection Terminal</span>
               </Link>
             </div>
-          )}
-
-          {/* SELLER OTP VERIFICATION TERMINAL IN CHAT */}
-          {isSeller && (currentStatus === "in_collection" || currentStatus === "escrow_funded") && (
-            <form
-              onSubmit={handleVerifyOtp}
-              className="bg-emerald-50/70 border border-emerald-200 rounded-[16px] p-3.5 space-y-2"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-950">
-                  <ShieldCheck className="h-4 w-4 text-emerald-700" />
-                  <span>Physical Inspection Complete? Enter Buyer&apos;s 6-Digit OTP</span>
-                </div>
-                <Link
-                  href={`/collection?offer=${offer.id}`}
-                  className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-900 bg-emerald-200/60 hover:bg-emerald-200 px-2.5 py-0.5 rounded-full active:scale-[0.95] transition-all"
-                >
-                  <span>Full Screen Terminal</span>
-                  <ArrowRight className="h-3 w-3" />
-                </Link>
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  maxLength={6}
-                  placeholder="e.g. 892104"
-                  value={enteredOtp}
-                  onChange={(e) => {
-                    setEnteredOtp(e.target.value);
-                    setOtpError("");
-                  }}
-                  className="w-36 rounded-full border border-emerald-300 bg-white px-3.5 py-1.5 font-mono text-center text-sm font-semibold text-[#1d1d1f] tracking-widest focus:outline-none focus:border-[#1d1d1f]"
-                />
-                <button
-                  type="submit"
-                  disabled={isProcessing || enteredOtp.length < 6}
-                  className="rounded-full bg-brand-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-40 active:scale-[0.95] transition-all"
-                >
-                  {isProcessing ? "Verifying..." : "Verify & Release Payout"}
-                </button>
-                {otpError && (
-                  <span className="text-[11px] text-rose-600 font-medium">{otpError}</span>
-                )}
-              </div>
-            </form>
           )}
 
           {/* CHAT INPUT BAR — unlocked only after negotiation is finalized */}

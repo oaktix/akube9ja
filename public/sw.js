@@ -52,6 +52,8 @@ self.addEventListener("push", (event) => {
     url: "/dashboard",
     icon: "/icons/icon-192.png",
     badge: "/brand/favicon-dark.png",
+    tag: "akube9ja-offer-update",
+    requireInteraction: false,
   };
 
   try {
@@ -65,6 +67,17 @@ self.addEventListener("push", (event) => {
     }
   }
 
+  // Only mark as persistent for critical transaction states
+  if (data.title && (
+    data.title.includes("Counter-offer") ||
+    data.title.includes("Offer Accepted") ||
+    data.title.includes("Escrow Funded") ||
+    data.title.includes("Transaction Completed") ||
+    data.title.includes("Offer Cancelled")
+  )) {
+    data.requireInteraction = true;
+  }
+
   // Play notification sound via Audio API
   try {
     const audio = new Audio("/sounds/notification.wav");
@@ -75,11 +88,13 @@ self.addEventListener("push", (event) => {
   }
 
   const options = {
-    body: data.body,
+    body: data.body || "",
     icon: data.icon || "/icons/icon-192.png",
     badge: data.badge || "/brand/favicon-dark.png",
+    tag: data.tag || "akube9ja-offer-update",
     vibrate: [200, 100, 200],
-    sound: "/sounds/notification.wav",
+    renotify: true,
+    requireInteraction: data.requireInteraction || false,
     data: {
       url: data.url || "/dashboard",
       dateOfArrival: Date.now(),
@@ -90,14 +105,15 @@ self.addEventListener("push", (event) => {
   };
 
   event.waitUntil(
-    Promise.all([
-      self.registration.showNotification(data.title, options),
+    self.registration.showNotification(data.title, options).catch((err) => {
+      console.error("Failed to show push notification:", err);
+    }).then(() =>
       self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
         clientList.forEach((client) => {
           client.postMessage({ type: "PUSH_NOTIFICATION_RECEIVED", data });
         });
       })
-    ])
+    )
   );
 });
 
