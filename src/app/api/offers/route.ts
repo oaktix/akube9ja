@@ -364,7 +364,7 @@ export async function PATCH(request: NextRequest) {
     // Verify the offer exists and the actor is a participant (buyer or seller)
     const { data: existingOffer, error: fetchErr } = await supabase
       .from("offers")
-      .select("id, buyer_id, seller_id, status, listing_id, amount_kobo, counter_amount_kobo, listing:listings(title), buyer:profiles!buyer_id(full_name), seller:profiles!seller_id(full_name)")
+      .select("id, buyer_id, seller_id, status, listing_id, amount_kobo, listing:listings(title), buyer:profiles!buyer_id(full_name), seller:profiles!seller_id(full_name)")
       .eq("id", id)
       .maybeSingle();
 
@@ -379,8 +379,11 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    // Block updates to offers already in a terminal state (completed/rejected/cancelled/expired/withdrawn)
-    const TERMINAL_OFFER_STATUSES = ["completed", "rejected", "cancelled", "expired", "withdrawn"];
+    // Map 'rejected' to valid enum 'cancelled'
+    const targetStatus = status === "rejected" ? "cancelled" : status;
+
+    // Block updates to offers already in a terminal state (completed/cancelled/expired/withdrawn)
+    const TERMINAL_OFFER_STATUSES = ["completed", "cancelled", "expired", "withdrawn"];
     if (TERMINAL_OFFER_STATUSES.includes(existingOffer.status)) {
       return NextResponse.json(
         { success: false, error: "This offer has already been finalized and cannot be updated." },
@@ -390,336 +393,341 @@ export async function PATCH(request: NextRequest) {
 
     // Build update payload — only valid offers table columns; strip client-only fields
     const updatePayload: Record<string, any> = {
-      status,
+      status: targetStatus,
       updated_at: new Date().toISOString(),
     };
 
     // Map counter amount into amount_kobo when a counter-offer is proposed or accepted
-    if (typeof counterAmountKobo === "number" && (status === "countered" || status === "accepted")) {
-      updatePayload.amount_kobo = counterAmountKobo;
-    }
+      const newPriceKobo = typeof counterAmountKobo === "number" ? counterAmountKobo : (typeof body.amountKobo === "number" ? body.amountKobo : null);
+      if (newPriceKobo !== null && (targetStatus === "countered" || targetStatus === "accepted")) {
+        updatePayload.amount_kobo = newPriceKobo;
+      }
 
-    // Map OTP fields to snake_case columns
-    if (otpCode) {
-      updatePayload.otp_code = String(otpCode);
-    }
-    if (isOtpVerified) {
-      updatePayload.otp_verified_at = new Date().toISOString();
-    }
+      // Map OTP fields to snake_case columns
+      if (otpCode) {
+        updatePayload.otp_code = String(otpCode);
+      }
+      if (isOtpVerified) {
+        updatePayload.otp_verified_at = new Date().toISOString();
+      }
 
-    // Handle OTP generation when buyer confirms satisfaction
-    if (generateOtp && status === "in_collection" && existingOffer.buyer_id === userId) {
-      const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
-      updatePayload.otp_code = generatedOtp;
-    }
-
-    const { data, error } = await supabase
-      .from("offers")
-      .update(updatePayload)
-      .eq("id", id)
-      .select()
-      .single();
-
-    if (error) throw error;
-
-    // When offer is completed, credit seller wallet minus platform commission
-    if (status === "completed") {
-      try {
-        const amountKobo = Number(data.amount_kobo || existingOffer.amount_kobo);
-        const commissionKobo = Math.round(amountKobo * 0.1);
-        const sellerPayoutKobo = amountKobo - commissionKobo;
-
-        // Credit seller wallet
-        try {
-          const { data: sellerWallet } = await supabase
-            .from("wallets")
-            .select("available_balance_kobo")
-            .eq("user_id", data.seller_id)
-            .maybeSingle();
-
-          if (sellerWallet) {
-            await supabase
-              .from("wallets")
-              .update({
-                available_balance_kobo: Number(sellerWallet.available_balance_kobo || 0) + sellerPayoutKobo,
-                updated_at: new Date().toISOString(),
-              })
-              .eq("user_id", data.seller_id);
-          } else {
-            await supabase
-              .from("wallets")
-              .insert({
-                user_id: data.seller_id,
-                available_balance_kobo: sellerPayoutKobo,
-                escrow_locked_kobo: 0,
-                updated_at: new Date().toISOString(),
-              });
-          }
-        } catch (walletErr) {
-          console.warn("Failed to credit seller wallet:", walletErr);
+      // Handle OTP generation when buyer confirms satisfaction
+        if (generateOtp && targetStatus === "in_collection" && existingOffer.buyer_id === userId) {
+          const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+          updatePayload.otp_code = generatedOtp;
         }
 
-        // Release buyer's escrow lock
-        try {
-          const { data: buyerWalletData } = await supabase
-            .from("wallets")
-            .select("escrow_locked_kobo")
-            .eq("user_id", data.buyer_id)
-            .maybeSingle();
-          const currentLocked = Number(buyerWalletData?.escrow_locked_kobo || 0);
-          await supabase
-            .from("wallets")
-            .update({
-              escrow_locked_kobo: Math.max(0, currentLocked - amountKobo),
-              updated_at: new Date().toISOString(),
-            })
-            .eq("user_id", data.buyer_id);
-        } catch (lockErr) {
-          console.warn("Failed to release buyer escrow lock:", lockErr);
-        }
-
-        // Record ledger entries
-        await supabase.from("ledger_transactions").insert([
-          {
-            transaction_ref: `TX-COMPLETED-${data.id.slice(0, 8).toUpperCase()}`,
-            offer_id: data.id,
-            user_id: data.seller_id,
-            account: "Seller Payout (Net of Commission)",
-            debit_kobo: 0,
-            credit_kobo: sellerPayoutKobo,
-            reference: `PAYOUT-COMPLETED-${data.id.slice(0, 6).toUpperCase()}`,
-          },
-          {
-            transaction_ref: `TX-COMMISSION-${data.id.slice(0, 8).toUpperCase()}`,
-            offer_id: data.id,
-            user_id: data.seller_id,
-            account: "Platform Commission (10%)",
-            debit_kobo: commissionKobo,
-            credit_kobo: 0,
-            reference: `COMMISSION-COMPLETED-${data.id.slice(0, 6).toUpperCase()}`,
-          },
-        ]);
-
-        // Insert completion message
-        await supabase.from("offer_messages").insert({
-          offer_id: data.id,
-          sender_id: data.seller_id,
-          sender_type: "system",
-          sender_name: "Akube9ja Settlement Ledger",
-          text: `✅ Transaction completed. Seller payout of ₦${(sellerPayoutKobo / 100).toLocaleString("en-NG")} credited (₦${(commissionKobo / 100).toLocaleString("en-NG")} platform commission deducted).`,
-          message_type: "completed",
-          data: {
-            amountKobo: sellerPayoutKobo,
-            commissionKobo,
-          },
-        });
-
-      } catch (payoutErr) {
-        console.warn("Failed to process seller payout on completion:", payoutErr);
-      }
-    }
-
-    // Persist new (client-generated) audit messages to offer_messages
-    if (messages && Array.isArray(messages)) {
-      const messageTypeMap: Record<string, string> = {
-        message: "text",
-        counter: "offer_counter",
-        offer: "offer_counter",
-        accept: "accept",
-        escrow_lock: "escrow_lock",
-        otp_generated: "otp_handshake",
-        otp_verified: "otp_handshake",
-        completed: "completed",
-      };
-      for (const msg of messages) {
-        // Only persist client-generated pseudo-IDs; real UUIDs are already in the DB.
-        // Omit the id so Postgres gen_random_uuid() assigns a valid UUID.
-        if (!msg.id || !(msg.id.startsWith("sys-") || msg.id.startsWith("counter-") || msg.id.startsWith("msg-"))) {
-          continue;
-        }
-        const dbType = messageTypeMap[msg.type || "message"] || "text";
-        const { error: msgError } = await supabase.from("offer_messages").insert({
-          offer_id: id,
-          sender_id: msg.sender === "system" ? data.seller_id : (msg.sender === "seller" ? data.seller_id : data.buyer_id),
-          sender_type: msg.sender,
-          sender_name: msg.senderName,
-          text: msg.text,
-          message_type: dbType,
-          data: msg.data || {},
-          created_at: new Date().toISOString(),
-        });
-        if (msgError) console.warn("Could not insert message:", msgError);
-      }
-    }
-
-    // Always mark the listing status when offer moves to a terminal/active state
-    if (status === "accepted" || status === "in_collection" || status === "completed") {
-      try {
-        // When completed, always force listing to "sold" regardless of prior state
-        const listingStatus = status === "completed" ? "sold" : (status === "accepted" ? "reserved" : "sold");
-
-        await supabase
-          .from("listings")
-          .update({ status: listingStatus, updated_at: new Date().toISOString() })
-          .eq("id", data.listing_id);
-      } catch (listingErr) {
-        console.warn("Failed to update listing status on offer status change:", listingErr);
-      }
-    }
-
-    // Reject all other pending/countered offers on this listing when item is sold/reserved
-    if (status === "accepted" || status === "in_collection" || status === "completed") {
-      try {
-        const { data: competingOffers } = await supabase
+        const { data, error } = await supabase
           .from("offers")
-          .select("id, buyer_id, amount_kobo, buyer:profiles(full_name)")
-          .eq("listing_id", data.listing_id)
-          .neq("id", id)
-          .in("status", ["pending", "countered"]);
+          .update(updatePayload)
+          .eq("id", id)
+          .select()
+          .single();
 
-        if (competingOffers && competingOffers.length > 0) {
-          const competingIds = competingOffers.map((o) => o.id);
+        if (error) throw error;
 
-          await supabase
-            .from("offers")
-            .update({ status: "cancelled", updated_at: new Date().toISOString() })
-            .in("id", competingIds);
+        // When offer is completed, credit seller wallet minus platform commission
+        if (status === "completed") {
+          try {
+            const amountKobo = Number(data.amount_kobo || existingOffer.amount_kobo);
+            const commissionKobo = Math.round(amountKobo * 0.1);
+            const sellerPayoutKobo = amountKobo - commissionKobo;
 
-          const listingTitle = (existingOffer.listing as any)?.title || "this item";
-          const soldAmountNaira = `₦${(Number(data.amount_kobo || 0) / 100).toLocaleString("en-NG")}`;
-          const itemSold = status === "completed";
-          const statusText = itemSold ? "sold" : "reserved by another buyer";
+            // Credit seller wallet
+            try {
+              const { data: sellerWallet } = await supabase
+                .from("wallets")
+                .select("available_balance_kobo")
+                .eq("user_id", data.seller_id)
+                .maybeSingle();
 
-          await Promise.all(
-            competingOffers.map(async (o) => {
-              const buyerId = o.buyer_id;
-              const buyerProfile = (o as any).buyer as any;
-              const buyerName = buyerProfile?.full_name || "Buyer";
-              const buyerEmail = buyerProfile?.email || "";
-
-              // 1) In-app notification (item-sold status report)
-              try {
-                await createLiveNotification({
-                  userId: buyerId,
-                  type: "item_sold",
-                  title: "Item Sold - Offer Closed",
-                  body: `The item "${listingTitle}" has been ${statusText} for ${soldAmountNaira}. Your offer (₦${(Number(o.amount_kobo || 0) / 100).toLocaleString("en-NG")}) has been cancelled.`,
-                  data: {
-                    listingId: data.listing_id,
-                    listingTitle,
-                    status,
-                    soldAmountKobo: data.amount_kobo,
-                    cancelledOfferId: o.id,
-                    completedOfferId: id,
-                  },
-                });
-              } catch (notifErr) {
-                console.warn(`Failed to create in-app notification for buyer ${buyerId}:`, notifErr);
-              }
-
-              // 2) Push notification
-              try {
-                const sub = await getSubscriptionByUserId(buyerId);
-                if (sub) {
-                  await sendPushToSubscription(
-                    {
-                      endpoint: sub.endpoint,
-                      keys: { p256dh: sub.p256dh, auth: sub.auth },
-                    } as unknown as import("web-push").PushSubscription,
-                    {
-                      title: "Item Sold - Offer Closed",
-                      body: `The item "${listingTitle}" has been ${statusText}. Your offer has been closed. Check your dashboard.`,
-                      url: "/dashboard/buy",
-                    }
-                  );
-                }
-              } catch (pushErr) {
-                console.warn(`Failed to send item-sold push to buyer ${buyerId}:`, pushErr);
-              }
-
-              // 3) Email notification
-              if (buyerEmail) {
-                try {
-                  await fetch(new URL("/api/email/send", request.url).toString(), {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      to: buyerEmail,
-                      subject: `Item Sold: "${listingTitle}"`,
-                      text: `Hello ${buyerName},\n\nThe item "${listingTitle}" has been ${statusText} for ${soldAmountNaira}. Your offer of ₦${(Number(o.amount_kobo || 0) / 100).toLocaleString("en-NG")} has been cancelled.\n\nYou can view other available items on the marketplace.\n\nAkube9ja Team`,
-                    }),
+              if (sellerWallet) {
+                await supabase
+                  .from("wallets")
+                  .update({
+                    available_balance_kobo: Number(sellerWallet.available_balance_kobo || 0) + sellerPayoutKobo,
+                    updated_at: new Date().toISOString(),
+                  })
+                  .eq("user_id", data.seller_id);
+              } else {
+                await supabase
+                  .from("wallets")
+                  .insert({
+                    user_id: data.seller_id,
+                    available_balance_kobo: sellerPayoutKobo,
+                    escrow_locked_kobo: 0,
+                    updated_at: new Date().toISOString(),
                   });
-                } catch (emailErr) {
-                  console.warn(`Failed to send item-sold email to buyer ${buyerId}:`, emailErr);
-                }
               }
-            })
+            } catch (walletErr) {
+              console.warn("Failed to credit seller wallet:", walletErr);
+            }
+
+            // Release buyer's escrow lock
+            try {
+              const { data: buyerWalletData } = await supabase
+                .from("wallets")
+                .select("escrow_locked_kobo")
+                .eq("user_id", data.buyer_id)
+                .maybeSingle();
+              const currentLocked = Number(buyerWalletData?.escrow_locked_kobo || 0);
+              await supabase
+                .from("wallets")
+                .update({
+                  escrow_locked_kobo: Math.max(0, currentLocked - amountKobo),
+                  updated_at: new Date().toISOString(),
+                })
+                .eq("user_id", data.buyer_id);
+            } catch (lockErr) {
+              console.warn("Failed to release buyer escrow lock:", lockErr);
+            }
+
+            // Record ledger entries
+            await supabase.from("ledger_transactions").insert([
+              {
+                transaction_ref: `TX-COMPLETED-${data.id.slice(0, 8).toUpperCase()}`,
+                offer_id: data.id,
+                user_id: data.seller_id,
+                account: "Seller Payout (Net of Commission)",
+                debit_kobo: 0,
+                credit_kobo: sellerPayoutKobo,
+                reference: `PAYOUT-COMPLETED-${data.id.slice(0, 6).toUpperCase()}`,
+              },
+              {
+                transaction_ref: `TX-COMMISSION-${data.id.slice(0, 8).toUpperCase()}`,
+                offer_id: data.id,
+                user_id: data.seller_id,
+                account: "Platform Commission (10%)",
+                debit_kobo: commissionKobo,
+                credit_kobo: 0,
+                reference: `COMMISSION-COMPLETED-${data.id.slice(0, 6).toUpperCase()}`,
+              },
+            ]);
+
+            // Insert completion message
+            await supabase.from("offer_messages").insert({
+              offer_id: data.id,
+              sender_id: data.seller_id,
+              sender_type: "system",
+              sender_name: "Akube9ja Settlement Ledger",
+              text: `✅ Transaction completed. Seller payout of ₦${(sellerPayoutKobo / 100).toLocaleString("en-NG")} credited (₦${(commissionKobo / 100).toLocaleString("en-NG")} platform commission deducted).`,
+              message_type: "completed",
+              data: {
+                amountKobo: sellerPayoutKobo,
+                commissionKobo,
+              },
+            });
+
+          } catch (payoutErr) {
+            console.warn("Failed to process seller payout on completion:", payoutErr);
+          }
+        }
+
+        // Persist new (client-generated) audit messages to offer_messages
+        if (messages && Array.isArray(messages)) {
+          const messageTypeMap: Record<string, string> = {
+            message: "text",
+            text: "text",
+            counter: "offer_counter",
+            offer: "offer_counter",
+            offer_counter: "offer_counter",
+            accept: "accept",
+            escrow_lock: "escrow_lock",
+            otp_generated: "otp_handshake",
+            otp_verified: "otp_handshake",
+            otp_handshake: "otp_handshake",
+            completed: "completed",
+            dispute: "dispute",
+          };
+          for (const msg of messages) {
+            // Only persist client-generated pseudo-IDs; real UUIDs are already in the DB.
+            // Omit the id so Postgres gen_random_uuid() assigns a valid UUID.
+            if (!msg.id || !(msg.id.startsWith("sys-") || msg.id.startsWith("counter-") || msg.id.startsWith("msg-"))) {
+              continue;
+            }
+            const dbType = messageTypeMap[msg.type || "message"] || "text";
+            const { error: msgError } = await supabase.from("offer_messages").insert({
+              offer_id: id,
+              sender_id: msg.sender === "system" ? data.seller_id : (msg.sender === "seller" ? data.seller_id : data.buyer_id),
+              sender_type: msg.sender,
+              sender_name: msg.senderName,
+              text: msg.text,
+              message_type: dbType,
+              data: msg.data || {},
+              created_at: new Date().toISOString(),
+            });
+            if (msgError) console.warn("Could not insert message:", msgError);
+          }
+        }
+
+        // Always mark the listing status when offer moves to a terminal/active state
+        if (status === "accepted" || status === "in_collection" || status === "completed") {
+          try {
+            // When completed, always force listing to "sold" regardless of prior state
+            const listingStatus = status === "completed" ? "sold" : (status === "accepted" ? "reserved" : "sold");
+
+            await supabase
+              .from("listings")
+              .update({ status: listingStatus, updated_at: new Date().toISOString() })
+              .eq("id", data.listing_id);
+          } catch (listingErr) {
+            console.warn("Failed to update listing status on offer status change:", listingErr);
+          }
+        }
+
+        // Reject all other pending/countered offers on this listing when item is sold/reserved
+        if (status === "accepted" || status === "in_collection" || status === "completed") {
+          try {
+            const { data: competingOffers } = await supabase
+              .from("offers")
+              .select("id, buyer_id, amount_kobo, buyer:profiles(full_name)")
+              .eq("listing_id", data.listing_id)
+              .neq("id", id)
+              .in("status", ["pending", "countered"]);
+
+            if (competingOffers && competingOffers.length > 0) {
+              const competingIds = competingOffers.map((o) => o.id);
+
+              await supabase
+                .from("offers")
+                .update({ status: "cancelled", updated_at: new Date().toISOString() })
+                .in("id", competingIds);
+
+              const listingTitle = (existingOffer.listing as any)?.title || "this item";
+              const soldAmountNaira = `₦${(Number(data.amount_kobo || 0) / 100).toLocaleString("en-NG")}`;
+              const itemSold = status === "completed";
+              const statusText = itemSold ? "sold" : "reserved by another buyer";
+
+              await Promise.all(
+                competingOffers.map(async (o) => {
+                  const buyerId = o.buyer_id;
+                  const buyerProfile = (o as any).buyer as any;
+                  const buyerName = buyerProfile?.full_name || "Buyer";
+                  const buyerEmail = buyerProfile?.email || "";
+
+                  // 1) In-app notification (item-sold status report)
+                  try {
+                    await createLiveNotification({
+                      userId: buyerId,
+                      type: "item_sold",
+                      title: "Item Sold - Offer Closed",
+                      body: `The item "${listingTitle}" has been ${statusText} for ${soldAmountNaira}. Your offer (₦${(Number(o.amount_kobo || 0) / 100).toLocaleString("en-NG")}) has been cancelled.`,
+                      data: {
+                        listingId: data.listing_id,
+                        listingTitle,
+                        status,
+                        soldAmountKobo: data.amount_kobo,
+                        cancelledOfferId: o.id,
+                        completedOfferId: id,
+                      },
+                    });
+                  } catch (notifErr) {
+                    console.warn(`Failed to create in-app notification for buyer ${buyerId}:`, notifErr);
+                  }
+
+                  // 2) Push notification
+                  try {
+                    const sub = await getSubscriptionByUserId(buyerId);
+                    if (sub) {
+                      await sendPushToSubscription(
+                        {
+                          endpoint: sub.endpoint,
+                          keys: { p256dh: sub.p256dh, auth: sub.auth },
+                        } as unknown as import("web-push").PushSubscription,
+                        {
+                          title: "Item Sold - Offer Closed",
+                          body: `The item "${listingTitle}" has been ${statusText}. Your offer has been closed. Check your dashboard.`,
+                          url: "/dashboard/buy",
+                        }
+                      );
+                    }
+                  } catch (pushErr) {
+                    console.warn(`Failed to send item-sold push to buyer ${buyerId}:`, pushErr);
+                  }
+
+                  // 3) Email notification
+                  if (buyerEmail) {
+                    try {
+                      await fetch(new URL("/api/email/send", request.url).toString(), {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          to: buyerEmail,
+                          subject: `Item Sold: "${listingTitle}"`,
+                          text: `Hello ${buyerName},\n\nThe item "${listingTitle}" has been ${statusText} for ${soldAmountNaira}. Your offer of ₦${(Number(o.amount_kobo || 0) / 100).toLocaleString("en-NG")} has been cancelled.\n\nYou can view other available items on the marketplace.\n\nAkube9ja Team`,
+                        }),
+                      });
+                    } catch (emailErr) {
+                      console.warn(`Failed to send item-sold email to buyer ${buyerId}:`, emailErr);
+                    }
+                  }
+                })
+              );
+            }
+          } catch (compErr) {
+            console.warn("Failed to handle competing offers on status change:", compErr);
+          }
+        }
+
+        // Send push notification to the other party on status change
+        try {
+          const pushUrl = new URL("/api/push/send", request.url).toString();
+          const amountNairaFormatted = `₦${(Number(data.amount_kobo || 0) / 100).toLocaleString("en-NG")}`;
+          const counterAmount = amountNairaFormatted;
+
+          // Dynamic routing: notify the party who did NOT act
+          const actorIsSeller = userId === existingOffer.seller_id;
+          const targetUserId = actorIsSeller ? existingOffer.buyer_id : existingOffer.seller_id;
+          const actorRole = actorIsSeller ? "Seller" : "Buyer";
+          const actorName = actorIsSeller
+            ? (existingOffer.seller as any)?.full_name || "Seller"
+            : (existingOffer.buyer as any)?.full_name || "Buyer";
+          const listingTitle = (existingOffer.listing as any)?.title || "Listing";
+
+          let title: string;
+          let body: string;
+
+            if (targetStatus === "countered") {
+              title = `Counter-offer from ${actorRole}`;
+              body = `${actorName} counter-offered ${counterAmount} on "${listingTitle}".`;
+            } else if (targetStatus === "accepted") {
+              title = `Offer Accepted by ${actorRole}`;
+              body = `${actorName} accepted your offer of ${counterAmount}. ${actorIsSeller ? "Buyer has been notified to fund escrow." : "Seller has been notified."}`;
+            } else if (targetStatus === "in_collection") {
+              title = "Escrow Funded";
+              body = `Buyer has locked ${counterAmount} in escrow. Physical address unlocked.`;
+            } else if (targetStatus === "completed") {
+              title = "Transaction Completed";
+              body = `Your item has been collected and payment released.`;
+            } else if (targetStatus === "cancelled") {
+              title = "Offer Cancelled";
+              body = `${actorName} cancelled the negotiation for "${listingTitle}".`;
+            } else {
+              title = "Offer Status Update";
+              body = `Your offer status changed to ${targetStatus}.`;
+            }
+
+            await fetch(pushUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                title,
+                body,
+                url: actorIsSeller ? "/dashboard/buy" : "/dashboard/sell",
+                target: "user",
+                targetUserId,
+              }),
+            });
+          } catch (pushErr) {
+            console.warn("Failed to send push notification on status change:", pushErr);
+          }
+
+          return NextResponse.json({ success: true, offer: data });
+        } catch (err: any) {
+          console.error("PATCH /api/offers error:", err);
+          return NextResponse.json(
+            { success: false, error: err?.message || "Failed to update offer" },
+            { status: 500 }
           );
         }
-      } catch (compErr) {
-        console.warn("Failed to handle competing offers on status change:", compErr);
       }
-    }
-
-    // Send push notification to the other party on status change
-    try {
-      const pushUrl = new URL("/api/push/send", request.url).toString();
-      const amountNairaFormatted = `₦${(data.amount_kobo / 100).toLocaleString("en-NG")}`;
-      const counterAmount = data.counter_amount_kobo ? `₦${(data.counter_amount_kobo / 100).toLocaleString("en-NG")}` : amountNairaFormatted;
-
-      // Dynamic routing: notify the party who did NOT act
-      const actorIsSeller = userId === existingOffer.seller_id;
-      const targetUserId = actorIsSeller ? existingOffer.buyer_id : existingOffer.seller_id;
-      const actorRole = actorIsSeller ? "Seller" : "Buyer";
-      const actorName = actorIsSeller
-        ? (existingOffer.seller as any)?.full_name || "Seller"
-        : (existingOffer.buyer as any)?.full_name || "Buyer";
-      const listingTitle = (existingOffer.listing as any)?.title || "Listing";
-
-      let title: string;
-      let body: string;
-
-      if (status === "countered") {
-        title = `Counter-offer from ${actorRole}`;
-        body = `${actorName} counter-offered ${counterAmount} on "${listingTitle}".`;
-      } else if (status === "accepted") {
-        title = `Offer Accepted by ${actorRole}`;
-        body = `${actorName} accepted your offer of ${counterAmount}. ${actorIsSeller ? "Buyer has been notified to fund escrow." : "Seller has been notified."}`;
-      } else if (status === "in_collection") {
-        title = "Escrow Funded";
-        body = `Buyer has locked ${counterAmount} in escrow. Physical address unlocked.`;
-      } else if (status === "completed") {
-        title = "Transaction Completed";
-        body = `Your item has been collected and payment released.`;
-      } else if (status === "cancelled") {
-        title = "Offer Cancelled";
-        body = `${actorName} cancelled the negotiation for "${listingTitle}".`;
-      } else {
-        title = "Offer Status Update";
-        body = `Your offer status changed to ${status}.`;
-      }
-
-      await fetch(pushUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          body,
-          url: "/dashboard/buy",
-          target: "user",
-          targetUserId,
-        }),
-      });
-    } catch (pushErr) {
-      console.warn("Failed to send push notification on status change:", pushErr);
-    }
-
-    return NextResponse.json({ success: true, offer: data });
-  } catch (err: any) {
-    console.error("PATCH /api/offers error:", err);
-    return NextResponse.json(
-      { success: false, error: err?.message || "Failed to update offer" },
-      { status: 500 }
-    );
-  }
-}

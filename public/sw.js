@@ -14,7 +14,7 @@ const ASSETS_TO_CACHE = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE).catch(() => {});
+      return cache.addAll(ASSETS_TO_CACHE).catch(() => { });
     })
   );
   self.skipWaiting();
@@ -78,13 +78,17 @@ self.addEventListener("push", (event) => {
     data.requireInteraction = true;
   }
 
-  // Play notification sound via Audio API
+  // Notify active window clients so they can play sound or refresh UI
   try {
-    const audio = new Audio("/sounds/notification.wav");
-    audio.volume = 0.8;
-    audio.play().catch(() => {});
+    const windowClients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const client of windowClients) {
+      client.postMessage({
+        type: "PUSH_NOTIFICATION_RECEIVED",
+        payload: data,
+      });
+    }
   } catch (err) {
-    console.warn("Could not play notification sound:", err);
+    // Non-fatal if messaging clients fails
   }
 
   const options = {

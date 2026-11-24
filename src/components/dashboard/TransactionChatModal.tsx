@@ -3,19 +3,19 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { 
-  X, 
-  PaperPlaneTilt, 
-  Lock, 
-  ShieldCheck, 
-  CheckCircle, 
-  WarningCircle, 
-  Clock, 
-  Key, 
-  CaretRight, 
-  ArrowRight, 
-  Storefront, 
-  User, 
+import {
+  X,
+  PaperPlaneTilt,
+  Lock,
+  ShieldCheck,
+  CheckCircle,
+  WarningCircle,
+  Clock,
+  Key,
+  CaretRight,
+  ArrowRight,
+  Storefront,
+  User,
   ShieldWarning,
   ArrowUpRight
 } from "@phosphor-icons/react";
@@ -69,7 +69,7 @@ export function TransactionChatModal({
   const negotiationTypes = ["offer", "counter", "offer_counter", "accept"];
   const negotiationMsgs = messages.filter((m) => negotiationTypes.includes(m.type || ""));
   const lastNegotiationMsg = negotiationMsgs.length > 0 ? negotiationMsgs[negotiationMsgs.length - 1] : null;
-  const lastActor = lastNegotiationMsg?.sender;
+  const lastActor = lastNegotiationMsg?.sender || (currentStatus === "pending" ? "buyer" : "seller");
   const me = isSeller ? "seller" : "buyer";
   const waitingForMe = lastActor === other;
   const waitingForThem = lastActor === me;
@@ -223,6 +223,7 @@ export function TransactionChatModal({
 
   const handleAcceptOffer = () => {
     const acceptedAmount = liveAmountKobo;
+    setIsProcessing(true);
     // ONE-TAP GO: Update state immediately
     const systemMsg: TransactionAuditMessage = {
       id: `sys-${Date.now()}`,
@@ -243,9 +244,12 @@ export function TransactionChatModal({
       onUpdateOffer({
         ...offer,
         status: "accepted",
+        counterAmountKobo: acceptedAmount,
+        amountKobo: acceptedAmount,
         messages: updatedMsgs,
       });
     }
+    setIsProcessing(false);
   };
 
   const handleSendCounter = () => {
@@ -270,6 +274,7 @@ export function TransactionChatModal({
     setMessages(updatedMsgs);
     setCurrentStatus("countered");
     setShowCounterInput(false);
+    setCounterAmount("");
     showToast(`Counter-offer of ${formatNaira(amountKobo)} sent!`, "info");
 
     if (onUpdateOffer) {
@@ -277,6 +282,7 @@ export function TransactionChatModal({
         ...offer,
         status: "countered",
         counterAmountKobo: amountKobo,
+        amountKobo: amountKobo,
         messages: updatedMsgs,
       });
     }
@@ -397,13 +403,12 @@ export function TransactionChatModal({
                 <span className="text-[10px] font-medium uppercase tracking-wider text-brand-700 bg-brand-50 px-2.5 py-0.5 rounded-full border border-brand-200">
                   Transaction Audit Trail
                 </span>
-                <span className={`text-[10px] font-medium uppercase px-2.5 py-0.5 rounded-full border ${
-                  currentStatus === "completed"
+                <span className={`text-[10px] font-medium uppercase px-2.5 py-0.5 rounded-full border ${currentStatus === "completed"
                     ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                     : currentStatus === "in_collection"
-                    ? "bg-amber-50 text-amber-900 border-amber-200"
-                    : "bg-[#f5f5f7] text-stone-700 border-[#e0e0e0]"
-                }`}>
+                      ? "bg-amber-50 text-amber-900 border-amber-200"
+                      : "bg-[#f5f5f7] text-stone-700 border-[#e0e0e0]"
+                  }`}>
                   {currentStatus.replace("_", " ")}
                 </span>
               </div>
@@ -489,11 +494,10 @@ export function TransactionChatModal({
 
         {/* Non-blocking feedback toast for One-Tap Go */}
         {feedbackToast && (
-          <div className={`px-5 py-2 text-xs font-medium text-center transition-all animate-in slide-in-from-top-2 ${
-            feedbackToast.type === "success"
+          <div className={`px-5 py-2 text-xs font-medium text-center transition-all animate-in slide-in-from-top-2 ${feedbackToast.type === "success"
               ? "bg-emerald-600 text-white"
               : "bg-[#1d1d1f] text-white"
-          }`}>
+            }`}>
             {feedbackToast.message}
           </div>
         )}
@@ -549,11 +553,10 @@ export function TransactionChatModal({
                     <span>{msg.timestamp}</span>
                   </div>
                   <div
-                    className={`max-w-[80%] rounded-[16px] px-4 py-2.5 text-xs leading-relaxed ${
-                      isMe
+                    className={`max-w-[80%] rounded-[16px] px-4 py-2.5 text-xs leading-relaxed ${isMe
                         ? "bg-brand-600 text-white rounded-tr-[4px]"
                         : "bg-white text-[#1d1d1f] border border-[#e0e0e0] rounded-tl-[4px]"
-                    }`}
+                      }`}
                   >
                     {msg.text}
                   </div>
@@ -565,149 +568,157 @@ export function TransactionChatModal({
 
         {/* Transaction Flow Action Bar (Dependent on Status and Role) */}
         <div className="border-t border-[#e0e0e0] bg-white p-4 space-y-3">
-        {/* BIDIRECTIONAL NEGOTIATION ACTION BAR */}
-        {hasActiveNegotiation && (
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-[#fafafc] p-3.5 rounded-[16px] border border-[#e0e0e0]">
-            {waitingForThem ? (
-              <div className="flex flex-col gap-1">
-                <span className="text-xs font-semibold text-[#1d1d1f] block">
-                  Waiting for {otherPartyName} to respond…
-                </span>
-                <button
-                  onClick={handleCancelOffer}
-                  className="rounded-full border border-[#d2d2d7] bg-white px-3.5 py-1.5 text-xs font-medium text-rose-600 border-rose-200 hover:bg-rose-50 active:scale-[0.95] transition-all"
-                >
-                  Cancel Offer
-                </button>
-              </div>
-            ) : (
-              <div>
-                <span className="text-xs font-semibold text-[#1d1d1f] block">
-                  {currentStatus === "pending" ? "Pending Offer" : "Counter-offer"}: {formatNaira(liveAmountKobo)}
-                </span>
-                <span className="text-[11px] text-stone-500">
-                  {currentStatus === "pending"
-                    ? "Accept to request escrow deposit or counter back."
-                    : "Accept their counter-offer or counter back."}
-                </span>
-                <div className="flex items-center gap-2 mt-2">
-                  {!showCounterInput && (
-                    <button
-                      onClick={() => setShowCounterInput(true)}
-                      className="rounded-full border border-[#d2d2d7] bg-white px-3.5 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-400 active:scale-[0.95] transition-all"
-                    >
-                      Counter Back
-                    </button>
-                  )}
-                  <button
-                    disabled={isProcessing}
-                    onClick={handleAcceptOffer}
-                    className="rounded-full bg-brand-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all"
-                  >
-                    {isProcessing ? "Accepting..." : currentStatus === "pending" ? "Accept Offer" : "Accept Counter-offer"}
-                  </button>
-                  <button
-                    onClick={handleCancelOffer}
-                    className="rounded-full border border-[#d2d2d7] bg-white px-3.5 py-1.5 text-xs font-medium text-rose-600 border-rose-200 hover:bg-rose-50 active:scale-[0.95] transition-all"
-                  >
-                    Cancel Offer
-                  </button>
-                </div>
-              </div>
+          {/* BIDIRECTIONAL NEGOTIATION ACTION BAR */}
+          {hasActiveNegotiation && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#fafafc] p-4 rounded-[18px] border border-[#e0e0e0]">
+                {waitingForThem ? (
+                    <div className="flex items-center justify-between w-full gap-3">
+                      <div className="flex items-center gap-2 text-xs text-stone-600">
+                        <Clock className="h-4 w-4 text-stone-400 shrink-0" />
+                        <span>
+                          Waiting for <strong>{otherPartyName}</strong> to review {currentStatus === "pending" ? "your offer" : "your counter-offer"}…
+                        </span>
+                      </div>
+                      <button
+                        onClick={handleCancelOffer}
+                        className="rounded-full border border-rose-200 bg-white px-3.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 active:scale-[0.95] transition-all shrink-0"
+                      >
+                        Cancel Offer
+                      </button>
+                    </div>
+                    ) : (
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between w-full gap-3">
+                          <div>
+                            <span className="text-xs font-semibold text-[#1d1d1f] block">
+                              {currentStatus === "pending" ? "Pending Offer" : "Counter-offer"}: {formatNaira(liveAmountKobo)}
+                            </span>
+                            <span className="text-[11px] text-stone-500">
+                              {currentStatus === "pending"
+                                ? "Accept to request escrow deposit or propose a revised counter."
+                                : "Accept this counter-offer, counter back, or decline."}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {!showCounterInput && (
+                              <button
+                                onClick={() => setShowCounterInput(true)}
+                                className="rounded-full border border-[#d2d2d7] bg-white px-3.5 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-400 active:scale-[0.95] transition-all"
+                              >
+                                Counter Back
+                              </button>
+                            )}
+                            <button
+                              disabled={isProcessing}
+                              onClick={handleAcceptOffer}
+                              className="rounded-full bg-brand-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50 active:scale-[0.95] transition-all"
+                            >
+                              {isProcessing ? "Accepting..." : currentStatus === "pending" ? "Accept Offer" : "Accept Counter-offer"}
+                            </button>
+                            <button
+                              onClick={handleCancelOffer}
+                              className="rounded-full border border-rose-200 bg-white px-3.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 active:scale-[0.95] transition-all"
+                            >
+                              Decline
+                            </button>
+                          </div>
+                        </div>
             )}
-          </div>
+                      </div>
         )}
 
-          {/* COUNTER INPUT MODAL / DRAWER */}
-          {showCounterInput && (
-            <div className="flex items-center gap-2 bg-[#f5f5f7] p-3 rounded-[16px] border border-[#e0e0e0]">
-              <span className="text-xs font-medium text-stone-700">Counter ₦:</span>
-              <input
-                type="number"
-                placeholder="e.g. 1500000"
-                value={counterAmount}
-                onChange={(e) => setCounterAmount(e.target.value)}
-                className="flex-1 rounded-full border border-[#e0e0e0] bg-white px-3.5 py-1.5 text-xs text-[#1d1d1f] focus:outline-none focus:border-[#1d1d1f]"
-              />
-              <button
-                onClick={handleSendCounter}
-                className="rounded-full bg-[#1d1d1f] px-4 py-1.5 text-xs font-medium text-white hover:bg-black active:scale-[0.95] transition-all"
-              >
-                Send Counter
-              </button>
-            </div>
-          )}
+                      {/* COUNTER INPUT MODAL / DRAWER */}
+                      {showCounterInput && (
+                        <div className="flex items-center gap-2 bg-[#f5f5f7] p-3 rounded-[16px] border border-[#e0e0e0]">
+                          <span className="text-xs font-medium text-stone-700">Counter ₦:</span>
+                          <input
+                            type="number"
+                            placeholder="e.g. 1500000"
+                            value={counterAmount}
+                            onChange={(e) => setCounterAmount(e.target.value)}
+                            className="flex-1 rounded-full border border-[#e0e0e0] bg-white px-3.5 py-1.5 text-xs text-[#1d1d1f] focus:outline-none focus:border-[#1d1d1f]"
+                          />
+                          <button
+                            onClick={handleSendCounter}
+                            className="rounded-full bg-[#1d1d1f] px-4 py-1.5 text-xs font-medium text-white hover:bg-black active:scale-[0.95] transition-all"
+                          >
+                            Send Counter
+                          </button>
+                        </div>
+                      )}
 
-          {/* BUYER ACTIONS TO FUND ESCROW */}
-          {!isSeller && currentStatus === "accepted" && (
-            <div className="flex items-center justify-between bg-brand-50/60 p-3.5 rounded-[16px] border border-brand-200">
-              <div>
-                <span className="text-xs font-semibold text-brand-950 block">
-                  Offer Accepted: {formatNaira(liveAmountKobo)}
-                </span>
-                <span className="text-[11px] text-brand-700">
-                  Lock payment in escrow to release physical inspection details.
-                </span>
-              </div>
-              <button
-                disabled={isProcessing}
-                onClick={handleFundEscrow}
-                className="flex items-center gap-2 rounded-full bg-brand-600 px-4 py-2 text-xs font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all"
-              >
-                <Lock className="h-3.5 w-3.5" />
-                <span>{isProcessing ? "Funding..." : "Lock in Escrow"}</span>
-              </button>
-            </div>
-          )}
+                      {/* BUYER ACTIONS TO FUND ESCROW */}
+                      {!isSeller && currentStatus === "accepted" && (
+                        <div className="flex items-center justify-between bg-brand-50/60 p-3.5 rounded-[16px] border border-brand-200">
+                          <div>
+                            <span className="text-xs font-semibold text-brand-950 block">
+                              Offer Accepted: {formatNaira(liveAmountKobo)}
+                            </span>
+                            <span className="text-[11px] text-brand-700">
+                              Lock payment in escrow to release physical inspection details.
+                            </span>
+                          </div>
+                          <button
+                            disabled={isProcessing}
+                            onClick={handleFundEscrow}
+                            className="flex items-center gap-2 rounded-full bg-brand-600 px-4 py-2 text-xs font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all"
+                          >
+                            <Lock className="h-3.5 w-3.5" />
+                            <span>{isProcessing ? "Funding..." : "Lock in Escrow"}</span>
+                          </button>
+                        </div>
+                      )}
 
-          {/* COLLECTION TERMINAL LINK — escrow locked, OTP handled on collection page only */}
-          {(currentStatus === "in_collection" || currentStatus === "escrow_funded") && (
-            <div className="bg-amber-50/70 border border-amber-200 rounded-[16px] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-1.5 text-xs font-medium text-amber-900">
-                  <Lock className="h-4 w-4 text-amber-600" />
-                  <span>Payment locked in escrow — proceed to physical handover.</span>
-                </div>
-                <span className="text-[11px] text-amber-700 block mt-0.5">
-                  Open the Collection Terminal to reveal OTP (buyer) or verify OTP (seller).
-                </span>
-              </div>
-              <Link
-                href={`/collection?offer=${offer.id}`}
-                className="inline-flex items-center gap-2 rounded-full bg-amber-600 px-4 py-2 text-xs font-medium text-white hover:bg-amber-700 active:scale-[0.95] transition-all shrink-0"
-              >
-                <ArrowRight className="h-3 w-3" />
-                <span>Open Collection Terminal</span>
-              </Link>
-            </div>
-          )}
+                      {/* COLLECTION TERMINAL LINK — escrow locked, OTP handled on collection page only */}
+                      {(currentStatus === "in_collection" || currentStatus === "escrow_funded") && (
+                        <div className="bg-amber-50/70 border border-amber-200 rounded-[16px] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-1.5 text-xs font-medium text-amber-900">
+                              <Lock className="h-4 w-4 text-amber-600" />
+                              <span>Payment locked in escrow — proceed to physical handover.</span>
+                            </div>
+                            <span className="text-[11px] text-amber-700 block mt-0.5">
+                              Open the Collection Terminal to reveal OTP (buyer) or verify OTP (seller).
+                            </span>
+                          </div>
+                          <Link
+                            href={`/collection?offer=${offer.id}`}
+                            className="inline-flex items-center gap-2 rounded-full bg-amber-600 px-4 py-2 text-xs font-medium text-white hover:bg-amber-700 active:scale-[0.95] transition-all shrink-0"
+                          >
+                            <ArrowRight className="h-3 w-3" />
+                            <span>Open Collection Terminal</span>
+                          </Link>
+                        </div>
+                      )}
 
-          {/* CHAT INPUT BAR — unlocked only after negotiation is finalized */}
-          {hasActiveNegotiation ? (
-            <div className="flex items-center gap-2 text-xs text-stone-400">
-              Negotiation in progress — use Accept / Counter Back / Cancel Offer above. Free chat unlocks once the deal is finalized.
-            </div>
-          ) : (
-            <form onSubmit={handleSendMessage} className="flex items-center gap-2">
-              <input
-                type="text"
-                placeholder={`Message ${otherPartyName}...`}
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                className="flex-1 rounded-full border border-[#e0e0e0] bg-[#fafafc] px-4 py-2.5 text-xs text-[#1d1d1f] focus:bg-white focus:border-[#1d1d1f] focus:outline-none transition-colors"
-              />
-              <button
-                type="submit"
-                disabled={!inputText.trim()}
-                className="h-9 w-9 rounded-full bg-brand-600 flex items-center justify-center text-white hover:bg-brand-700 disabled:opacity-30 active:scale-[0.95] transition-all shrink-0"
-              >
-                <PaperPlaneTilt weight="bold" className="h-4 w-4" />
-              </button>
-            </form>
+                      {/* CHAT INPUT BAR — unlocked only after negotiation is finalized */}
+                      {hasActiveNegotiation ? (
+                          <div className="flex items-center gap-2.5 rounded-[16px] bg-[#fafafc] border border-[#e0e0e0] px-4 py-3 text-xs text-stone-600">
+                            <Lock className="h-4 w-4 text-amber-600 shrink-0" />
+                            <span>
+                              <strong>Negotiation in Progress:</strong> Chat messaging unlocks after an offer is accepted and funds are protected in escrow to safeguard against off-platform fraud. Use the action buttons above to negotiate.
+                            </span>
+                          </div>
+                          ) : (
+                          <form onSubmit={handleSendMessage} className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              placeholder={`Message ${otherPartyName}...`}
+                              value={inputText}
+                              onChange={(e) => setInputText(e.target.value)}
+                              className="flex-1 rounded-full border border-[#e0e0e0] bg-[#fafafc] px-4 py-2.5 text-xs text-[#1d1d1f] focus:bg-white focus:border-[#1d1d1f] focus:outline-none transition-colors"
+                            />
+                            <button
+                              type="submit"
+                              disabled={!inputText.trim()}
+                              className="h-9 w-9 rounded-full bg-brand-600 flex items-center justify-center text-white hover:bg-brand-700 disabled:opacity-30 active:scale-[0.95] transition-all shrink-0"
+                            >
+                              <PaperPlaneTilt weight="bold" className="h-4 w-4" />
+                            </button>
+                          </form>
           )}
-        </div>
+                        </div>
       </div>
-    </div>
-  );
+                  </div>
+                );
 }
 

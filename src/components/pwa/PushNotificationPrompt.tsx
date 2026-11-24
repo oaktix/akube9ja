@@ -21,6 +21,14 @@ export function PushNotificationPrompt({ isActive, onClose }: PushNotificationPr
       setPermission(Notification.permission);
       if (Notification.permission === "granted") {
         setIsOpen(false);
+        // Ensure subscription is synced with Supabase for the current user
+        if (user?.id) {
+          subscribeUserToPush({
+            userId: user.id,
+            email: user.email,
+            role: user.role,
+          }).catch((e) => console.warn("Background push sync warning:", e));
+        }
         return;
       }
     }

@@ -2,17 +2,17 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { 
-  TrendUp, 
-  Package, 
-  Lock, 
-  ShieldCheck, 
-  ArrowRight, 
-  Tag, 
-  ShoppingBag, 
-  Wallet, 
-  Clock, 
-  CheckCircle, 
+import {
+  TrendUp,
+  Package,
+  Lock,
+  ShieldCheck,
+  ArrowRight,
+  Tag,
+  ShoppingBag,
+  Wallet,
+  Clock,
+  CheckCircle,
   WarningCircle,
   Sparkle,
   ArrowUpRight,
@@ -211,7 +211,7 @@ export default function DashboardHomePage() {
       {selectedOffer && (
         <TransactionChatModal
           offer={selectedOffer}
-          mode={selectedOffer.sellerId === "seller-1" ? "seller" : "buyer"}
+          mode={selectedOffer.sellerId === user?.id ? "seller" : "buyer"}
           isOpen={!!selectedOffer}
           onClose={() => setSelectedOffer(null)}
           onUpdateOffer={async (updated) => {
@@ -512,13 +512,12 @@ export default function DashboardHomePage() {
                   </div>
 
                   <div className="flex items-center gap-2.5 shrink-0">
-                    <span className={`text-[10px] font-medium uppercase px-2.5 py-0.5 rounded-full border ${
-                      offer.status === "completed"
+                    <span className={`text-[10px] font-medium uppercase px-2.5 py-0.5 rounded-full border ${offer.status === "completed"
                         ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                         : isInCollection
-                        ? "bg-amber-50 text-amber-900 border-amber-200"
-                        : "bg-[#f5f5f7] text-stone-700 border-[#e0e0e0]"
-                    }`}>
+                          ? "bg-amber-50 text-amber-900 border-amber-200"
+                          : "bg-[#f5f5f7] text-stone-700 border-[#e0e0e0]"
+                      }`}>
                       {offer.status.replace("_", " ")}
                     </span>
                     {isInCollection ? (

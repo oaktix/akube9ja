@@ -85,6 +85,17 @@ export async function getAllSubscriptions(): Promise<PushSubscriptionRecord[]> {
   }
 }
 
+export async function deleteSubscription(endpoint: string): Promise<boolean> {
+  try {
+    const supabase = createAdminClient();
+    await supabase.from("push_subscriptions").delete().eq("endpoint", endpoint);
+    return true;
+  } catch (err) {
+    console.warn("Failed to delete stale push subscription:", err);
+    return false;
+  }
+}
+
 export async function getSubscriptionByUserId(userId: string): Promise<PushSubscriptionRecord | null> {
   try {
     const supabase = createAdminClient();
@@ -92,6 +103,8 @@ export async function getSubscriptionByUserId(userId: string): Promise<PushSubsc
       .from("push_subscriptions")
       .select("id, endpoint, p256dh, auth, user_id, created_at")
       .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(1)
       .maybeSingle();
 
     if (error || !data) return null;
@@ -107,6 +120,31 @@ export async function getSubscriptionByUserId(userId: string): Promise<PushSubsc
   } catch (err: any) {
     console.error("Error fetching push subscription by userId:", err);
     return null;
+  }
+}
+
+export async function getSubscriptionsByUserId(userId: string): Promise<PushSubscriptionRecord[]> {
+  try {
+    const supabase = createAdminClient();
+    const { data, error } = await supabase
+      .from("push_subscriptions")
+      .select("id, endpoint, p256dh, auth, user_id, created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+
+    if (error || !data) return [];
+
+    return data.map((d) => ({
+      id: d.id,
+      endpoint: d.endpoint,
+      p256dh: d.p256dh,
+      auth: d.auth,
+      userId: d.user_id,
+      createdAt: d.created_at,
+    }));
+  } catch (err: any) {
+    console.error("Error fetching push subscriptions by userId:", err);
+    return [];
   }
 }
 
@@ -128,7 +166,48 @@ export async function sendPushToSubscription(
     badge: payload.badge || "/brand/favicon-dark.png",
   });
 
-  return webpush.sendNotification(subscription, dataString);
+  try {
+    return await webpush.sendNotification(subscription, dataString);
+  } catch (err: any) {
+    // If endpoint is 410 Gone or 404 Not Found, automatically prune from Supabase
+    if (err?.statusCode === 410 || err?.statusCode === 404) {
+      console.info(`Push subscription expired/unregistered (${err.statusCode}). Pruning endpoint:`, subscription.endpoint);
+      await deleteSubscription(subscription.endpoint);
+    }
+    throw err;
+  }
+}
+
+export async function sendPushToUser(
+  userId: string,
+  payload: {
+    title: string;
+    body: string;
+    url?: string;
+    icon?: string;
+    badge?: string;
+  }
+) {
+  const userSubs = await getSubscriptionsByUserId(userId);
+  if (!userSubs || userSubs.length === 0) return { total: 0, sent: 0, failed: 0 };
+
+  const results = await Promise.allSettled(
+    userSubs.map((subRecord) =>
+      sendPushToSubscription(
+        {
+          endpoint: subRecord.endpoint,
+          keys: { p256dh: subRecord.p256dh, auth: subRecord.auth },
+        } as unknown as webpush.PushSubscription,
+        payload
+      )
+    )
+  );
+
+  return {
+    total: userSubs.length,
+    sent: results.filter((r) => r.status === "fulfilled").length,
+    failed: results.filter((r) => r.status === "rejected").length,
+  };
 }
 
 export async function broadcastPushNotification(payload: {
@@ -161,7 +240,7 @@ export async function broadcastPushNotification(payload: {
     }
   }
 
-  const listToNotify = targets.length > 0 ? targets : subscriptions;
+  const listToNotify = (payload.filter && payload.filter.target === "user") ? targets : (targets.length > 0 ? targets : subscriptions);
 
   const results = await Promise.allSettled(
     listToNotify.map((subRecord) =>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { SEEDED_ACCOUNTS, SeededAccount, UserAddress } from "@/lib/users";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/data";
+import { usePushSync } from "@/hooks/usePushSync";
 
 export type UserRole = "guest" | "user" | "verified_user" | "verified_seller" | "admin";
 
@@ -59,6 +60,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.removeItem("akube9ja_user");
     }
   }, [currentUser]);
+
+  // Sync push subscription with Supabase whenever authenticated user changes
+  usePushSync(currentUser);
 
   const role: UserRole = currentUser?.role || "guest";
   const isAuthenticated = !!currentUser;
