@@ -63,7 +63,7 @@ function mapDbListingToType(item: any): Listing {
   };
 }
 
-export async function getLiveListings(): Promise<Listing[]> {
+export async function getLiveListings(includeUnavailable = false): Promise<Listing[]> {
   // Try server-side API route first in browser environment (bypasses RLS restrictions)
   if (typeof window !== "undefined") {
     try {
@@ -71,7 +71,10 @@ export async function getLiveListings(): Promise<Listing[]> {
       if (res.ok) {
         const json = await res.json();
         if (json.success && Array.isArray(json.listings) && json.listings.length > 0) {
-          return json.listings.filter((l: any) => isListingAvailable(l.status)).map(mapDbListingToType);
+          const listings = includeUnavailable
+            ? json.listings
+            : json.listings.filter((l: any) => isListingAvailable(l.status));
+          return listings.map(mapDbListingToType);
         }
       }
     } catch (e) {
@@ -100,7 +103,10 @@ export async function getLiveListings(): Promise<Listing[]> {
     }
 
     if (data && data.length > 0) {
-      return data.filter((l: any) => isListingAvailable(l.status)).map(mapDbListingToType);
+      const listings = includeUnavailable
+        ? data
+        : data.filter((l: any) => isListingAvailable(l.status));
+      return listings.map(mapDbListingToType);
     }
 
     return [];

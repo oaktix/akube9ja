@@ -552,18 +552,24 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
-    // When offer is accepted/completed, mark listing and reject competing offers
+    // Always mark the listing status when offer moves to a terminal/active state
     if (status === "accepted" || status === "in_collection" || status === "completed") {
       try {
-        const listingStatus = status === "accepted" ? "reserved" : "sold";
+        // When completed, always force listing to "sold" regardless of prior state
+        const listingStatus = status === "completed" ? "sold" : (status === "accepted" ? "reserved" : "sold");
 
-        // Mark listing as reserved/sold
         await supabase
           .from("listings")
           .update({ status: listingStatus, updated_at: new Date().toISOString() })
           .eq("id", data.listing_id);
+      } catch (listingErr) {
+        console.warn("Failed to update listing status on offer status change:", listingErr);
+      }
+    }
 
-        // Reject all other pending/countered offers on this listing
+    // Reject all other pending/countered offers on this listing when item is sold/reserved
+    if (status === "accepted" || status === "in_collection" || status === "completed") {
+      try {
         const { data: competingOffers } = await supabase
           .from("offers")
           .select("id, buyer_id, amount_kobo, buyer:profiles(full_name)")
