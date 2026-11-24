@@ -708,9 +708,25 @@ export default function SellListingsPage() {
                         <span className="rounded-full bg-[#f5f5f7] px-2.5 py-0.5 text-[10px] font-medium text-stone-600 uppercase border border-[#e0e0e0]">
                           {item.condition}
                         </span>
-                        <span className="flex items-center gap-1 text-[10px] font-medium text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
-                          Active
+                        <span className={`flex items-center gap-1 text-[10px] font-medium px-2.5 py-0.5 rounded-full border ${
+                          item.status === "sold"
+                            ? "bg-rose-50 text-rose-800 border-rose-200"
+                            : item.status === "reserved"
+                            ? "bg-amber-50 text-amber-900 border-amber-200"
+                            : item.status === "removed" || item.status === "rejected"
+                            ? "bg-stone-50 text-stone-800 border-stone-200"
+                            : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                        }`}>
+                          <span className={`h-1.5 w-1.5 rounded-full ${
+                            item.status === "sold"
+                              ? "bg-rose-600"
+                              : item.status === "reserved"
+                              ? "bg-amber-600"
+                              : item.status === "removed" || item.status === "rejected"
+                              ? "bg-stone-600"
+                              : "bg-emerald-600"
+                          }`} />
+                          {item.status.charAt(0).toUpperCase() + item.status.slice(1).replace("_", " ")}
                         </span>
                       </div>
                       <h3 className="text-sm font-semibold text-[#1d1d1f] line-clamp-1 mt-1.5">
