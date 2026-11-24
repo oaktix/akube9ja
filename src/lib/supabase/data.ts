@@ -196,31 +196,35 @@ export async function saveLiveListing(listing: Partial<Listing>): Promise<{ succ
 // 2. OFFERS & AUDIT TRAIL SERVICE (Strict Live Supabase Source of Truth)
 // ============================================================================
 
-function mapDbOfferToType(item: any): Offer {
+export function mapDbOfferToType(item: any): Offer {
+  const amount = Number(item.amount_kobo ?? item.amountKobo ?? 0);
+  const originalPrice = Number(item.original_price_kobo ?? item.originalPriceKobo ?? amount);
+  const counterAmount = item.counter_amount_kobo ?? item.counterAmountKobo ?? undefined;
+
   return {
     id: item.id,
-    listingId: item.listing_id,
-    listingTitle: item.listing?.title || "Item",
-    listingImage: item.listing?.images?.[0] || "",
-    buyerId: item.buyer_id,
-    buyerName: item.buyer?.full_name || "Buyer",
-    buyerAvatar: item.buyer?.avatar_url || null,
-    sellerId: item.seller_id,
-    sellerName: item.seller?.full_name || "Seller",
-    amountKobo: item.amount_kobo,
-    counterAmountKobo: item.counter_amount_kobo,
-    originalPriceKobo: item.original_price_kobo,
+    listingId: item.listing_id || item.listingId,
+    listingTitle: item.listing?.title || item.listingTitle || "Item",
+    listingImage: item.listing?.images?.[0] || item.listingImage || "",
+    buyerId: item.buyer_id || item.buyerId,
+    buyerName: item.buyer?.full_name || item.buyerName || "Buyer",
+    buyerAvatar: item.buyer?.avatar_url || item.buyerAvatar || null,
+    sellerId: item.seller_id || item.sellerId,
+    sellerName: item.seller?.full_name || item.sellerName || "Seller",
+    amountKobo: amount,
+    counterAmountKobo: counterAmount !== undefined ? Number(counterAmount) : undefined,
+    originalPriceKobo: originalPrice,
     status: item.status,
-    createdAt: item.created_at,
-    updatedAt: item.updated_at,
-    otpCode: item.otp_code,
+    createdAt: item.created_at || item.createdAt,
+    updatedAt: item.updated_at || item.updatedAt,
+    otpCode: item.otp_code || item.otpCode,
     messages: (item.messages || []).map((m: any) => ({
       id: m.id,
-      sender: m.sender_type,
-      senderName: m.sender_name,
+      sender: m.sender_type || m.sender,
+      senderName: m.sender_name || m.senderName,
       text: m.text,
-      timestamp: m.created_at,
-      type: m.message_type,
+      timestamp: m.created_at || m.timestamp,
+      type: m.message_type || m.type,
       data: m.data,
     })),
   };
@@ -526,17 +530,17 @@ export async function getLiveOfferById(offerId: string): Promise<import("@/lib/t
             data.status === "in_collection" || data.status === "completed" || data.status === "escrow_funded";
           const sellerAddress = isEscrowLocked
             ? {
-                houseNumber: data.seller?.house_number || "",
-                landmark: data.seller?.landmark || "",
-                area: data.seller?.area || "Ikeja",
-                city: data.seller?.city || "Lagos",
-                state: data.seller?.state || "Lagos",
-              }
+              houseNumber: data.seller?.house_number || "",
+              landmark: data.seller?.landmark || "",
+              area: data.seller?.area || "Ikeja",
+              city: data.seller?.city || "Lagos",
+              state: data.seller?.state || "Lagos",
+            }
             : {
-                area: data.seller?.area || "Ikeja",
-                city: data.seller?.city || "Lagos",
-                state: data.seller?.state || "Lagos",
-              };
+              area: data.seller?.area || "Ikeja",
+              city: data.seller?.city || "Lagos",
+              state: data.seller?.state || "Lagos",
+            };
 
           return {
             id: data.id,

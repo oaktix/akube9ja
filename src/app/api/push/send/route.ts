@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { broadcastPushNotification, getAllSubscriptions } from "@/lib/pushServer";
 
 export async function POST(request: Request) {
@@ -26,13 +27,29 @@ export async function POST(request: Request) {
       );
     }
 
+    // Auto-resolve user email from userId when email not provided but sendEmail is requested
+    let resolvedEmail = targetUserEmail;
+    if (sendEmail && !resolvedEmail && targetUserId) {
+      try {
+        const supabase = createAdminClient();
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("email")
+          .eq("id", targetUserId)
+          .maybeSingle();
+        if (profile?.email) resolvedEmail = profile.email;
+      } catch (err) {
+        console.warn("Failed to resolve user email from userId:", err);
+      }
+    }
+
     const pushResult = await broadcastPushNotification({
       title: title || "Akube9ja Platform Notification",
       body: content || "You have a new update from Akube9ja administration.",
       url: url || "/dashboard",
       filter: {
         target: target as "all" | "sellers" | "buyers" | "user",
-        email: targetUserEmail,
+        email: resolvedEmail,
         userId: targetUserId,
       },
     });
@@ -40,13 +57,13 @@ export async function POST(request: Request) {
     const subscriptions = await getAllSubscriptions();
 
     let emailSent = false;
-    if (sendEmail && targetUserEmail) {
+    if (sendEmail && resolvedEmail) {
       try {
         await fetch(new URL("/api/email/send", request.url).toString(), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            to: targetUserEmail,
+            to: resolvedEmail,
             subject: title || "Akube9ja Update",
             text: content || "You have a new administrative update on Akube9ja.",
           }),

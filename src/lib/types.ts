@@ -83,10 +83,16 @@ export interface TransactionAuditMessage {
   type?: "message" | "offer" | "counter" | "accept" | "escrow_lock" | "otp_generated" | "otp_verified" | "completed" | "text" | "offer_counter" | "otp_handshake";
   data?: {
     amountKobo?: number;
+    amount_kobo?: number;
     otpCode?: string;
     virtualAccount?: string;
     bankName?: string;
     location?: string;
+    acceptedByRole?: "buyer" | "seller";
+    acceptedByName?: string;
+    cancelledByRole?: "buyer" | "seller";
+    commissionKobo?: number;
+    [key: string]: any;
   };
 }
 

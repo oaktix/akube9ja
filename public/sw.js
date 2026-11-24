@@ -78,19 +78,6 @@ self.addEventListener("push", (event) => {
     data.requireInteraction = true;
   }
 
-  // Notify active window clients so they can play sound or refresh UI
-  try {
-    const windowClients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    for (const client of windowClients) {
-      client.postMessage({
-        type: "PUSH_NOTIFICATION_RECEIVED",
-        payload: data,
-      });
-    }
-  } catch (err) {
-    // Non-fatal if messaging clients fails
-  }
-
   const options = {
     body: data.body || "",
     icon: data.icon || "/icons/icon-192.png",
@@ -108,16 +95,20 @@ self.addEventListener("push", (event) => {
     ]
   };
 
+  // event.waitUntil wraps ALL async work: show the notification AND notify clients
   event.waitUntil(
-    self.registration.showNotification(data.title, options).catch((err) => {
-      console.error("Failed to show push notification:", err);
-    }).then(() =>
-      self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+    self.registration.showNotification(data.title, options)
+      .then(() => {
+        return self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      })
+      .then((clientList) => {
         clientList.forEach((client) => {
-          client.postMessage({ type: "PUSH_NOTIFICATION_RECEIVED", data });
+          client.postMessage({ type: "PUSH_NOTIFICATION_RECEIVED", payload: data });
         });
       })
-    )
+      .catch((err) => {
+        console.error("Failed to show push notification:", err);
+      })
   );
 });
 

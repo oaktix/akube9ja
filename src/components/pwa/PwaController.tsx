@@ -11,6 +11,11 @@ export function PwaController() {
 
   useEffect(() => {
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+      // Register service worker immediately on app mount
+      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((err) => {
+        console.warn("ServiceWorker registration error in PwaController:", err);
+      });
+
       const handler = (event: MessageEvent) => {
         if (event.data?.type === "PUSH_NOTIFICATION_RECEIVED") {
           playNotificationSound();

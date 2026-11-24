@@ -42,9 +42,13 @@ export function usePushSync(user: SeededAccount | null) {
       }
     };
 
-    // Run sync after service worker is ready
-    navigator.serviceWorker.ready.then(() => {
-      syncSubscription();
-    });
+    // Ensure service worker is registered and active before running sync
+    navigator.serviceWorker
+      .register("/sw.js", { scope: "/" })
+      .then(() => navigator.serviceWorker.ready)
+      .then(() => syncSubscription())
+      .catch((err) => {
+        console.warn("ServiceWorker registration or push sync failed:", err);
+      });
   }, [user?.id, user?.email, user?.role]);
 }

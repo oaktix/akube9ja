@@ -129,25 +129,8 @@ export default function BuyPurchasesPage() {
           mode="buyer"
           isOpen={!!selectedOfferForChat}
           onClose={() => setSelectedOfferForChat(null)}
-          onUpdateOffer={async (updated) => {
+          onUpdateOffer={(updated) => {
             setOffers(offers.map((o) => (o.id === updated.id ? updated : o)));
-            try {
-              await fetch("/api/offers", {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  id: updated.id,
-                  status: updated.status,
-                  userId: user?.id,
-                  counterAmountKobo: updated.counterAmountKobo,
-                  otpCode: updated.otpCode,
-                  isOtpVerified: updated.isOtpVerified,
-                  messages: updated.messages,
-                }),
-              });
-            } catch (err) {
-              console.error("Failed to persist offer update:", err);
-            }
           }}
         />
       )}

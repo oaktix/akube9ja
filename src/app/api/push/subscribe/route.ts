@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { saveSubscription } from "@/lib/pushServer";
-import { useAuth } from "@/context/AuthContext";
 
 export async function POST(request: Request) {
   try {

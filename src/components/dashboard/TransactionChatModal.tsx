@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -22,6 +22,8 @@ import {
 import { Offer, TransactionAuditMessage } from "@/lib/types";
 import { formatNaira } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
+import { mapDbOfferToType } from "@/lib/supabase/data";
+import { useAuth } from "@/context/AuthContext";
 
 interface TransactionChatModalProps {
   offer: Offer;
@@ -39,6 +41,7 @@ export function TransactionChatModal({
   onUpdateOffer,
 }: TransactionChatModalProps) {
   const router = useRouter();
+  const { user } = useAuth();
   const [messages, setMessages] = useState<TransactionAuditMessage[]>(offer.messages || []);
   const [inputText, setInputText] = useState("");
   const [currentStatus, setCurrentStatus] = useState(offer.status);
@@ -51,20 +54,171 @@ export function TransactionChatModal({
   const [hasHigherBid, setHasHigherBid] = useState(false);
   const [higherBidAmount, setHigherBidAmount] = useState<number | null>(null);
   const [biddingBannerDismissed, setBiddingBannerDismissed] = useState(false);
+  const [feedbackToast, setFeedbackToast] = useState<{ message: string; type: "success" | "info" } | null>(null);
 
-  const otherPartyName = mode === "seller" ? offer.buyerName : offer.sellerName;
+  const otherPartyName = mode === "seller" ? (offer.buyerName || serverOffer.buyerName || "Buyer") : (offer.sellerName || serverOffer.sellerName || "Seller");
   const isSeller = mode === "seller";
   const other = isSeller ? "buyer" : "seller";
 
+  // Derive the acting userId: prefer serverOffer fields to be robust
+  const actingUserId = isSeller ? (serverOffer.sellerId || offer.sellerId) : (serverOffer.buyerId || offer.buyerId);
+
+  // Central PATCH helper — all negotiation actions call this directly
+  const patchOffer = async (payload: Record<string, any>) => {
+    const res = await fetch("/api/offers", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: offer.id,
+        userId: actingUserId,
+        ...payload,
+      }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || "Failed to update offer");
+    }
+    return res.json();
+  };
+
+  // Reload offer from server and merge into local state
+  const reloadFromServer = async () => {
+    try {
+      const res = await fetch(`/api/offers?id=${encodeURIComponent(offer.id)}`);
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.offer) {
+          const mapped = mapDbOfferToType(json.offer);
+          setCurrentStatus(mapped.status);
+          setServerOffer(mapped);
+          if (mapped.messages && mapped.messages.length > 0) {
+            setMessages(mapped.messages);
+          }
+          return mapped;
+        }
+      }
+    } catch (e) {
+      console.warn("Failed to reload offer:", e);
+    }
+    return null;
+  };
+
   const mapDbMessage = (m: any): TransactionAuditMessage => ({
     id: m.id,
-    sender: m.sender_type,
-    senderName: m.sender_name,
+    sender: m.sender_type || m.sender,
+    senderName: m.sender_name || m.senderName,
     text: m.text,
-    timestamp: m.created_at,
-    type: m.message_type,
+    timestamp: m.created_at || m.timestamp,
+    type: m.message_type || m.type,
     data: m.data,
   });
+
+  const getPersonalizedMessageText = (msg: TransactionAuditMessage): { title?: string; body: string; icon?: "lock" | "handshake" | "shield" | "check" | "x" } => {
+    const isMe = (isSeller && msg.sender === "seller") || (!isSeller && msg.sender === "buyer");
+    const amount = msg.data?.amountKobo || msg.data?.amount_kobo || liveAmountKobo;
+    const formattedAmount = formatNaira(amount);
+
+    if (msg.type === "accept") {
+      const acceptedBySeller =
+        msg.data?.acceptedByRole === "seller" ||
+        msg.text.toLowerCase().includes("accepted by seller");
+
+      if (acceptedBySeller) {
+        if (isSeller) {
+          return {
+            title: "Offer Accepted",
+            body: `You accepted ${otherPartyName}'s offer of ${formattedAmount}. Buyer has been prompted to fund escrow custody.`,
+            icon: "handshake",
+          };
+        } else {
+          return {
+            title: "Offer Accepted",
+            body: `${otherPartyName} accepted your offer of ${formattedAmount}! Tap below to fund escrow and secure your item.`,
+            icon: "handshake",
+          };
+        }
+      } else {
+        // Accepted by buyer
+        if (!isSeller) {
+          return {
+            title: "Counter-offer Accepted",
+            body: `You accepted ${otherPartyName}'s counter-offer of ${formattedAmount}. Please proceed to lock funds in escrow to unlock pickup.`,
+            icon: "handshake",
+          };
+        } else {
+          return {
+            title: "Counter-offer Accepted",
+            body: `${otherPartyName} accepted your counter-offer of ${formattedAmount}. Awaiting escrow deposit from buyer.`,
+            icon: "handshake",
+          };
+        }
+      }
+    }
+
+    if (msg.type === "offer" || msg.type === "counter" || msg.type === "offer_counter") {
+      const isCounter = msg.type !== "offer" || msg.text.toLowerCase().includes("counter");
+      const label = isCounter ? "counter-offer" : "initial offer";
+      if (isMe) {
+        return {
+          title: isCounter ? "Counter-offer Sent" : "Offer Submitted",
+          body: `You proposed a ${label} of ${formattedAmount}.`,
+          icon: "handshake",
+        };
+      } else {
+        return {
+          title: isCounter ? "Counter-offer Received" : "New Offer Received",
+          body: `${otherPartyName} proposed a ${label} of ${formattedAmount}.`,
+          icon: "handshake",
+        };
+      }
+    }
+
+    if (msg.type === "escrow_lock") {
+      if (!isSeller) {
+        return {
+          title: "Payment Secured in Escrow",
+          body: `You locked ${formattedAmount} in escrow custody. Seller's physical collection address is now unlocked.`,
+          icon: "shield",
+        };
+      } else {
+        return {
+          title: "Escrow Funded",
+          body: `${otherPartyName} locked ${formattedAmount} in escrow custody. Physical collection address has been shared — prepare item for handover.`,
+          icon: "shield",
+        };
+      }
+    }
+
+    if (msg.type === "completed") {
+      if (isSeller) {
+        const netPayout = msg.data?.amountKobo ? formatNaira(msg.data.amountKobo) : formattedAmount;
+        return {
+          title: "Transaction Completed",
+          body: `Handshake OTP verified! Physical handover completed successfully. Your payout of ${netPayout} has been credited to your wallet.`,
+          icon: "check",
+        };
+      } else {
+        return {
+          title: "Transaction Completed",
+          body: `Handshake OTP verified! Physical handover completed successfully. Thank you for using Akube9ja Escrow.`,
+          icon: "check",
+        };
+      }
+    }
+
+    if (msg.text.includes("cancelled") || msg.text.includes("❌")) {
+      const cancelledByMe =
+        (isSeller && (msg.data?.cancelledByRole === "seller" || msg.text.includes("Seller"))) ||
+        (!isSeller && (msg.data?.cancelledByRole === "buyer" || msg.text.includes("Buyer")));
+      return {
+        title: "Offer Cancelled",
+        body: cancelledByMe ? "You cancelled this negotiation." : `${otherPartyName} cancelled this negotiation.`,
+        icon: "x",
+      };
+    }
+
+    return { body: msg.text };
+  };
 
   const negotiationTypes = ["offer", "counter", "offer_counter", "accept"];
   const negotiationMsgs = messages.filter((m) => negotiationTypes.includes(m.type || ""));
@@ -75,7 +229,17 @@ export function TransactionChatModal({
   const waitingForThem = lastActor === me;
   const hasActiveNegotiation = currentStatus === "pending" || currentStatus === "countered";
 
-  const liveAmountKobo = lastNegotiationMsg?.data?.amountKobo ?? serverOffer.counterAmountKobo ?? serverOffer.amountKobo ?? 0;
+  const msgAmount = lastNegotiationMsg?.data?.amountKobo ?? lastNegotiationMsg?.data?.amount_kobo;
+  const liveAmountKobo =
+    (typeof msgAmount === "number" && msgAmount > 0 ? msgAmount : null) ??
+    (serverOffer.counterAmountKobo && serverOffer.counterAmountKobo > 0 ? serverOffer.counterAmountKobo : null) ??
+    ((serverOffer as any).counter_amount_kobo && (serverOffer as any).counter_amount_kobo > 0 ? (serverOffer as any).counter_amount_kobo : null) ??
+    (serverOffer.amountKobo && serverOffer.amountKobo > 0 ? serverOffer.amountKobo : null) ??
+    ((serverOffer as any).amount_kobo && (serverOffer as any).amount_kobo > 0 ? (serverOffer as any).amount_kobo : null) ??
+    (offer.counterAmountKobo && offer.counterAmountKobo > 0 ? offer.counterAmountKobo : null) ??
+    (offer.amountKobo && offer.amountKobo > 0 ? offer.amountKobo : null) ??
+    ((offer as any).amount_kobo && (offer as any).amount_kobo > 0 ? (offer as any).amount_kobo : null) ??
+    0;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -86,10 +250,12 @@ export function TransactionChatModal({
         if (res.ok) {
           const json = await res.json();
           if (json.success && json.offer) {
-            const o = json.offer;
-            setCurrentStatus(o.status);
-            setServerOffer(o as Offer);
-            setMessages((o.messages || []).map(mapDbMessage));
+            const mapped = mapDbOfferToType(json.offer);
+            setCurrentStatus(mapped.status);
+            setServerOffer(mapped);
+            if (mapped.messages && mapped.messages.length > 0) {
+              setMessages(mapped.messages);
+            }
           }
         }
       } catch (e) {
@@ -143,8 +309,9 @@ export function TransactionChatModal({
         },
         (payload) => {
           const o = payload.new as any;
-          setCurrentStatus(o.status);
-          setServerOffer((prev) => ({ ...prev, amountKobo: o.amount_kobo, counterAmountKobo: o.counter_amount_kobo, status: o.status as Offer["status"] }));
+          const mapped = mapDbOfferToType(o);
+          setCurrentStatus(mapped.status);
+          setServerOffer((prev) => ({ ...prev, ...mapped }));
         }
       )
       .subscribe();
@@ -185,9 +352,14 @@ export function TransactionChatModal({
     };
   }, [isOpen, offer.id]);
 
+  const showToast = (message: string, type: "success" | "info" = "success") => {
+    setFeedbackToast({ message, type });
+    setTimeout(() => setFeedbackToast(null), 3000);
+  };
+
   if (!isOpen) return null;
 
-  const handleSendMessage = (e: React.FormEvent) => {
+  const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (hasActiveNegotiation) return;
     if (!inputText.trim()) return;
@@ -195,78 +367,92 @@ export function TransactionChatModal({
     const newMsg: TransactionAuditMessage = {
       id: `msg-${Date.now()}`,
       sender: isSeller ? "seller" : "buyer",
-      senderName: isSeller ? offer.sellerName : offer.buyerName,
+      senderName: isSeller ? (serverOffer.sellerName || offer.sellerName) : (serverOffer.buyerName || offer.buyerName),
       text: inputText.trim(),
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      type: "message",
+      type: "text",
     };
 
     const updated = [...messages, newMsg];
     setMessages(updated);
     setInputText("");
 
-    if (onUpdateOffer) {
-      onUpdateOffer({
-        ...offer,
-        messages: updated,
-      });
-    }
+    // Persist to DB via PATCH
+    patchOffer({
+      status: currentStatus,
+      messages: [newMsg],
+    }).catch((err) => console.warn("Failed to persist chat message:", err));
   };
 
-  // One-Tap Go Optimistic Actions: Instant UI reaction, background sync
-  const [feedbackToast, setFeedbackToast] = useState<{ message: string; type: "success" | "info" } | null>(null);
-
-  const showToast = (message: string, type: "success" | "info" = "success") => {
-    setFeedbackToast({ message, type });
-    setTimeout(() => setFeedbackToast(null), 3000);
-  };
-
-  const handleAcceptOffer = () => {
+  const handleAcceptOffer = async () => {
     const acceptedAmount = liveAmountKobo;
     setIsProcessing(true);
     // ONE-TAP GO: Update state immediately
+    const acceptedByRole = isSeller ? "seller" : "buyer";
+    const acceptedByName = isSeller ? (serverOffer.sellerName || offer.sellerName) : (serverOffer.buyerName || offer.buyerName);
     const systemMsg: TransactionAuditMessage = {
       id: `sys-${Date.now()}`,
       sender: "system",
-      senderName: "Akube9ja Escrow Bot",
-      text: `🤝 Offer of ${formatNaira(acceptedAmount)} ACCEPTED by ${isSeller ? "Seller " + offer.sellerName : "Buyer " + offer.buyerName}. ${isSeller ? "Buyer " + offer.buyerName + " has been notified to fund the protected settlement account." : "Seller " + offer.sellerName + " has been notified."}`,
+      senderName: "Akube9ja Settlement",
+      text: `🤝 Offer of ${formatNaira(acceptedAmount)} ACCEPTED by ${isSeller ? "Seller " + (offer.sellerName || "Seller") : "Buyer " + (offer.buyerName || "Buyer")}.`,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       type: "accept",
-      data: { amountKobo: acceptedAmount },
+      data: {
+        amountKobo: acceptedAmount,
+        acceptedByRole,
+        acceptedByName,
+      },
     };
 
     const updatedMsgs = [...messages, systemMsg];
     setMessages(updatedMsgs);
     setCurrentStatus("accepted");
-    showToast("Offer accepted! Escrow payment requested from buyer.");
+    showToast(isSeller ? "Offer accepted! Buyer prompted to fund escrow." : "Counter-offer accepted! Lock funds in escrow below.");
+
+    try {
+      await patchOffer({
+        status: "accepted",
+        counterAmountKobo: acceptedAmount,
+        messages: [systemMsg],
+      });
+      // Reload from server to get the definitive state
+      await reloadFromServer();
+    } catch (err: any) {
+      console.error("Accept offer failed:", err);
+      showToast("Failed to save acceptance. Please try again.", "info");
+      // Revert optimistic update on failure
+      setCurrentStatus(serverOffer.status);
+      setMessages(messages);
+    } finally {
+      setIsProcessing(false);
+    }
 
     if (onUpdateOffer) {
       onUpdateOffer({
-        ...offer,
+        ...serverOffer,
         status: "accepted",
         counterAmountKobo: acceptedAmount,
         amountKobo: acceptedAmount,
         messages: updatedMsgs,
       });
     }
-    setIsProcessing(false);
   };
 
-  const handleSendCounter = () => {
+  const handleSendCounter = async () => {
     const amount = parseInt(counterAmount.replace(/[^0-9]/g, ""), 10);
     if (!amount || amount <= 0) return;
 
     // ONE-TAP GO: Instant counter-offer append
     const amountKobo = amount * 100;
     const counterSender = isSeller ? "seller" : "buyer";
-    const counterSenderName = isSeller ? offer.sellerName : offer.buyerName;
+    const counterSenderName = isSeller ? (serverOffer.sellerName || offer.sellerName) : (serverOffer.buyerName || offer.buyerName);
     const counterMsg: TransactionAuditMessage = {
       id: `counter-${Date.now()}`,
       sender: counterSender,
       senderName: counterSenderName,
       text: `Counter-offer proposed: ${formatNaira(amountKobo)}. Let me know if this works for you.`,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      type: "counter",
+      type: "offer_counter",
       data: { amountKobo },
     };
 
@@ -277,9 +463,25 @@ export function TransactionChatModal({
     setCounterAmount("");
     showToast(`Counter-offer of ${formatNaira(amountKobo)} sent!`, "info");
 
+    try {
+      await patchOffer({
+        status: "countered",
+        counterAmountKobo: amountKobo,
+        messages: [counterMsg],
+      });
+      await reloadFromServer();
+    } catch (err: any) {
+      console.error("Counter-offer failed:", err);
+      showToast("Failed to send counter-offer. Please try again.", "info");
+      // Revert
+      setCurrentStatus(serverOffer.status);
+      setMessages(messages);
+      return;
+    }
+
     if (onUpdateOffer) {
       onUpdateOffer({
-        ...offer,
+        ...serverOffer,
         status: "countered",
         counterAmountKobo: amountKobo,
         amountKobo: amountKobo,
@@ -288,31 +490,48 @@ export function TransactionChatModal({
     }
   };
 
-  const handleCancelOffer = () => {
+  const handleCancelOffer = async () => {
     const cancelMsg: TransactionAuditMessage = {
       id: `sys-${Date.now()}`,
       sender: "system",
-      senderName: "Akube9ja Escrow Bot",
-      text: "❌ This offer has been cancelled.",
+      senderName: "Akube9ja Settlement",
+      text: `❌ Negotiation cancelled by ${isSeller ? "Seller " + (serverOffer.sellerName || offer.sellerName) : "Buyer " + (serverOffer.buyerName || offer.buyerName)}.`,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       type: "text",
-      data: {},
+      data: {
+        cancelledByRole: isSeller ? "seller" : "buyer",
+      },
     };
     const updatedMsgs = [...messages, cancelMsg];
     setMessages(updatedMsgs);
     setCurrentStatus("cancelled");
     showToast("Offer cancelled.", "info");
 
+    try {
+      await patchOffer({
+        status: "cancelled",
+        messages: [cancelMsg],
+      });
+      await reloadFromServer();
+    } catch (err: any) {
+      console.error("Cancel offer failed:", err);
+      showToast("Failed to cancel offer. Please try again.", "info");
+      setCurrentStatus(serverOffer.status);
+      setMessages(messages);
+      return;
+    }
+
     if (onUpdateOffer) {
       onUpdateOffer({
-        ...offer,
+        ...serverOffer,
         status: "cancelled",
         messages: updatedMsgs,
       });
     }
   };
 
-  const handleFundEscrow = () => {
+  const handleFundEscrow = async () => {
+    setIsProcessing(true);
     // ONE-TAP GO: Instant escrow deposit
     const generatedOtp = "892104";
     const escrowMsg: TransactionAuditMessage = {
@@ -333,17 +552,32 @@ export function TransactionChatModal({
     setCurrentStatus("in_collection");
     showToast("Funds locked securely in protected custody!");
 
-    if (onUpdateOffer) {
-      onUpdateOffer({
-        ...offer,
+    try {
+      await patchOffer({
         status: "in_collection",
-        otpCode: generatedOtp,
-        messages: updatedMsgs,
+        generateOtp: true,
+        messages: [escrowMsg],
       });
+      const refreshed = await reloadFromServer();
+      if (onUpdateOffer) {
+        onUpdateOffer({
+          ...serverOffer,
+          status: "in_collection",
+          otpCode: refreshed?.otpCode || generatedOtp,
+          messages: updatedMsgs,
+        });
+      }
+    } catch (err: any) {
+      console.error("Fund escrow failed:", err);
+      showToast("Failed to lock funds. Please try again.", "info");
+      setCurrentStatus(serverOffer.status);
+      setMessages(messages);
+    } finally {
+      setIsProcessing(false);
     }
   };
 
-  const handleVerifyOtp = (e: React.FormEvent) => {
+  const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setOtpError("");
 
@@ -353,6 +587,7 @@ export function TransactionChatModal({
       return;
     }
 
+    setIsProcessing(true);
     // ONE-TAP GO: Instant verification & settlement
     const safeAmountKobo = serverOffer.amountKobo ?? 0;
     const netPayout = Math.round(safeAmountKobo * 0.9);
@@ -377,9 +612,26 @@ export function TransactionChatModal({
     setEnteredOtp("");
     showToast("Handshake OTP verified! Escrow payout released.");
 
+    try {
+      await patchOffer({
+        status: "completed",
+        otpCode: enteredOtp,
+        isOtpVerified: true,
+        messages: [successMsg],
+      });
+      await reloadFromServer();
+    } catch (err: any) {
+      console.error("OTP verification failed:", err);
+      showToast("Failed to verify OTP. Please try again.", "info");
+      setCurrentStatus(serverOffer.status);
+      setMessages(messages);
+    } finally {
+      setIsProcessing(false);
+    }
+
     if (onUpdateOffer) {
       onUpdateOffer({
-        ...offer,
+        ...serverOffer,
         status: "completed",
         isOtpVerified: true,
         messages: updatedMsgs,
@@ -416,7 +668,7 @@ export function TransactionChatModal({
                 {offer.listingTitle}
               </h2>
               <p className="text-xs text-stone-500">
-                {isSeller ? `Offer from Buyer: ${offer.buyerName}` : `Offered to Seller: ${offer.sellerName}`} • Listed value: {formatNaira(serverOffer.amountKobo)}
+                {isSeller ? `Offer from Buyer: ${offer.buyerName || serverOffer.buyerName}` : `Offered to Seller: ${offer.sellerName || serverOffer.sellerName}`} • Listed value: {formatNaira(serverOffer.originalPriceKobo || (serverOffer as any).original_price_kobo || offer.originalPriceKobo || (offer as any).original_price_kobo || liveAmountKobo)}
               </p>
             </div>
           </div>
@@ -514,23 +766,34 @@ export function TransactionChatModal({
             </div>
           ) : (
             messages.map((msg) => {
-              const isSystem = msg.sender === "system";
+              const isSystemMilestone =
+                msg.sender === "system" ||
+                ["accept", "escrow_lock", "completed", "offer_counter", "counter", "offer"].includes(msg.type || "");
               const isMe = (isSeller && msg.sender === "seller") || (!isSeller && msg.sender === "buyer");
+              const personalized = getPersonalizedMessageText(msg);
 
-              if (isSystem) {
-                const isCompleted = currentStatus === "completed";
+              if (isSystemMilestone) {
+                const isCompleted = currentStatus === "completed" || msg.type === "completed";
                 return (
                   <div
                     key={msg.id}
-                    className="mx-auto max-w-xl rounded-[16px] border border-[#e0e0e0] bg-white p-4 text-center space-y-1 my-2"
+                    className="mx-auto max-w-xl rounded-[18px] border border-[#e0e0e0] bg-white p-4 text-center space-y-1.5 my-2 shadow-[0_1px_3px_rgba(0,0,0,0.02)]"
                   >
                     <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-brand-700">
-                      <Lock className="h-3.5 w-3.5 text-brand-600" />
-                      <span>{msg.senderName}</span>
+                      {personalized.icon === "shield" ? (
+                        <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                      ) : personalized.icon === "check" ? (
+                        <CheckCircle className="h-4 w-4 text-emerald-600" />
+                      ) : personalized.icon === "x" ? (
+                        <WarningCircle className="h-4 w-4 text-rose-500" />
+                      ) : (
+                        <Lock className="h-3.5 w-3.5 text-brand-600" />
+                      )}
+                      <span>{personalized.title || msg.senderName}</span>
                       <span className="text-[10px] text-stone-400 font-normal">• {msg.timestamp}</span>
                     </div>
-                    <p className="text-xs text-stone-700 leading-relaxed">
-                      {msg.text}
+                    <p className="text-xs text-stone-700 leading-relaxed font-normal">
+                      {personalized.body}
                     </p>
                     {isCompleted && (
                       <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 border border-emerald-200">
@@ -548,17 +811,17 @@ export function TransactionChatModal({
                   className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}
                 >
                   <div className="flex items-center gap-1 text-[10px] text-stone-400 mb-1 px-1">
-                    <span className="font-medium text-stone-600">{msg.senderName}</span>
+                    <span className="font-medium text-stone-600">{isMe ? "You" : (otherPartyName || msg.senderName)}</span>
                     <span>•</span>
                     <span>{msg.timestamp}</span>
                   </div>
                   <div
-                    className={`max-w-[80%] rounded-[16px] px-4 py-2.5 text-xs leading-relaxed ${isMe
+                    className={`max-w-[80%] rounded-[18px] px-4 py-2.5 text-xs leading-relaxed ${isMe
                         ? "bg-brand-600 text-white rounded-tr-[4px]"
                         : "bg-white text-[#1d1d1f] border border-[#e0e0e0] rounded-tl-[4px]"
                       }`}
                   >
-                    {msg.text}
+                    {personalized.body}
                   </div>
                 </div>
               );

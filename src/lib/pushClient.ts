@@ -23,7 +23,11 @@ export async function subscribeUserToPush(
   }
 
   try {
-    const registration = await navigator.serviceWorker.ready;
+    let registration = await navigator.serviceWorker.getRegistration();
+    if (!registration) {
+      registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    }
+    await navigator.serviceWorker.ready;
     const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "BPmrIDovopDG3hcwNmIHn_Qa9P0AGCrDGWCCBvjYrIw7s-OPio4osnRAMeyxVsmW4nsNyXB0UHKm5nE1vVzuUSo";
     const convertedVapidKey = urlBase64ToUint8Array(vapidPublicKey);
 

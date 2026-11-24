@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState } from "react";
 import { Bell, X, ShieldCheck, CheckCircle } from "@phosphor-icons/react";

@@ -24,6 +24,7 @@ export interface PushSubscriptionRecord {
   p256dh: string;
   auth: string;
   userId?: string;
+  role?: string;
   createdAt: string;
 }
 
@@ -44,6 +45,7 @@ export async function saveSubscription(
           p256dh: keys?.p256dh || "",
           auth: keys?.auth || "",
           user_id: metadata?.userId || null,
+          role: metadata?.role || null,
         },
         { onConflict: "endpoint" }
       )
@@ -64,7 +66,7 @@ export async function getAllSubscriptions(): Promise<PushSubscriptionRecord[]> {
     const supabase = createAdminClient();
     const { data, error } = await supabase
       .from("push_subscriptions")
-      .select("id, endpoint, p256dh, auth, user_id, created_at")
+      .select("id, endpoint, p256dh, auth, user_id, role, created_at")
       .order("created_at", { ascending: false });
 
     if (error) throw error;
@@ -76,6 +78,7 @@ export async function getAllSubscriptions(): Promise<PushSubscriptionRecord[]> {
         p256dh: row.p256dh,
         auth: row.auth,
         userId: row.user_id,
+        role: row.role || undefined,
         createdAt: row.created_at,
       })) || []
     );
@@ -101,7 +104,7 @@ export async function getSubscriptionByUserId(userId: string): Promise<PushSubsc
     const supabase = createAdminClient();
     const { data, error } = await supabase
       .from("push_subscriptions")
-      .select("id, endpoint, p256dh, auth, user_id, created_at")
+      .select("id, endpoint, p256dh, auth, user_id, role, created_at")
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
       .limit(1)
@@ -115,6 +118,7 @@ export async function getSubscriptionByUserId(userId: string): Promise<PushSubsc
       p256dh: data.p256dh,
       auth: data.auth,
       userId: data.user_id,
+      role: data.role || undefined,
       createdAt: data.created_at,
     };
   } catch (err: any) {
@@ -128,7 +132,7 @@ export async function getSubscriptionsByUserId(userId: string): Promise<PushSubs
     const supabase = createAdminClient();
     const { data, error } = await supabase
       .from("push_subscriptions")
-      .select("id, endpoint, p256dh, auth, user_id, created_at")
+      .select("id, endpoint, p256dh, auth, user_id, role, created_at")
       .eq("user_id", userId)
       .order("created_at", { ascending: false });
 
@@ -140,6 +144,7 @@ export async function getSubscriptionsByUserId(userId: string): Promise<PushSubs
       p256dh: d.p256dh,
       auth: d.auth,
       userId: d.user_id,
+      role: d.role || undefined,
       createdAt: d.created_at,
     }));
   } catch (err: any) {
@@ -226,21 +231,71 @@ export async function broadcastPushNotification(payload: {
 
   if (payload.filter) {
     const { target, email, userId } = payload.filter;
-    if (target === "sellers") {
-      // When targeting sellers, we need to fetch their roles from profiles
-      // For now, fall back to all subscriptions since user_id filtering is done below
-      targets = subscriptions;
-    } else if (target === "buyers") {
-      targets = subscriptions;
-    } else if (target === "user" && userId) {
+
+    if (target === "user" && userId) {
       targets = subscriptions.filter((s) => s.userId === userId);
     } else if (target === "user" && email) {
-      // Email filtering would require joining profiles; fallback to all
-      targets = subscriptions;
+      try {
+        const supabase = createAdminClient();
+        const { data: userProfile } = await supabase
+          .from("profiles")
+          .select("id")
+          .eq("email", email)
+          .maybeSingle();
+        if (userProfile?.id) {
+          targets = subscriptions.filter((s) => s.userId === userProfile.id);
+        } else {
+          targets = [];
+        }
+      } catch (err) {
+        console.warn("Failed to filter user by email for push broadcast:", err);
+        targets = [];
+      }
+    } else if (target === "sellers") {
+      // Prefer role column on subscription; fall back to profiles join
+      const roleFiltered = subscriptions.filter(
+        (s) => s.role === "seller" || s.role === "verified_seller"
+      );
+      if (roleFiltered.length > 0) {
+        targets = roleFiltered;
+      } else {
+        try {
+          const supabase = createAdminClient();
+          const { data: sellerProfiles } = await supabase
+            .from("profiles")
+            .select("id")
+            .in("role", ["seller", "verified_seller"]);
+          const sellerIds = new Set(sellerProfiles?.map((p) => p.id) || []);
+          targets = subscriptions.filter((s) => s.userId && sellerIds.has(s.userId));
+        } catch (err) {
+          console.warn("Failed to filter sellers for push broadcast:", err);
+          targets = subscriptions;
+        }
+      }
+    } else if (target === "buyers") {
+      const roleFiltered = subscriptions.filter(
+        (s) => s.role === "buyer" || s.role === "user" || s.role === "verified_user"
+      );
+      if (roleFiltered.length > 0) {
+        targets = roleFiltered;
+      } else {
+        try {
+          const supabase = createAdminClient();
+          const { data: buyerProfiles } = await supabase
+            .from("profiles")
+            .select("id")
+            .in("role", ["buyer", "user", "verified_user"]);
+          const buyerIds = new Set(buyerProfiles?.map((p) => p.id) || []);
+          targets = subscriptions.filter((s) => s.userId && buyerIds.has(s.userId));
+        } catch (err) {
+          console.warn("Failed to filter buyers for push broadcast:", err);
+          targets = subscriptions;
+        }
+      }
     }
   }
 
-  const listToNotify = (payload.filter && payload.filter.target === "user") ? targets : (targets.length > 0 ? targets : subscriptions);
+  const listToNotify = targets.length > 0 ? targets : subscriptions;
 
   const results = await Promise.allSettled(
     listToNotify.map((subRecord) =>

@@ -156,26 +156,29 @@ export async function POST(request: NextRequest) {
       console.warn("Could not insert initial offer message:", msgErr);
     }
 
-    // Trigger push notification to the actual seller of the listing
+    // Trigger push + email notification to the actual seller of the listing
     try {
       const { data: sellerProfile } = await supabase
         .from("profiles")
-        .select("full_name")
+        .select("full_name, email")
         .eq("id", validSellerUuid)
         .maybeSingle();
 
       const pushUrl = new URL("/api/push/send", request.url).toString();
       const amountNairaFormatted = `₦${(numericAmount / 100).toLocaleString("en-NG")}`;
+      const sellerEmail = sellerProfile?.email || "";
 
       await fetch(pushUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: `New Offer on ${listing.title || listingTitle}`,
-          body: `${buyerName || buyerProfile?.full_name || "A buyer"} submitted an offer of ${amountNairaFormatted}.`,
+          title: `📦 New Offer on ${listing.title || listingTitle}`,
+          body: `${buyerName || buyerProfile?.full_name || "A buyer"} offered ${amountNairaFormatted}. Tap to review and accept or counter.`,
           url: "/dashboard/sell",
           target: "user",
           targetUserId: validSellerUuid,
+          targetUserEmail: sellerEmail,
+          sendEmail: true,
         }),
       });
     } catch (pushErr) {
@@ -303,12 +306,34 @@ export async function GET(request: NextRequest) {
           listing:listings(*),
           buyer:profiles!buyer_id(*),
           seller:profiles!seller_id(*),
-          messages:offer_messages(*)
+          messages:offer_messages(id, sender_type, sender_name, text, message_type, data, created_at)
         `)
         .eq("id", id)
+        .order("created_at", { referencedTable: "offer_messages", ascending: true })
         .maybeSingle();
       if (error) throw error;
-      return NextResponse.json({ success: true, offer: data });
+      if (!data) return NextResponse.json({ success: false, error: "Offer not found." }, { status: 404 });
+
+      const sortedMessages = [...(data.messages || [])].sort(
+        (a: any, b: any) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      );
+
+      const mappedOffer = {
+        ...data,
+        amountKobo: data.amount_kobo,
+        originalPriceKobo: data.original_price_kobo,
+        listingId: data.listing_id,
+        listingTitle: data.listing?.title || "Item",
+        listingImage: data.listing?.images?.[0] || "",
+        buyerId: data.buyer_id,
+        buyerName: data.buyer?.full_name || "Buyer",
+        buyerAvatar: data.buyer?.avatar_url || null,
+        sellerId: data.seller_id,
+        sellerName: data.seller?.full_name || "Seller",
+        messages: sortedMessages,
+      };
+
+      return NextResponse.json({ success: true, offer: mappedOffer });
     }
 
     if (userId) {
@@ -686,43 +711,80 @@ export async function PATCH(request: NextRequest) {
 
           let title: string;
           let body: string;
+          let targetUrl = actorIsSeller ? "/dashboard/buy" : "/dashboard/sell";
 
-            if (targetStatus === "countered") {
-              title = `Counter-offer from ${actorRole}`;
-              body = `${actorName} counter-offered ${counterAmount} on "${listingTitle}".`;
-            } else if (targetStatus === "accepted") {
-              title = `Offer Accepted by ${actorRole}`;
-              body = `${actorName} accepted your offer of ${counterAmount}. ${actorIsSeller ? "Buyer has been notified to fund escrow." : "Seller has been notified."}`;
-            } else if (targetStatus === "in_collection") {
-              title = "Escrow Funded";
-              body = `Buyer has locked ${counterAmount} in escrow. Physical address unlocked.`;
-            } else if (targetStatus === "completed") {
-              title = "Transaction Completed";
-              body = `Your item has been collected and payment released.`;
-            } else if (targetStatus === "cancelled") {
-              title = "Offer Cancelled";
-              body = `${actorName} cancelled the negotiation for "${listingTitle}".`;
+          if (targetStatus === "countered") {
+            if (actorIsSeller) {
+              title = `🏷️ Counter-offer from Seller`;
+              body = `${actorName} counter-offered ${counterAmount} on "${listingTitle}". Tap to accept, counter back, or decline.`;
             } else {
-              title = "Offer Status Update";
-              body = `Your offer status changed to ${targetStatus}.`;
+              title = `🏷️ Buyer Proposed Counter-offer`;
+              body = `${actorName} proposed a counter-offer of ${counterAmount} on "${listingTitle}". Review and respond.`;
             }
+          } else if (targetStatus === "accepted") {
+            if (actorIsSeller) {
+              title = `🎉 Offer Accepted by Seller!`;
+              body = `${actorName} accepted your offer of ${counterAmount} for "${listingTitle}". Tap to lock payment in protected escrow.`;
+            } else {
+              title = `🤝 Counter-offer Accepted by Buyer`;
+              body = `${actorName} accepted your counter-offer of ${counterAmount} for "${listingTitle}". Awaiting escrow payment.`;
+            }
+          } else if (targetStatus === "in_collection") {
+            if (actorIsSeller) {
+              title = `🔒 Payment Status Updated`;
+              body = `Payment of ${counterAmount} is held in escrow for "${listingTitle}".`;
+            } else {
+              title = `🔒 Payment Locked in Escrow`;
+              body = `${actorName} locked ${counterAmount} in escrow for "${listingTitle}". Handover address unlocked — prepare item.`;
+            }
+          } else if (targetStatus === "completed") {
+            if (actorIsSeller) {
+              title = `✅ Collection Handover Completed`;
+              body = `Handshake OTP verified for "${listingTitle}". Thank you for shopping on Akube9ja!`;
+            } else {
+              title = `💰 Payout Released to Wallet`;
+              body = `Handshake OTP verified for "${listingTitle}". Payout credited to your wallet.`;
+              targetUrl = "/dashboard/wallet";
+            }
+          } else if (targetStatus === "cancelled") {
+            if (actorIsSeller) {
+              title = `❌ Offer Declined by Seller`;
+              body = `${actorName} declined the negotiation for "${listingTitle}".`;
+            } else {
+              title = `❌ Offer Cancelled by Buyer`;
+              body = `${actorName} cancelled their offer on "${listingTitle}".`;
+            }
+          } else {
+            title = `Transaction Status: ${targetStatus.replace("_", " ")}`;
+            body = `Your transaction on "${listingTitle}" changed to ${targetStatus}.`;
+          }
 
-            await fetch(pushUrl, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                title,
-                body,
-                url: actorIsSeller ? "/dashboard/buy" : "/dashboard/sell",
-                target: "user",
-                targetUserId,
-              }),
-            });
+          await fetch(pushUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              title,
+              body,
+              url: targetUrl,
+              target: "user",
+              targetUserId,
+            }),
+          });
           } catch (pushErr) {
             console.warn("Failed to send push notification on status change:", pushErr);
           }
 
-          return NextResponse.json({ success: true, offer: data });
+          return NextResponse.json({
+      success: true,
+      offer: {
+        ...data,
+        amountKobo: data.amount_kobo,
+        originalPriceKobo: data.original_price_kobo,
+        listingId: data.listing_id,
+        buyerId: data.buyer_id,
+        sellerId: data.seller_id,
+      },
+    });
         } catch (err: any) {
           console.error("PATCH /api/offers error:", err);
           return NextResponse.json(
