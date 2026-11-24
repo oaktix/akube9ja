@@ -75,7 +75,7 @@ export function TransactionChatModal({
   const waitingForThem = lastActor === me;
   const hasActiveNegotiation = currentStatus === "pending" || currentStatus === "countered";
 
-  const liveAmountKobo = lastNegotiationMsg?.data?.amountKobo ?? serverOffer.counterAmountKobo ?? serverOffer.amountKobo;
+  const liveAmountKobo = lastNegotiationMsg?.data?.amountKobo ?? serverOffer.counterAmountKobo ?? serverOffer.amountKobo ?? 0;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -112,7 +112,7 @@ export function TransactionChatModal({
           .in("status", ["pending", "countered", "accepted", "escrow_funded", "in_collection"]);
 
         if (otherOffers && otherOffers.length > 0) {
-          const myAmount = serverOffer.amountKobo;
+          const myAmount = serverOffer.amountKobo ?? 0;
           const higher = otherOffers.filter((o: any) => Number(o.amount_kobo || 0) > myAmount);
           if (higher.length > 0 && !biddingBannerDismissed) {
             const maxHigher = Math.max(...higher.map((h: any) => Number(h.amount_kobo || 0)));
@@ -348,8 +348,9 @@ export function TransactionChatModal({
     }
 
     // ONE-TAP GO: Instant verification & settlement
-    const netPayout = Math.round(serverOffer.amountKobo * 0.9);
-    const commission = serverOffer.amountKobo - netPayout;
+    const safeAmountKobo = serverOffer.amountKobo ?? 0;
+    const netPayout = Math.round(safeAmountKobo * 0.9);
+    const commission = safeAmountKobo - netPayout;
 
     const successMsg: TransactionAuditMessage = {
       id: `sys-success-${Date.now()}`,

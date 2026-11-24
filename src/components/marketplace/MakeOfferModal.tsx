@@ -30,9 +30,9 @@ export function MakeOfferModal({
   const { user } = useAuth();
   const router = useRouter();
 
-  const askingPriceNaira = listing.priceKobo / 100;
+  const askingPriceNaira = (listing.priceKobo ?? 0) / 100;
   const [offerPrice, setOfferPrice] = useState(
-    Math.round(askingPriceNaira * 0.9)
+    Math.round(askingPriceNaira * 0.9) || 0
   );
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -42,7 +42,7 @@ export function MakeOfferModal({
   // Sync asking price default when listing changes or modal opens
   useEffect(() => {
     if (isOpen) {
-      setOfferPrice(Math.round((listing.priceKobo / 100) * 0.9));
+      setOfferPrice(Math.round(((listing.priceKobo ?? 0) / 100) * 0.9) || 0);
       setSubmitted(false);
       setIsSubmitting(false);
       setErrorMessage(null);

@@ -6,6 +6,9 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function formatNaira(kobo: number): string {
+  if (kobo === undefined || kobo === null || isNaN(kobo)) {
+    return "₦0";
+  }
   const naira = kobo / 100;
   return new Intl.NumberFormat("en-NG", {
     style: "currency",

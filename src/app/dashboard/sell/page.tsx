@@ -89,7 +89,7 @@ export default function SellListingsPage() {
       setIsLoading(true);
       try {
         const [liveListings, liveOffers] = await Promise.all([
-          getLiveListings(true),
+          getLiveListings(true, user?.id),
           getLiveOffers(user?.id, "seller")
         ]);
         // Sell page only shows listings owned by the current user
@@ -184,7 +184,7 @@ export default function SellListingsPage() {
         },
         async () => {
           try {
-            const updated = await getLiveListings(true);
+            const updated = await getLiveListings(true, user.id);
             // Only show listings owned by the current user
             const ownListings = (updated || []).filter((l) => l.seller.id === user.id);
             setListings(ownListings);

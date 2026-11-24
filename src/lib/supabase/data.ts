@@ -63,11 +63,14 @@ function mapDbListingToType(item: any): Listing {
   };
 }
 
-export async function getLiveListings(includeUnavailable = false): Promise<Listing[]> {
+export async function getLiveListings(includeUnavailable = false, sellerId?: string): Promise<Listing[]> {
   // Try server-side API route first in browser environment (bypasses RLS restrictions)
   if (typeof window !== "undefined") {
     try {
-      const res = await fetch("/api/listings");
+      const params = new URLSearchParams();
+      if (sellerId) params.set("sellerId", sellerId);
+      const url = `/api/listings${params.toString() ? `?${params.toString()}` : ""}`;
+      const res = await fetch(url);
       if (res.ok) {
         const json = await res.json();
         if (json.success && Array.isArray(json.listings) && json.listings.length > 0) {
@@ -89,13 +92,19 @@ export async function getLiveListings(includeUnavailable = false): Promise<Listi
 
   try {
     const supabase = createClient();
-    const { data, error } = await supabase
+    let query = supabase
       .from("listings")
       .select(`
         *,
         seller:profiles(*)
       `)
       .order("created_at", { ascending: false });
+
+    if (sellerId) {
+      query = query.eq("seller_id", sellerId);
+    }
+
+    const { data, error } = await query;
 
     if (error) {
       console.error("Supabase query error for listings:", error.message);
