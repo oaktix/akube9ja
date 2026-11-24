@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { 
   X, 
   PaperPlaneTilt, 
@@ -15,7 +16,8 @@ import {
   ArrowRight, 
   Storefront, 
   User, 
-  ShieldWarning 
+  ShieldWarning,
+  ArrowUpRight
 } from "@phosphor-icons/react";
 import { Offer, TransactionAuditMessage } from "@/lib/types";
 import { formatNaira } from "@/lib/utils";
@@ -36,6 +38,7 @@ export function TransactionChatModal({
   onClose,
   onUpdateOffer,
 }: TransactionChatModalProps) {
+  const router = useRouter();
   const [messages, setMessages] = useState<TransactionAuditMessage[]>(offer.messages || []);
   const [inputText, setInputText] = useState("");
   const [currentStatus, setCurrentStatus] = useState(offer.status);
@@ -45,6 +48,9 @@ export function TransactionChatModal({
   const [otpError, setOtpError] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [serverOffer, setServerOffer] = useState<Offer>(offer);
+  const [hasHigherBid, setHasHigherBid] = useState(false);
+  const [higherBidAmount, setHigherBidAmount] = useState<number | null>(null);
+  const [biddingBannerDismissed, setBiddingBannerDismissed] = useState(false);
 
   const otherPartyName = mode === "seller" ? offer.buyerName : offer.sellerName;
   const isSeller = mode === "seller";
@@ -93,6 +99,35 @@ export function TransactionChatModal({
 
     load();
     const interval = setInterval(load, 3000);
+
+    // Check for higher bids on the same listing (bidding indicator)
+    const checkForHigherBids = async () => {
+      try {
+        const supabase = createClient();
+        const { data: otherOffers } = await supabase
+          .from("offers")
+          .select("id, amount_kobo, status, buyer_id")
+          .eq("listing_id", offer.listingId)
+          .neq("id", offer.id)
+          .in("status", ["pending", "countered", "accepted", "escrow_funded", "in_collection"]);
+
+        if (otherOffers && otherOffers.length > 0) {
+          const myAmount = serverOffer.amountKobo;
+          const higher = otherOffers.filter((o: any) => Number(o.amount_kobo || 0) > myAmount);
+          if (higher.length > 0 && !biddingBannerDismissed) {
+            const maxHigher = Math.max(...higher.map((h: any) => Number(h.amount_kobo || 0)));
+            setHigherBidAmount(maxHigher);
+            setHasHigherBid(true);
+          }
+        }
+      } catch (e) {
+        console.warn("Failed to check for higher bids:", e);
+      }
+    };
+
+    if (mode === "buyer") {
+      checkForHigherBids();
+    }
 
     // Realtime: status / amount changes on the offer
     const supabase = createClient();
@@ -415,6 +450,39 @@ export function TransactionChatModal({
             <span className="text-[10px] text-emerald-700 font-medium shrink-0 hidden sm:inline">
               100% Protected Payment
             </span>
+          </div>
+        )}
+
+        {/* Bidding Indicator Banner — shown to buyer when another offer is higher */}
+        {mode === "buyer" && hasHigherBid && higherBidAmount !== null && !biddingBannerDismissed && (
+          <div className="bg-amber-50 border-b border-amber-200 px-5 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-amber-900">
+              <ArrowUpRight className="h-4 w-4 text-amber-600 shrink-0" />
+              <span>
+                <strong>Higher Bid Detected</strong>{" "}
+                <span className="font-mono text-amber-800">
+                  Another buyer has offered {formatNaira(higherBidAmount)} for this item.
+                </span>
+              </span>
+            </div>
+            <div className="flex items-center gap-2 sm:flex-shrink-0">
+              <button
+                onClick={() => {
+                  setBiddingBannerDismissed(true);
+                  router.push("/dashboard/buy");
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-amber-600 px-3 py-1.5 text-[10px] font-medium text-white hover:bg-amber-700 active:scale-[0.95] transition-all shrink-0"
+              >
+                <ArrowRight className="h-3 w-3" />
+                <span>View Dashboard</span>
+              </button>
+              <button
+                onClick={() => setBiddingBannerDismissed(true)}
+                className="text-[10px] text-amber-500 hover:text-amber-700 underline hover:underline shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         )}
 

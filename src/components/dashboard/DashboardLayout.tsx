@@ -29,7 +29,8 @@ import {
   Key,
   CaretDown,
   Storefront,
-  ChatCircleDots
+  ChatCircleDots,
+  CheckCircle
 } from "@phosphor-icons/react";
 import { NairaIcon } from "@/components/ui/NairaIcon";
 import { AkubeLogo } from "@/components/ui/AkubeLogo";
@@ -37,10 +38,9 @@ import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import { RequiredProfilePicture } from "@/components/ui/RequiredProfilePicture";
 import { PushNotificationPrompt } from "@/components/pwa/PushNotificationPrompt";
 import { useAuth } from "@/context/AuthContext";
-import { getLiveOffers } from "@/lib/supabase/data";
+import { getLiveNotifications, markLiveNotificationAsRead, markAllLiveNotificationsAsRead } from "@/lib/supabase/data";
 import { playNotificationSound } from "@/lib/sound";
-import { formatNaira } from "@/lib/utils";
-import { Offer } from "@/lib/types";
+import { Notification } from "@/lib/types";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -64,7 +64,8 @@ export function DashboardLayout({
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [showAvatarPopup, setShowAvatarPopup] = useState<boolean | null>(null);
   const [showPushPrompt, setShowPushPrompt] = useState<boolean | null>(null);
-  const [notifications, setNotifications] = useState<Offer[]>([]);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [unreadCount, setUnreadCount] = useState<number>(0);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const prevNotifCountRef = useRef<number>(0);
@@ -87,13 +88,14 @@ export function DashboardLayout({
   useEffect(() => {
     async function fetchNotifs() {
       try {
-        const live = await getLiveOffers(user?.id, "all");
+        const live = await getLiveNotifications(user?.id || "");
         if (live && Array.isArray(live)) {
           if (live.length > prevNotifCountRef.current && prevNotifCountRef.current > 0) {
             playNotificationSound();
           }
           prevNotifCountRef.current = live.length;
           setNotifications(live.slice(0, 10));
+          setUnreadCount(live.filter((n) => !n.read).length);
         }
       } catch (e) {
         // silent
@@ -103,6 +105,30 @@ export function DashboardLayout({
     const interval = setInterval(fetchNotifs, 4000);
     return () => clearInterval(interval);
   }, [user?.id]);
+
+  // Mark a single notification as read
+  const handleMarkAsRead = async (notificationId: string) => {
+    try {
+      await markLiveNotificationAsRead(notificationId, user?.id || "");
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n))
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+    } catch (e) {
+      // silent
+    }
+  };
+
+  // Mark all notifications as read
+  const handleMarkAllAsRead = async () => {
+    try {
+      await markAllLiveNotificationsAsRead(user?.id || "");
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      setUnreadCount(0);
+    } catch (e) {
+      // silent
+    }
+  };
 
   // Show required profile picture popup when user has no avatar
   useEffect(() => {
@@ -301,9 +327,9 @@ export function DashboardLayout({
                   title="Notifications"
                 >
                   <Bell className="h-4 w-4" />
-                  {notifications.length > 0 && (
+                  {unreadCount > 0 && (
                     <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-brand-600 px-1 text-[9px] font-bold text-white shadow-xs animate-in zoom-in-75">
-                      {notifications.length}
+                      {unreadCount}
                     </span>
                   )}
                 </button>
@@ -316,9 +342,19 @@ export function DashboardLayout({
                         <Bell weight="bold" className="h-4 w-4 text-brand-600" />
                         <span className="text-xs font-semibold text-stone-900">Live Transaction Alerts</span>
                       </div>
-                      <span className="text-[10px] font-medium text-stone-400 bg-stone-100 px-2 py-0.5 rounded-full">
-                        {notifications.length} Live
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-medium text-stone-400 bg-stone-100 px-2 py-0.5 rounded-full">
+                          {unreadCount} Unread
+                        </span>
+                        {unreadCount > 0 && (
+                          <button
+                            onClick={handleMarkAllAsRead}
+                            className="text-[10px] font-medium text-brand-600 hover:text-brand-700 underline hover:underline"
+                          >
+                            Mark all as read
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     <div className="max-h-80 overflow-y-auto divide-y divide-stone-100">
@@ -328,45 +364,57 @@ export function DashboardLayout({
                         </div>
                       ) : (
                         notifications.map((n) => {
-                          const isInCollection = n.status === "in_collection" || n.status === "escrow_funded";
-                          const isCompleted = n.status === "completed";
+                          const isUnread = !n.read;
                           return (
                             <Link
                               key={n.id}
-                              href={isInCollection ? `/collection?offer=${n.id}` : "/dashboard/sell"}
-                              onClick={() => setIsNotificationsOpen(false)}
+                              href="/dashboard/buy"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                setIsNotificationsOpen(false);
+                                if (isUnread) handleMarkAsRead(n.id);
+                              }}
                               className="flex items-start gap-3 p-3.5 hover:bg-stone-50/80 transition-colors block text-left"
                             >
-                              <div className="h-10 w-10 rounded-xl overflow-hidden bg-stone-100 border border-stone-200 shrink-0">
-                                {n.listingImage ? (
-                                  <img src={n.listingImage} alt="" className="h-full w-full object-cover" />
+                              <div className="h-10 w-10 rounded-xl overflow-hidden bg-stone-100 border border-stone-200 shrink-0 flex items-center justify-center">
+                                {n.type === "higher_bid" || n.type === "item_sold" || n.type === "offer_made" ? (
+                                  <Tag className="h-5 w-5 text-brand-600" />
+                                ) : n.type === "transaction_completed" || n.type === "escrow_funded" || n.type === "in_collection" ? (
+                                  <Lock className="h-5 w-5 text-emerald-600" />
                                 ) : (
-                                  <div className="flex h-full w-full items-center justify-center text-stone-400">
-                                    <Tag className="h-4 w-4" />
-                                  </div>
+                                  <Bell className="h-5 w-5 text-stone-500" />
                                 )}
                               </div>
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center justify-between gap-1">
                                   <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full ${
-                                    isCompleted
-                                      ? "bg-emerald-50 text-emerald-800"
-                                      : isInCollection
+                                    n.type === "item_sold"
+                                      ? "bg-rose-50 text-rose-800"
+                                      : n.type === "higher_bid"
                                       ? "bg-amber-50 text-amber-900"
-                                      : "bg-blue-50 text-blue-800"
-                                  }`}>
-                                    {n.status.replace("_", " ")}
+                                      : n.type === "transaction_completed"
+                                      ? "bg-emerald-50 text-emerald-800"
+                                      : n.type === "escrow_funded" || n.type === "in_collection"
+                                      ? "bg-blue-50 text-blue-800"
+                                      : "bg-[#f5f5f7] text-stone-700 border-[#e0e0e0]"
+                                  } border`}>
+                                    {n.type.replace("_", " ")}
                                   </span>
                                   <span className="text-[10px] text-stone-400">
                                     {new Date(n.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                                   </span>
                                 </div>
                                 <div className="text-xs font-semibold text-stone-900 truncate mt-1">
-                                  {n.listingTitle}
+                                  {n.title}
                                 </div>
                                 <div className="text-[11px] text-stone-500 mt-0.5">
-                                  {isInCollection ? "Escrow locked • Handshake OTP active" : `Offer: ${formatNaira(n.amountKobo)} by ${n.buyerName}`}
+                                  {n.body}
                                 </div>
+                                {!isUnread && (
+                                  <span className="mt-1.5 inline-flex items-center gap-1 text-[10px] text-emerald-600 font-medium">
+                                    <CheckCircle className="h-3 w-3" /> Read
+                                  </span>
+                                )}
                               </div>
                             </Link>
                           );

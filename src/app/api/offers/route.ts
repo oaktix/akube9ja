@@ -1,5 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { sendEmail } from "@/lib/delivrie";
+import {
+  broadcastPushNotification,
+  getSubscriptionByUserId,
+  sendPushToSubscription,
+} from "@/lib/pushServer";
+import { createLiveNotification } from "@/lib/supabase/data";
 
 export async function POST(request: NextRequest) {
   try {
@@ -50,6 +57,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Block new offers on listings that are already sold or unavailable
+    if (listing.status === "sold" || listing.status === "removed" || listing.status === "rejected") {
+      return NextResponse.json(
+        { success: false, error: "This item is no longer available for offers." },
+        { status: 400 }
+      );
+    }
+
     // UUID validator regex
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -62,6 +77,26 @@ export async function POST(request: NextRequest) {
     if (!validBuyerUuid) {
       return NextResponse.json(
         { success: false, error: "Invalid buyer account." },
+        { status: 400 }
+      );
+    }
+
+    // Block duplicate offers: one buyer, one active offer per listing
+    const { data: existingBuyerOffers } = await supabase
+      .from("offers")
+      .select("id, status, amount_kobo")
+      .eq("listing_id", listingId)
+      .eq("buyer_id", validBuyerUuid)
+      .in("status", ["pending", "countered", "accepted", "escrow_funded", "in_collection"]);
+
+    if (existingBuyerOffers && existingBuyerOffers.length > 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "You already have an active offer on this item. Please check your dashboard to review or update your existing offer.",
+          code: "DUPLICATE_OFFER",
+          existingOfferId: existingBuyerOffers[0].id,
+        },
         { status: 400 }
       );
     }
@@ -145,6 +180,87 @@ export async function POST(request: NextRequest) {
       });
     } catch (pushErr) {
       console.warn("Failed to trigger seller push notification:", pushErr);
+    }
+
+    // Notify other buyers with active offers on this listing about a higher bid (bidding alert)
+    try {
+      const { data: competingOffers } = await supabase
+        .from("offers")
+        .select("id, buyer_id, amount_kobo, buyer:profiles!buyer_id(full_name, email)")
+        .eq("listing_id", listingId)
+        .neq("buyer_id", validBuyerUuid)
+        .in("status", ["pending", "countered", "accepted", "escrow_funded", "in_collection"]);
+
+      if (competingOffers && competingOffers.length > 0) {
+        const newAmountNaira = (numericAmount / 100).toLocaleString("en-NG");
+        const listingTitle = listing.title || "this item";
+
+        await Promise.all(
+          competingOffers.map(async (competingOffer: any) => {
+            const isHigherBid = numericAmount > Number(competingOffer.amount_kobo || 0);
+            const buyerProfile = competingOffer.buyer as any;
+
+            if (isHigherBid && buyerProfile) {
+              const buyerUserId = competingOffer.buyer_id;
+              const buyerEmail = buyerProfile.email || "";
+
+              // In-app notification
+              await createLiveNotification({
+                userId: buyerUserId,
+                type: "higher_bid",
+                title: "Higher Bid on Your Offer",
+                body: `Another buyer has offered ${newAmountNaira} for "${listingTitle}", higher than your ₦${(Number(competingOffer.amount_kobo) / 100).toLocaleString("en-NG")}.`,
+                data: {
+                  listingId,
+                  listingTitle,
+                  newAmountKobo: numericAmount,
+                  existingOfferId: competingOffer.id,
+                  offerId: offerData.id,
+                },
+              });
+
+              // Push notification
+              try {
+                const sub = await getSubscriptionByUserId(buyerUserId);
+                if (sub) {
+                  await sendPushToSubscription(
+                    {
+                      endpoint: sub.endpoint,
+                      keys: { p256dh: sub.p256dh, auth: sub.auth },
+                    } as unknown as import("web-push").PushSubscription,
+                    {
+                      title: "Higher Bid on Your Offer",
+                      body: `Another buyer bid ${newAmountNaira} for "${listingTitle}". Check your dashboard to increase your offer.`,
+                      url: "/dashboard/buy",
+                    }
+                  );
+                }
+              } catch (pushErr) {
+                console.warn("Failed to send higher-bid push:", pushErr);
+              }
+
+              // Email notification
+              if (buyerEmail) {
+                try {
+                  await fetch(new URL("/api/email/send", request.url).toString(), {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      to: buyerEmail,
+                      subject: `Higher Bid on "${listingTitle}"`,
+                      text: `Another buyer has offered ${newAmountNaira} for "${listingTitle}", higher than your offer. Log in to your dashboard to revise your bid.`,
+                    }),
+                  });
+                } catch (emailErr) {
+                  console.warn("Failed to send higher-bid email:", emailErr);
+                }
+              }
+            }
+          })
+        );
+      }
+    } catch (bidErr) {
+      console.warn("Failed to process higher-bid notifications:", bidErr);
     }
 
     return NextResponse.json({
@@ -260,6 +376,15 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: "Forbidden: you are not a participant in this offer." },
         { status: 403 }
+      );
+    }
+
+    // Block updates to offers already in a terminal state (completed/rejected/cancelled/expired/withdrawn)
+    const TERMINAL_OFFER_STATUSES = ["completed", "rejected", "cancelled", "expired", "withdrawn"];
+    if (TERMINAL_OFFER_STATUSES.includes(existingOffer.status)) {
+      return NextResponse.json(
+        { success: false, error: "This offer has already been finalized and cannot be updated." },
+        { status: 400 }
       );
     }
 
@@ -441,7 +566,7 @@ export async function PATCH(request: NextRequest) {
         // Reject all other pending/countered offers on this listing
         const { data: competingOffers } = await supabase
           .from("offers")
-          .select("id, buyer_id, buyer:profiles(full_name)")
+          .select("id, buyer_id, amount_kobo, buyer:profiles(full_name)")
           .eq("listing_id", data.listing_id)
           .neq("id", id)
           .in("status", ["pending", "countered"]);
@@ -454,27 +579,73 @@ export async function PATCH(request: NextRequest) {
             .update({ status: "cancelled", updated_at: new Date().toISOString() })
             .in("id", competingIds);
 
-          // Notify each competing buyer that the item is no longer negotiable
-          const pushUrl = new URL("/api/push/send", request.url).toString();
-          const amountNairaFormatted = `₦${(data.amount_kobo / 100).toLocaleString("en-NG")}`;
           const listingTitle = (existingOffer.listing as any)?.title || "this item";
+          const soldAmountNaira = `₦${(Number(data.amount_kobo || 0) / 100).toLocaleString("en-NG")}`;
+          const itemSold = status === "completed";
+          const statusText = itemSold ? "sold" : "reserved by another buyer";
 
           await Promise.all(
             competingOffers.map(async (o) => {
+              const buyerId = o.buyer_id;
+              const buyerProfile = (o as any).buyer as any;
+              const buyerName = buyerProfile?.full_name || "Buyer";
+              const buyerEmail = buyerProfile?.email || "";
+
+              // 1) In-app notification (item-sold status report)
               try {
-                await fetch(pushUrl, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    title: "Item No Longer Available for Negotiation",
-                    body: `The item "${listingTitle}" has been ${status === "accepted" ? "reserved by another buyer" : "sold"}. Your offer has been closed.`,
-                    url: "/dashboard/buy",
-                    target: "user",
-                    targetUserId: o.buyer_id,
-                  }),
+                await createLiveNotification({
+                  userId: buyerId,
+                  type: "item_sold",
+                  title: "Item Sold - Offer Closed",
+                  body: `The item "${listingTitle}" has been ${statusText} for ${soldAmountNaira}. Your offer (₦${(Number(o.amount_kobo || 0) / 100).toLocaleString("en-NG")}) has been cancelled.`,
+                  data: {
+                    listingId: data.listing_id,
+                    listingTitle,
+                    status,
+                    soldAmountKobo: data.amount_kobo,
+                    cancelledOfferId: o.id,
+                    completedOfferId: id,
+                  },
                 });
-              } catch (err) {
-                console.warn(`Failed to notify buyer ${o.buyer_id}:`, err);
+              } catch (notifErr) {
+                console.warn(`Failed to create in-app notification for buyer ${buyerId}:`, notifErr);
+              }
+
+              // 2) Push notification
+              try {
+                const sub = await getSubscriptionByUserId(buyerId);
+                if (sub) {
+                  await sendPushToSubscription(
+                    {
+                      endpoint: sub.endpoint,
+                      keys: { p256dh: sub.p256dh, auth: sub.auth },
+                    } as unknown as import("web-push").PushSubscription,
+                    {
+                      title: "Item Sold - Offer Closed",
+                      body: `The item "${listingTitle}" has been ${statusText}. Your offer has been closed. Check your dashboard.`,
+                      url: "/dashboard/buy",
+                    }
+                  );
+                }
+              } catch (pushErr) {
+                console.warn(`Failed to send item-sold push to buyer ${buyerId}:`, pushErr);
+              }
+
+              // 3) Email notification
+              if (buyerEmail) {
+                try {
+                  await fetch(new URL("/api/email/send", request.url).toString(), {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      to: buyerEmail,
+                      subject: `Item Sold: "${listingTitle}"`,
+                      text: `Hello ${buyerName},\n\nThe item "${listingTitle}" has been ${statusText} for ${soldAmountNaira}. Your offer of ₦${(Number(o.amount_kobo || 0) / 100).toLocaleString("en-NG")} has been cancelled.\n\nYou can view other available items on the marketplace.\n\nAkube9ja Team`,
+                    }),
+                  });
+                } catch (emailErr) {
+                  console.warn(`Failed to send item-sold email to buyer ${buyerId}:`, emailErr);
+                }
               }
             })
           );

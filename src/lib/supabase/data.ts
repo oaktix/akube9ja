@@ -1,5 +1,6 @@
 import { createClient } from "./client";
-import { Listing, Offer, TransactionAuditMessage } from "@/lib/types";
+import { createAdminClient } from "./admin";
+import { Listing, Offer, TransactionAuditMessage, Notification } from "@/lib/types";
 
 // Helper: Check if Supabase credentials are configured
 export function isSupabaseConfigured(): boolean {
@@ -17,6 +18,13 @@ export function isSupabaseConfigured(): boolean {
 // ============================================================================
 // 1. LISTINGS SERVICE (Strict Live Supabase Source of Truth - No Mock Fallbacks)
 // ============================================================================
+
+// Listings that are no longer available for purchase or new offers
+const UNAVAILABLE_LISTING_STATUSES = ["deleted", "sold", "removed", "rejected", "draft"];
+
+function isListingAvailable(status: string): boolean {
+  return !UNAVAILABLE_LISTING_STATUSES.includes(status);
+}
 
 function mapDbListingToType(item: any): Listing {
   return {
@@ -63,7 +71,7 @@ export async function getLiveListings(): Promise<Listing[]> {
       if (res.ok) {
         const json = await res.json();
         if (json.success && Array.isArray(json.listings) && json.listings.length > 0) {
-          return json.listings.filter((l: any) => l.status !== "deleted").map(mapDbListingToType);
+          return json.listings.filter((l: any) => isListingAvailable(l.status)).map(mapDbListingToType);
         }
       }
     } catch (e) {
@@ -92,7 +100,7 @@ export async function getLiveListings(): Promise<Listing[]> {
     }
 
     if (data && data.length > 0) {
-      return data.map(mapDbListingToType);
+      return data.filter((l: any) => isListingAvailable(l.status)).map(mapDbListingToType);
     }
 
     return [];
@@ -652,6 +660,174 @@ export async function updateLiveProfile(userId: string, profileData: any) {
     return { success: true, data: data.profile };
   } catch (err: any) {
     console.error("Error updating profile via API:", err);
+    return { success: false, error: err?.message };
+  }
+}
+
+// ============================================================================
+// 5. NOTIFICATIONS SERVICE (In-app notifications)
+// ============================================================================
+
+function mapDbNotificationToType(item: any): Notification {
+  return {
+    id: item.id,
+    userId: item.user_id,
+    type: item.type,
+    title: item.title,
+    body: item.body,
+    data: item.data || {},
+    read: item.read ?? false,
+    createdAt: item.created_at,
+  };
+}
+
+export async function createLiveNotification(params: {
+  userId: string;
+  type: Notification["type"];
+  title: string;
+  body: string;
+  data?: Record<string, any>;
+}): Promise<{ success: boolean; notification?: Notification; error?: string }> {
+  // Use server API route first in browser environment
+  if (typeof window !== "undefined") {
+    try {
+      const res = await fetch("/api/notifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(params),
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.notification) {
+        return { success: true, notification: data.notification };
+      }
+    } catch (e) {
+      console.warn("Client POST /api/notifications failed, falling back to direct Supabase insert:", e);
+    }
+  }
+
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: "Database not connected." };
+  }
+
+  try {
+    const supabase = createAdminClient();
+    const { data, error } = await supabase
+      .from("notifications")
+      .insert({
+        user_id: params.userId,
+        type: params.type,
+        title: params.title,
+        body: params.body,
+        data: params.data || {},
+        read: false,
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+    return { success: true, notification: mapDbNotificationToType(data) };
+  } catch (err: any) {
+    console.error("Error creating notification:", err);
+    return { success: false, error: err?.message };
+  }
+}
+
+export async function getLiveNotifications(userId: string): Promise<Notification[]> {
+  if (!isSupabaseConfigured()) return [];
+
+  try {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("notifications")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(50);
+
+    if (error) {
+      console.error("Error fetching notifications:", error.message);
+      return [];
+    }
+
+    if (!data || data.length === 0) return [];
+
+    return data.map(mapDbNotificationToType);
+  } catch (err: any) {
+    console.error("Error fetching notifications:", err);
+    return [];
+  }
+}
+
+export async function markLiveNotificationAsRead(notificationId: string, userId: string): Promise<{ success: boolean; error?: string }> {
+  if (typeof window !== "undefined") {
+    try {
+      const res = await fetch(`/api/notifications/${notificationId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ read: true, userId }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        return { success: true };
+      }
+    } catch (e) {
+      console.warn("Client PATCH /api/notifications failed:", e);
+    }
+  }
+
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: "Database not connected." };
+  }
+
+  try {
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("notifications")
+      .update({ read: true })
+      .eq("id", notificationId)
+      .eq("user_id", userId);
+
+    if (error) throw error;
+    return { success: true };
+  } catch (err: any) {
+    console.error("Error marking notification as read:", err);
+    return { success: false, error: err?.message };
+  }
+}
+
+export async function markAllLiveNotificationsAsRead(userId: string): Promise<{ success: boolean; error?: string }> {
+  if (typeof window !== "undefined") {
+    try {
+      const res = await fetch("/api/notifications/mark-all-read", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        return { success: true };
+      }
+    } catch (e) {
+      console.warn("Client POST /api/notifications/mark-all-read failed:", e);
+    }
+  }
+
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: "Database not connected." };
+  }
+
+  try {
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("notifications")
+      .update({ read: true })
+      .eq("user_id", userId)
+      .eq("read", false);
+
+    if (error) throw error;
+    return { success: true };
+  } catch (err: any) {
+    console.error("Error marking all notifications as read:", err);
     return { success: false, error: err?.message };
   }
 }

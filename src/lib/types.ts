@@ -180,3 +180,27 @@ export interface DisputeRecord {
   status: "opened" | "under_review" | "resolved_buyer" | "resolved_seller";
   openedAt: string;
 }
+
+export type NotificationType =
+  | "offer_made"
+  | "offer_accepted"
+  | "offer_countered"
+  | "offer_rejected"
+  | "offer_cancelled"
+  | "higher_bid"
+  | "item_sold"
+  | "escrow_funded"
+  | "in_collection"
+  | "transaction_completed"
+  | "system_message";
+
+export interface Notification {
+  id: string;
+  userId: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  data: Record<string, any>;
+  read: boolean;
+  createdAt: string;
+}

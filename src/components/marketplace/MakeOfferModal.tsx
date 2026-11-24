@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { X, ShieldCheck, Tag, ArrowRight, CircleNotch, WarningCircle, Lock } from "@phosphor-icons/react";
+import { X, ShieldCheck, Tag, ArrowRight, CircleNotch, WarningCircle, Lock, Storefront } from "@phosphor-icons/react";
 import { Listing } from "@/lib/types";
 import { formatNaira } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
@@ -37,6 +37,7 @@ export function MakeOfferModal({
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [showDuplicatePrompt, setShowDuplicatePrompt] = useState(false);
 
   // Sync asking price default when listing changes or modal opens
   useEffect(() => {
@@ -131,6 +132,11 @@ export function MakeOfferModal({
       const data = await res.json();
 
       if (!res.ok || !data.success) {
+        if (data.code === "DUPLICATE_OFFER") {
+          setIsSubmitting(false);
+          setShowDuplicatePrompt(true);
+          return;
+        }
         setErrorMessage(data.error || "Failed to submit offer to database.");
         setIsSubmitting(false);
         return;
@@ -169,6 +175,41 @@ export function MakeOfferModal({
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {/* Duplicate Offer Prompt — shown when a buyer already has an active offer on this listing */}
+        {showDuplicatePrompt && (
+          <div className="p-8 text-center space-y-4">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-50 border border-amber-200 text-amber-700">
+              <Storefront className="h-7 w-7" />
+            </div>
+            <div className="space-y-1">
+              <h4 className="text-lg font-semibold text-[#1d1d1f] tracking-tight">
+                You Already Have an Offer on This Item
+              </h4>
+              <p className="text-xs text-stone-500 max-w-sm mx-auto leading-relaxed">
+                You can only have one active offer per listing. Please check your dashboard to review, update, or withdraw your existing offer.
+              </p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Link
+                href="/dashboard/buy"
+                className="w-full inline-block rounded-full bg-brand-600 py-3.5 text-[15px] font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all"
+              >
+                <ArrowRight className="h-4 w-4 ml-2" />
+                Go to Your Offers Dashboard
+              </Link>
+              <button
+                onClick={() => {
+                  setShowDuplicatePrompt(false);
+                  onClose();
+                }}
+                className="w-full rounded-full border border-[#d2d2d7] bg-white py-3 text-[14px] font-medium text-[#1d1d1f] hover:border-stone-400 active:scale-[0.95] transition-all"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
 
         {submitted ? (
           <div className="p-8 text-center space-y-3">
