@@ -194,7 +194,10 @@ export async function sendPushToUser(
   }
 ) {
   const userSubs = await getSubscriptionsByUserId(userId);
-  if (!userSubs || userSubs.length === 0) return { total: 0, sent: 0, failed: 0 };
+  if (!userSubs || userSubs.length === 0) {
+    console.info(`[PushServer] No active push subscription found for user: ${userId}`);
+    return { total: 0, sent: 0, failed: 0 };
+  }
 
   const results = await Promise.allSettled(
     userSubs.map((subRecord) =>
@@ -208,10 +211,14 @@ export async function sendPushToUser(
     )
   );
 
+  const sent = results.filter((r) => r.status === "fulfilled").length;
+  const failed = results.filter((r) => r.status === "rejected").length;
+  console.info(`[PushServer] Sent push to user ${userId} (${userSubs.length} device(s)): "${payload.title}" -> ${sent} delivered, ${failed} failed`);
+
   return {
     total: userSubs.length,
-    sent: results.filter((r) => r.status === "fulfilled").length,
-    failed: results.filter((r) => r.status === "rejected").length,
+    sent,
+    failed,
   };
 }
 
@@ -252,50 +259,48 @@ export async function broadcastPushNotification(payload: {
         targets = [];
       }
     } else if (target === "sellers") {
-      // Prefer role column on subscription; fall back to profiles join
-      const roleFiltered = subscriptions.filter(
-        (s) => s.role === "seller" || s.role === "verified_seller"
-      );
-      if (roleFiltered.length > 0) {
-        targets = roleFiltered;
-      } else {
-        try {
-          const supabase = createAdminClient();
-          const { data: sellerProfiles } = await supabase
-            .from("profiles")
-            .select("id")
-            .in("role", ["seller", "verified_seller"]);
-          const sellerIds = new Set(sellerProfiles?.map((p) => p.id) || []);
-          targets = subscriptions.filter((s) => s.userId && sellerIds.has(s.userId));
-        } catch (err) {
-          console.warn("Failed to filter sellers for push broadcast:", err);
-          targets = subscriptions;
-        }
+      try {
+        const supabase = createAdminClient();
+        const [{ data: listings }, { data: sellerProfiles }] = await Promise.all([
+          supabase.from("listings").select("seller_id"),
+          supabase.from("profiles").select("id").in("role", ["seller", "verified_seller"]),
+        ]);
+        const sellerIds = new Set([
+          ...(listings?.map((l) => l.seller_id) || []),
+          ...(sellerProfiles?.map((p) => p.id) || []),
+        ].filter(Boolean));
+        targets = subscriptions.filter(
+          (s) => (s.userId && sellerIds.has(s.userId)) || s.role === "seller" || s.role === "verified_seller"
+        );
+      } catch (err) {
+        console.warn("Failed to filter sellers for push broadcast:", err);
+        targets = [];
       }
     } else if (target === "buyers") {
-      const roleFiltered = subscriptions.filter(
-        (s) => s.role === "buyer" || s.role === "user" || s.role === "verified_user"
-      );
-      if (roleFiltered.length > 0) {
-        targets = roleFiltered;
-      } else {
-        try {
-          const supabase = createAdminClient();
-          const { data: buyerProfiles } = await supabase
-            .from("profiles")
-            .select("id")
-            .in("role", ["buyer", "user", "verified_user"]);
-          const buyerIds = new Set(buyerProfiles?.map((p) => p.id) || []);
-          targets = subscriptions.filter((s) => s.userId && buyerIds.has(s.userId));
-        } catch (err) {
-          console.warn("Failed to filter buyers for push broadcast:", err);
-          targets = subscriptions;
-        }
+      try {
+        const supabase = createAdminClient();
+        const [{ data: offers }, { data: buyerProfiles }] = await Promise.all([
+          supabase.from("offers").select("buyer_id"),
+          supabase.from("profiles").select("id").in("role", ["buyer", "user", "verified_user"]),
+        ]);
+        const buyerIds = new Set([
+          ...(offers?.map((o) => o.buyer_id) || []),
+          ...(buyerProfiles?.map((p) => p.id) || []),
+        ].filter(Boolean));
+        targets = subscriptions.filter(
+          (s) => (s.userId && buyerIds.has(s.userId)) || s.role === "buyer" || s.role === "user" || s.role === "verified_user"
+        );
+      } catch (err) {
+        console.warn("Failed to filter buyers for push broadcast:", err);
+        targets = [];
       }
     }
   }
 
-  const listToNotify = targets.length > 0 ? targets : subscriptions;
+  // CRITICAL FIX: If a specific filter (user, sellers, buyers) was requested, ONLY send to targets! NEVER fallback to all subscriptions!
+  const listToNotify = (payload.filter && (payload.filter.target === "user" || payload.filter.target === "sellers" || payload.filter.target === "buyers"))
+    ? targets
+    : (targets.length > 0 ? targets : subscriptions);
 
   const results = await Promise.allSettled(
     listToNotify.map((subRecord) =>

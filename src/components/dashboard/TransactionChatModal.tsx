@@ -533,7 +533,7 @@ export function TransactionChatModal({
   const handleFundEscrow = async () => {
     setIsProcessing(true);
     // ONE-TAP GO: Instant escrow deposit
-    const generatedOtp = "892104";
+    const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
     const escrowMsg: TransactionAuditMessage = {
       id: `sys-escrow-${Date.now()}`,
       sender: "system",
@@ -581,7 +581,7 @@ export function TransactionChatModal({
     e.preventDefault();
     setOtpError("");
 
-    const expectedOtp = serverOffer.otpCode || "892104";
+    const expectedOtp = serverOffer.otpCode || "";
     if (enteredOtp.trim() !== expectedOtp) {
       setOtpError(`Invalid OTP. Expected 6 digits from buyer.`);
       return;

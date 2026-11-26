@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { sendPushToUser } from "@/lib/pushServer";
 
 export async function POST(request: NextRequest) {
   try {
@@ -198,26 +199,19 @@ export async function POST(request: NextRequest) {
 
         await supabase
           .from("offers")
-          .update({ status: "rejected", updated_at: new Date().toISOString() })
+          .update({ status: "cancelled", updated_at: new Date().toISOString() })
           .in("id", otherOfferIds);
 
         // Notify each rejected buyer
-        const pushUrl = new URL("/api/push/send", request.url).toString();
         const amountNairaFormatted = `₦${(numericAmount / 100).toLocaleString("en-NG")}`;
 
         await Promise.all(
           otherOffers.map(async (o) => {
             try {
-              await fetch(pushUrl, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  title: "Item No Longer Available",
-                  body: `The item you were negotiating on has been purchased by another buyer for ${amountNairaFormatted}. Your offer has been closed.`,
-                  url: "/dashboard/buy",
-                  target: "user",
-                  targetUserId: o.buyer_id,
-                }),
+              await sendPushToUser(o.buyer_id, {
+                title: "Item No Longer Available",
+                body: `The item you were negotiating on has been purchased by another buyer for ${amountNairaFormatted}. Your offer has been closed.`,
+                url: "/dashboard/buy",
               });
             } catch (err) {
               console.warn(`Failed to notify buyer ${o.buyer_id}:`, err);
@@ -231,17 +225,10 @@ export async function POST(request: NextRequest) {
 
     // 10. Trigger push notification to seller
     try {
-      const pushUrl = new URL("/api/push/send", request.url).toString();
-      await fetch(pushUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: `Escrow Payment Secured!`,
-          body: `Payment of ₦${(numericAmount / 100).toLocaleString("en-NG")} has been locked in escrow. Prepare item for physical handover.`,
-          url: "/dashboard/sell",
-          target: "user",
-          targetUserId: validSellerUuid,
-        }),
+      await sendPushToUser(validSellerUuid, {
+        title: "🔒 Escrow Payment Secured!",
+        body: `Payment of ₦${(numericAmount / 100).toLocaleString("en-NG")} has been locked in escrow. Handover address unlocked — prepare item.`,
+        url: "/dashboard/sell",
       });
     } catch (pushErr) {
       console.warn("Failed to trigger seller escrow push notification:", pushErr);

@@ -21,8 +21,11 @@ import { formatNaira } from "@/lib/utils";
 import { Offer } from "@/lib/types";
 import { TransactionChatModal } from "@/components/dashboard/TransactionChatModal";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Pagination } from "@/components/ui/Pagination";
 import { getLiveOffers, isSupabaseConfigured } from "@/lib/supabase/data";
 import { createClient } from "@/lib/supabase/client";
+
+const PAGE_SIZE = 10;
 
 export default function BuyPurchasesPage() {
   const { user } = useAuth();
@@ -31,6 +34,7 @@ export default function BuyPurchasesPage() {
   const [selectedOfferForChat, setSelectedOfferForChat] = useState<Offer | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     async function loadOffers() {
@@ -92,6 +96,10 @@ export default function BuyPurchasesPage() {
     };
   }, [user?.id]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter]);
+
   const filteredPurchases = offers.filter((offer) => {
     const matchesSearch =
       offer.listingTitle.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -104,6 +112,9 @@ export default function BuyPurchasesPage() {
 
     return matchesSearch && matchesStatus;
   });
+
+  const totalPages = Math.ceil(filteredPurchases.length / PAGE_SIZE) || 1;
+  const paginatedPurchases = filteredPurchases.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   return (
     <DashboardLayout
@@ -211,17 +222,19 @@ export default function BuyPurchasesPage() {
               onClick: () => {
                 setSearchQuery("");
                 setStatusFilter("all");
+                setCurrentPage(1);
               },
             }}
           />
         ) : (
-          filteredPurchases.map((offer) => {
-            const isInCollection = offer.status === "in_collection" || offer.status === "escrow_funded";
-            return (
-              <div
-                key={offer.id}
-                className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 hover:border-stone-400 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
+          <>
+            {paginatedPurchases.map((offer) => {
+              const isInCollection = offer.status === "in_collection" || offer.status === "escrow_funded";
+              return (
+                <div
+                  key={offer.id}
+                  className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 hover:border-stone-400 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
                 <div className="flex items-start gap-4 min-w-0">
                   <img
                     src={offer.listingImage}
@@ -242,7 +255,7 @@ export default function BuyPurchasesPage() {
                       {isInCollection && (
                         <span className="flex items-center gap-1 rounded-full bg-[#1d1d1f] px-2.5 py-0.5 text-[10px] font-mono font-medium text-white">
                           <Key className="h-3 w-3 text-amber-400" />
-                          OTP: {offer.otpCode || "892104"}
+                          OTP: {offer.otpCode}
                         </span>
                       )}
                     </div>
@@ -281,7 +294,13 @@ export default function BuyPurchasesPage() {
                 </div>
               </div>
             );
-          })
+          })}
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={setCurrentPage}
+            />
+          </>
         )}
       </div>
     </DashboardLayout>

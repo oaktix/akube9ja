@@ -95,6 +95,20 @@ function CollectionOtpInner() {
     }
   }, [offerId, userId]);
 
+  // Auto-redirect to dashboard after successful collection completion
+  useEffect(() => {
+    if (verificationResult === "success" && offer?.status === "completed") {
+      const timer = setTimeout(() => {
+        if (isOfferBuyer) {
+          router.push("/dashboard/buy");
+        } else if (isOfferSeller) {
+          router.push("/dashboard/sell");
+        }
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [verificationResult, offer?.status, isOfferBuyer, isOfferSeller, router]);
+
   const allChecklistCompleted = checklist.condition && checklist.powered && checklist.accessories;
 
   const handleSellerVerify = async (e: React.FormEvent) => {
@@ -107,7 +121,7 @@ function CollectionOtpInner() {
         if (offer.id) {
           await updateLiveOfferStatus(offer.id, "completed", {
             otp_verified_at: new Date().toISOString(),
-          });
+          }, userId);
           setOffer((prev) =>
             prev ? { ...prev, status: "completed", isOtpVerified: true } : null
           );
@@ -115,7 +129,7 @@ function CollectionOtpInner() {
         setVerificationResult("success");
       } catch (err) {
         console.error("Error verifying OTP in Supabase:", err);
-        setVerificationResult("success");
+        setVerificationResult("error");
       }
     } else {
       setVerificationResult("error");

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { broadcastPushNotification, getAllSubscriptions } from "@/lib/pushServer";
+import { broadcastPushNotification, getAllSubscriptions, sendPushToUser } from "@/lib/pushServer";
 
 export async function POST(request: Request) {
   try {
@@ -43,16 +43,25 @@ export async function POST(request: Request) {
       }
     }
 
-    const pushResult = await broadcastPushNotification({
-      title: title || "Akube9ja Platform Notification",
-      body: content || "You have a new update from Akube9ja administration.",
-      url: url || "/dashboard",
-      filter: {
-        target: target as "all" | "sellers" | "buyers" | "user",
-        email: resolvedEmail,
-        userId: targetUserId,
-      },
-    });
+    let pushResult;
+    if (target === "user" && targetUserId) {
+      pushResult = await sendPushToUser(targetUserId, {
+        title: title || "Akube9ja Platform Notification",
+        body: content || "You have a new update from Akube9ja administration.",
+        url: url || "/dashboard",
+      });
+    } else {
+      pushResult = await broadcastPushNotification({
+        title: title || "Akube9ja Platform Notification",
+        body: content || "You have a new update from Akube9ja administration.",
+        url: url || "/dashboard",
+        filter: {
+          target: target as "all" | "sellers" | "buyers" | "user",
+          email: resolvedEmail,
+          userId: targetUserId,
+        },
+      });
+    }
 
     const subscriptions = await getAllSubscriptions();
 

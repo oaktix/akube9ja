@@ -38,10 +38,13 @@ import { TransactionChatModal } from "@/components/dashboard/TransactionChatModa
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TextViolationAlert, WatermarkViolationCard } from "@/components/dashboard/AiListingGuard";
 import { DeleteListingModal } from "@/components/dashboard/DeleteListingModal";
+import { Pagination } from "@/components/ui/Pagination";
 import { getLiveListings, saveLiveListing, getLiveOffers, isSupabaseConfigured } from "@/lib/supabase/data";
 import { createClient } from "@/lib/supabase/client";
 import { playNotificationSound } from "@/lib/sound";
 import { compressImageFile } from "@/lib/utils";
+
+const PAGE_SIZE = 10;
 
 export default function SellListingsPage() {
   const { user } = useAuth();
@@ -62,6 +65,7 @@ export default function SellListingsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedProductFilter, setSelectedProductFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [currentPage, setCurrentPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
 
   // Form state for editing/adding listing
@@ -121,7 +125,7 @@ export default function SellListingsPage() {
     const pollInterval = setInterval(async () => {
       try {
         const [liveListings, liveOffers] = await Promise.all([
-          getLiveListings(),
+          getLiveListings(true, user?.id),
           getLiveOffers(user?.id, "seller"),
         ]);
         if (liveListings) setListings(liveListings);
@@ -565,6 +569,10 @@ export default function SellListingsPage() {
   };
 
   // Filter offers based on search and product
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedProductFilter, statusFilter]);
+
   const filteredOffers = offers.filter((offer) => {
     const matchesSearch =
       offer.listingTitle.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -579,6 +587,9 @@ export default function SellListingsPage() {
 
     return matchesSearch && matchesProduct && matchesStatus;
   });
+
+  const totalPages = Math.ceil(filteredOffers.length / PAGE_SIZE) || 1;
+  const paginatedOffers = filteredOffers.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   return (
     <DashboardLayout
@@ -747,7 +758,11 @@ export default function SellListingsPage() {
                       </Link>
                       <button
                         onClick={() => openEditModal(item)}
-                        className="flex items-center gap-1 rounded-full bg-[#1d1d1f] px-4 py-1.5 text-xs font-medium text-white hover:bg-black active:scale-[0.95] transition-all"
+                        disabled={item.status === "sold"}
+                        className={`flex items-center gap-1 rounded-full px-4 py-1.5 text-xs font-medium active:scale-[0.95] transition-all ${item.status === "sold"
+                          ? "bg-stone-200 text-stone-400 cursor-not-allowed"
+                          : "bg-[#1d1d1f] text-white hover:bg-black"
+                        }`}
                       >
                         <PencilSimple weight="bold" className="h-3.5 w-3.5" />
                         <span>Edit</span>
@@ -755,8 +770,12 @@ export default function SellListingsPage() {
                       <button
                         type="button"
                         onClick={() => handleDeleteListing(item)}
+                        disabled={item.status === "sold"}
                         title="Delete listing"
-                        className="flex items-center justify-center rounded-full p-2 text-stone-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-100 active:scale-[0.95] transition-all"
+                        className={`flex items-center justify-center rounded-full p-2 text-xs font-medium active:scale-[0.95] transition-all ${item.status === "sold"
+                          ? "text-stone-400 bg-stone-100 border-stone-200 cursor-not-allowed"
+                          : "text-stone-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-100"
+                        }`}
                       >
                         <Trash weight="bold" className="h-3.5 w-3.5" />
                       </button>
@@ -841,11 +860,13 @@ export default function SellListingsPage() {
                     setSearchQuery("");
                     setSelectedProductFilter("all");
                     setStatusFilter("all");
+                    setCurrentPage(1);
                   },
                 }}
               />
             ) : (
-              filteredOffers.map((offer) => (
+              <>
+                {paginatedOffers.map((offer) => (
                 <div
                   key={offer.id}
                   className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 hover:border-stone-400 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -907,7 +928,13 @@ export default function SellListingsPage() {
                     </button>
                   </div>
                 </div>
-              ))
+              ))}
+                <Pagination
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  onPageChange={setCurrentPage}
+                />
+              </>
             )}
           </div>
         </div>

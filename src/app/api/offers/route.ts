@@ -5,6 +5,7 @@ import {
   broadcastPushNotification,
   getSubscriptionByUserId,
   sendPushToSubscription,
+  sendPushToUser,
 } from "@/lib/pushServer";
 import { createLiveNotification } from "@/lib/supabase/data";
 
@@ -156,7 +157,7 @@ export async function POST(request: NextRequest) {
       console.warn("Could not insert initial offer message:", msgErr);
     }
 
-    // Trigger push + email notification to the actual seller of the listing
+    // Trigger role-aware push + email notification to the actual seller of the listing
     try {
       const { data: sellerProfile } = await supabase
         .from("profiles")
@@ -164,23 +165,46 @@ export async function POST(request: NextRequest) {
         .eq("id", validSellerUuid)
         .maybeSingle();
 
-      const pushUrl = new URL("/api/push/send", request.url).toString();
       const amountNairaFormatted = `₦${(numericAmount / 100).toLocaleString("en-NG")}`;
       const sellerEmail = sellerProfile?.email || "";
 
-      await fetch(pushUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: `📦 New Offer on ${listing.title || listingTitle}`,
-          body: `${buyerName || buyerProfile?.full_name || "A buyer"} offered ${amountNairaFormatted}. Tap to review and accept or counter.`,
-          url: "/dashboard/sell",
-          target: "user",
-          targetUserId: validSellerUuid,
-          targetUserEmail: sellerEmail,
-          sendEmail: true,
-        }),
+      // 1) Direct in-process Web Push Notification
+      await sendPushToUser(validSellerUuid, {
+        title: `📦 New Offer on ${listing.title || listingTitle}`,
+        body: `${buyerName || buyerProfile?.full_name || "A buyer"} offered ${amountNairaFormatted}. Tap to review, accept, or counter.`,
+        url: "/dashboard/sell",
       });
+
+      // 2) Also create in-app notification for seller
+      await createLiveNotification({
+        userId: validSellerUuid,
+        type: "offer_made",
+        title: `New Offer on "${listing.title || listingTitle}"`,
+        body: `${buyerName || buyerProfile?.full_name || "A buyer"} offered ${amountNairaFormatted}. Review offer in your dashboard.`,
+        data: {
+          listingId,
+          offerId: offerData.id,
+          amountKobo: numericAmount,
+          buyerName: buyerName || buyerProfile?.full_name || "Buyer",
+        },
+      });
+
+      // 3) Email notification to seller
+      if (sellerEmail) {
+        try {
+          await fetch(new URL("/api/email/send", request.url).toString(), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              to: sellerEmail,
+              subject: `New Offer on "${listing.title || listingTitle}" - ${amountNairaFormatted}`,
+              text: `Hello ${sellerProfile?.full_name || "Seller"},\n\nYou have received a new structured offer of ${amountNairaFormatted} on "${listing.title || listingTitle}" from ${buyerName || "a buyer"}.\n\nLog in to your Akube9ja dashboard to review and accept or propose a counter-offer.\n\nAkube9ja Settlement Team`,
+            }),
+          });
+        } catch (emailErr) {
+          console.warn("Failed to send new-offer email:", emailErr);
+        }
+      }
     } catch (pushErr) {
       console.warn("Failed to trigger seller push notification:", pushErr);
     }
@@ -224,20 +248,11 @@ export async function POST(request: NextRequest) {
 
               // Push notification
               try {
-                const sub = await getSubscriptionByUserId(buyerUserId);
-                if (sub) {
-                  await sendPushToSubscription(
-                    {
-                      endpoint: sub.endpoint,
-                      keys: { p256dh: sub.p256dh, auth: sub.auth },
-                    } as unknown as import("web-push").PushSubscription,
-                    {
-                      title: "Higher Bid on Your Offer",
-                      body: `Another buyer bid ${newAmountNaira} for "${listingTitle}". Check your dashboard to increase your offer.`,
-                      url: "/dashboard/buy",
-                    }
-                  );
-                }
+                await sendPushToUser(buyerUserId, {
+                  title: "Higher Bid on Your Offer",
+                  body: `Another buyer bid ${newAmountNaira} for "${listingTitle}". Check your dashboard to increase your offer.`,
+                  url: "/dashboard/buy",
+                });
               } catch (pushErr) {
                 console.warn("Failed to send higher-bid push:", pushErr);
               }
@@ -652,20 +667,11 @@ export async function PATCH(request: NextRequest) {
 
                   // 2) Push notification
                   try {
-                    const sub = await getSubscriptionByUserId(buyerId);
-                    if (sub) {
-                      await sendPushToSubscription(
-                        {
-                          endpoint: sub.endpoint,
-                          keys: { p256dh: sub.p256dh, auth: sub.auth },
-                        } as unknown as import("web-push").PushSubscription,
-                        {
-                          title: "Item Sold - Offer Closed",
-                          body: `The item "${listingTitle}" has been ${statusText}. Your offer has been closed. Check your dashboard.`,
-                          url: "/dashboard/buy",
-                        }
-                      );
-                    }
+                    await sendPushToUser(buyerId, {
+                      title: "Item Sold - Offer Closed",
+                      body: `The item "${listingTitle}" has been ${statusText}. Your offer has been closed. Check your dashboard.`,
+                      url: "/dashboard/buy",
+                    });
                   } catch (pushErr) {
                     console.warn(`Failed to send item-sold push to buyer ${buyerId}:`, pushErr);
                   }
@@ -694,85 +700,140 @@ export async function PATCH(request: NextRequest) {
           }
         }
 
-        // Send push notification to the other party on status change
+        // Send role-aware push notifications to participants on status change
         try {
-          const pushUrl = new URL("/api/push/send", request.url).toString();
           const amountNairaFormatted = `₦${(Number(data.amount_kobo || 0) / 100).toLocaleString("en-NG")}`;
           const counterAmount = amountNairaFormatted;
 
-          // Dynamic routing: notify the party who did NOT act
+          // Dynamic routing: determine who acted vs who receives
           const actorIsSeller = userId === existingOffer.seller_id;
           const targetUserId = actorIsSeller ? existingOffer.buyer_id : existingOffer.seller_id;
-          const actorRole = actorIsSeller ? "Seller" : "Buyer";
           const actorName = actorIsSeller
             ? (existingOffer.seller as any)?.full_name || "Seller"
             : (existingOffer.buyer as any)?.full_name || "Buyer";
           const listingTitle = (existingOffer.listing as any)?.title || "Listing";
 
-          let title: string;
-          let body: string;
-          let targetUrl = actorIsSeller ? "/dashboard/buy" : "/dashboard/sell";
-
-          if (targetStatus === "countered") {
-            if (actorIsSeller) {
-              title = `🏷️ Counter-offer from Seller`;
-              body = `${actorName} counter-offered ${counterAmount} on "${listingTitle}". Tap to accept, counter back, or decline.`;
-            } else {
-              title = `🏷️ Buyer Proposed Counter-offer`;
-              body = `${actorName} proposed a counter-offer of ${counterAmount} on "${listingTitle}". Review and respond.`;
-            }
-          } else if (targetStatus === "accepted") {
-            if (actorIsSeller) {
-              title = `🎉 Offer Accepted by Seller!`;
-              body = `${actorName} accepted your offer of ${counterAmount} for "${listingTitle}". Tap to lock payment in protected escrow.`;
-            } else {
-              title = `🤝 Counter-offer Accepted by Buyer`;
-              body = `${actorName} accepted your counter-offer of ${counterAmount} for "${listingTitle}". Awaiting escrow payment.`;
-            }
-          } else if (targetStatus === "in_collection") {
-            if (actorIsSeller) {
-              title = `🔒 Payment Status Updated`;
-              body = `Payment of ${counterAmount} is held in escrow for "${listingTitle}".`;
-            } else {
-              title = `🔒 Payment Locked in Escrow`;
-              body = `${actorName} locked ${counterAmount} in escrow for "${listingTitle}". Handover address unlocked — prepare item.`;
-            }
+          if (targetStatus === "in_collection") {
+            // Milestone: Escrow funded — notify BOTH seller and buyer with role-tailored notifications
+            const buyerDisplayName = (existingOffer.buyer as any)?.full_name || (Array.isArray(existingOffer.buyer) ? (existingOffer.buyer[0] as any)?.full_name : null) || "Buyer";
+            await Promise.allSettled([
+              sendPushToUser(existingOffer.seller_id, {
+                title: "🔒 Payment Locked in Escrow!",
+                body: `${buyerDisplayName} locked ${counterAmount} in escrow for "${listingTitle}". Handover address unlocked — prepare item.`,
+                url: "/dashboard/sell",
+              }),
+              sendPushToUser(existingOffer.buyer_id, {
+                title: "🛡️ Payment Protected in Escrow",
+                body: `Your payment of ${counterAmount} is locked in escrow custody for "${listingTitle}". Inspect item before sharing OTP.`,
+                url: "/dashboard/buy",
+              }),
+              createLiveNotification({
+                userId: existingOffer.seller_id,
+                type: "in_collection",
+                title: "Payment Locked in Escrow",
+                body: `Buyer deposited ${counterAmount} into escrow custody for "${listingTitle}". Handover address revealed.`,
+                data: { offerId: id, listingId: data.listing_id, amountKobo: data.amount_kobo },
+              }),
+              createLiveNotification({
+                userId: existingOffer.buyer_id,
+                type: "escrow_funded",
+                title: "Payment Protected in Escrow",
+                body: `Your payment of ${counterAmount} is secured in escrow. Collection terminal ready.`,
+                data: { offerId: id, listingId: data.listing_id, amountKobo: data.amount_kobo },
+              }),
+            ]);
           } else if (targetStatus === "completed") {
-            if (actorIsSeller) {
-              title = `✅ Collection Handover Completed`;
-              body = `Handshake OTP verified for "${listingTitle}". Thank you for shopping on Akube9ja!`;
-            } else {
-              title = `💰 Payout Released to Wallet`;
-              body = `Handshake OTP verified for "${listingTitle}". Payout credited to your wallet.`;
-              targetUrl = "/dashboard/wallet";
-            }
-          } else if (targetStatus === "cancelled") {
-            if (actorIsSeller) {
-              title = `❌ Offer Declined by Seller`;
-              body = `${actorName} declined the negotiation for "${listingTitle}".`;
-            } else {
-              title = `❌ Offer Cancelled by Buyer`;
-              body = `${actorName} cancelled their offer on "${listingTitle}".`;
-            }
+            // Milestone: Handshake completed — notify BOTH seller (wallet payout) and buyer (confirmation)
+            const netPayoutNaira = `₦${(Math.round(Number(data.amount_kobo || 0) * 0.9) / 100).toLocaleString("en-NG")}`;
+            await Promise.allSettled([
+              sendPushToUser(existingOffer.seller_id, {
+                title: "💰 Payout Released to Wallet!",
+                body: `Handshake OTP verified for "${listingTitle}". Net payout of ${netPayoutNaira} credited to your wallet.`,
+                url: "/dashboard/wallet",
+              }),
+              sendPushToUser(existingOffer.buyer_id, {
+                title: "✅ Collection Handover Completed",
+                body: `Handshake OTP verified for "${listingTitle}". Physical handover verified. Thank you for trading on Akube9ja!`,
+                url: "/dashboard/buy",
+              }),
+              createLiveNotification({
+                userId: existingOffer.seller_id,
+                type: "transaction_completed",
+                title: "Payout Released to Wallet",
+                body: `Handshake verified. Net payout of ${netPayoutNaira} credited to your wallet balance.`,
+                data: { offerId: id, listingId: data.listing_id, amountKobo: data.amount_kobo },
+              }),
+              createLiveNotification({
+                userId: existingOffer.buyer_id,
+                type: "transaction_completed",
+                title: "Transaction Completed",
+                body: `Physical handover for "${listingTitle}" verified and completed.`,
+                data: { offerId: id, listingId: data.listing_id },
+              }),
+            ]);
           } else {
-            title = `Transaction Status: ${targetStatus.replace("_", " ")}`;
-            body = `Your transaction on "${listingTitle}" changed to ${targetStatus}.`;
-          }
+            // Interactive negotiation status: notify the other party
+            let title: string;
+            let body: string;
+            let targetUrl = actorIsSeller ? "/dashboard/buy" : "/dashboard/sell";
+            let notifType: any = "system_message";
 
-          await fetch(pushUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              title,
-              body,
-              url: targetUrl,
-              target: "user",
-              targetUserId,
-            }),
-          });
-          } catch (pushErr) {
-            console.warn("Failed to send push notification on status change:", pushErr);
+            if (targetStatus === "countered") {
+              notifType = "offer_countered";
+              if (actorIsSeller) {
+                title = `🏷️ Counter-Offer from Seller`;
+                body = `${actorName} counter-offered ${counterAmount} on "${listingTitle}". Tap to accept, counter back, or decline.`;
+              } else {
+                title = `🏷️ Buyer Proposed Counter-Offer`;
+                body = `${actorName} proposed a counter-offer of ${counterAmount} on "${listingTitle}". Tap to review and respond.`;
+              }
+            } else if (targetStatus === "accepted") {
+              notifType = "offer_accepted";
+              if (actorIsSeller) {
+                title = `🎉 Offer Accepted by Seller!`;
+                body = `${actorName} accepted your offer of ${counterAmount} for "${listingTitle}". Tap to deposit funds in protected escrow.`;
+              } else {
+                title = `🤝 Counter-Offer Accepted by Buyer`;
+                body = `${actorName} accepted your counter-offer of ${counterAmount} for "${listingTitle}". Awaiting escrow payment.`;
+              }
+            } else if (targetStatus === "cancelled") {
+              notifType = "offer_cancelled";
+              if (actorIsSeller) {
+                title = `❌ Offer Declined by Seller`;
+                body = `${actorName} declined the negotiation for "${listingTitle}".`;
+                targetUrl = "/marketplace";
+              } else {
+                title = `❌ Offer Cancelled by Buyer`;
+                body = `${actorName} cancelled their offer on "${listingTitle}".`;
+              }
+            } else {
+              title = `Transaction Status: ${targetStatus.replace("_", " ")}`;
+              body = `Your transaction on "${listingTitle}" changed to ${targetStatus}.`;
+            }
+
+            await Promise.allSettled([
+              sendPushToUser(targetUserId, {
+                title,
+                body,
+                url: targetUrl,
+              }),
+              createLiveNotification({
+                userId: targetUserId,
+                type: notifType,
+                title,
+                body,
+                data: {
+                  offerId: id,
+                  listingId: data.listing_id,
+                  status: targetStatus,
+                  amountKobo: data.amount_kobo,
+                },
+              }),
+            ]);
           }
+        } catch (pushErr) {
+          console.warn("Failed to send push notification on status change:", pushErr);
+        }
 
           return NextResponse.json({
       success: true,

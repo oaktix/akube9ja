@@ -537,99 +537,103 @@ export function DashboardLayout({
 
                 {/* Right Rail (Figma Free Admin Dashboard UI Kit insights) */}
                 <div className="xl:col-span-4 space-y-6">
-                  {/* Monthly Escrow / Settlement Card */}
-                  <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 shadow-xs space-y-3">
-                    <div className="flex items-center justify-between text-xs text-stone-500 font-semibold uppercase tracking-wider">
-                      <span>{isAdmin ? "Settlement Reserve Balance" : "Escrow Protection Protocol"}</span>
-                      {isAdmin ? <NairaIcon className="h-4 w-4 text-brand-700" /> : <ShieldCheck className="h-4 w-4 text-brand-700" />}
-                    </div>
+                  {pathname === "/dashboard" && (
+                    <>
+                      {/* Monthly Escrow / Settlement Card */}
+                      <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 shadow-xs space-y-3">
+                        <div className="flex items-center justify-between text-xs text-stone-500 font-semibold uppercase tracking-wider">
+                          <span>{isAdmin ? "Settlement Reserve Balance" : "Escrow Protection Protocol"}</span>
+                          {isAdmin ? <NairaIcon className="h-4 w-4 text-brand-700" /> : <ShieldCheck className="h-4 w-4 text-brand-700" />}
+                        </div>
 
-                    <div>
-                      <div className="text-xl font-semibold text-[#1d1d1f]">
-                        {isAdmin ? "₦18,450,000" : "100% Protected Escrow"}
+                        <div>
+                          <div className="text-xl font-semibold text-[#1d1d1f]">
+                            {isAdmin ? "₦18,450,000" : "100% Protected Escrow"}
+                          </div>
+                          <p className="text-[11px] text-stone-500 mt-1 leading-relaxed">
+                            {isAdmin
+                              ? "Total funds locked in protected settlement accounts"
+                              : "Funds are held securely in CBN-regulated escrow until you physically inspect the item and exchange the 6-digit OTP."}
+                          </p>
+                        </div>
+
+                        <div className="pt-1">
+                          <Link
+                            href={isAdmin ? "/admin?tab=ledger" : "/how-it-works"}
+                            className="w-full flex items-center justify-center gap-2 rounded-full bg-[#1d1d1f] py-2 text-xs font-medium text-white hover:bg-black active:scale-[0.95] transition-all"
+                          >
+                            <span>{isAdmin ? "View Ledger Audit" : "Read Protocol Details"}</span>
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </Link>
+                        </div>
                       </div>
-                      <p className="text-[11px] text-stone-500 mt-1 leading-relaxed">
-                        {isAdmin
-                          ? "Total funds locked in protected settlement accounts"
-                          : "Funds are held securely in CBN-regulated escrow until you physically inspect the item and exchange the 6-digit OTP."}
-                      </p>
-                    </div>
 
-                    <div className="pt-1">
-                      <Link
-                        href={isAdmin ? "/admin?tab=ledger" : "/how-it-works"}
-                        className="w-full flex items-center justify-center gap-2 rounded-full bg-[#1d1d1f] py-2 text-xs font-medium text-white hover:bg-black active:scale-[0.95] transition-all"
-                      >
-                        <span>{isAdmin ? "View Ledger Audit" : "Read Protocol Details"}</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
-                    </div>
-                  </div>
-
-                  {/* Top Categories */}
-                  <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-xs space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500">
-                        Top Categories
-                      </h3>
-                      <span className="text-[10px] font-bold text-brand-700">30-Day Volume</span>
-                    </div>
-
-                    <div className="space-y-3">
-                      {[
-                        { name: "Laptops & MacBooks", share: "45%", count: "142 trades", color: "bg-brand-700" },
-                        { name: "Phones & Tablets", share: "30%", count: "98 trades", color: "bg-brand-500" },
-                        { name: "Gaming & Consoles", share: "15%", count: "48 trades", color: "bg-terracotta" },
-                        { name: "Home & Furniture", share: "10%", count: "29 trades", color: "bg-stone-800" },
-                      ].map((cat) => (
-                        <div key={cat.name} className="space-y-1.5">
-                          <div className="flex justify-between text-xs font-bold text-stone-800">
-                            <span>{cat.name}</span>
-                            <span>{cat.share}</span>
-                          </div>
-                          <div className="h-2 w-full rounded-full bg-stone-100 overflow-hidden">
-                            <div className={`h-full ${cat.color}`} style={{ width: cat.share }} />
-                          </div>
+                      {/* Top Categories */}
+                      <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-xs space-y-4">
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                            Top Categories
+                          </h3>
+                          <span className="text-[10px] font-bold text-brand-700">30-Day Volume</span>
                         </div>
-                      ))}
-                    </div>
-                  </div>
 
-                  {/* Weekly Trade Volume Activity Chart */}
-                  <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-xs space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500">
-                        Weekly Physical Meetups
-                      </h3>
-                      <span className="text-[10px] font-bold text-stone-400">Mon - Sun</span>
-                    </div>
-
-                    <div className="flex items-end justify-between h-32 pt-4 px-2 border-b border-stone-100">
-                      {[
-                        { day: "Mon", height: "45%" },
-                        { day: "Tue", height: "65%" },
-                        { day: "Wed", height: "85%" },
-                        { day: "Thu", height: "55%" },
-                        { day: "Fri", height: "95%", active: true },
-                        { day: "Sat", height: "75%" },
-                        { day: "Sun", height: "40%" },
-                      ].map((bar) => (
-                        <div key={bar.day} className="flex flex-col items-center gap-2">
-                          <div
-                            className={`w-6 rounded-t-lg transition-all ${bar.active ? "bg-brand-700 shadow-xs" : "bg-stone-200"
-                              }`}
-                            style={{ height: bar.height }}
-                          />
-                          <span className={`text-[10px] font-semibold ${bar.active ? "font-bold text-brand-800" : "text-stone-400"}`}>
-                            {bar.day}
-                          </span>
+                        <div className="space-y-3">
+                          {[
+                            { name: "Laptops & MacBooks", share: "45%", count: "142 trades", color: "bg-brand-700" },
+                            { name: "Phones & Tablets", share: "30%", count: "98 trades", color: "bg-brand-500" },
+                            { name: "Gaming & Consoles", share: "15%", count: "48 trades", color: "bg-terracotta" },
+                            { name: "Home & Furniture", share: "10%", count: "29 trades", color: "bg-stone-800" },
+                          ].map((cat) => (
+                            <div key={cat.name} className="space-y-1.5">
+                              <div className="flex justify-between text-xs font-bold text-stone-800">
+                                <span>{cat.name}</span>
+                                <span>{cat.share}</span>
+                              </div>
+                              <div className="h-2 w-full rounded-full bg-stone-100 overflow-hidden">
+                                <div className={`h-full ${cat.color}`} style={{ width: cat.share }} />
+                              </div>
+                            </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
-                    <p className="text-[11px] text-stone-500 text-center">
-                      Peak physical collections occur on <strong>Friday &amp; Saturday</strong>.
-                    </p>
-                  </div>
+                      </div>
+
+                      {/* Weekly Trade Volume Activity Chart */}
+                      <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-xs space-y-4">
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                            Weekly Physical Meetups
+                          </h3>
+                          <span className="text-[10px] font-bold text-stone-400">Mon - Sun</span>
+                        </div>
+
+                        <div className="flex items-end justify-between h-32 pt-4 px-2 border-b border-stone-100">
+                          {[
+                            { day: "Mon", height: "45%" },
+                            { day: "Tue", height: "65%" },
+                            { day: "Wed", height: "85%" },
+                            { day: "Thu", height: "55%" },
+                            { day: "Fri", height: "95%", active: true },
+                            { day: "Sat", height: "75%" },
+                            { day: "Sun", height: "40%" },
+                          ].map((bar) => (
+                            <div key={bar.day} className="flex flex-col items-center gap-2">
+                              <div
+                                className={`w-6 rounded-t-lg transition-all ${bar.active ? "bg-brand-700 shadow-xs" : "bg-stone-200"
+                                  }`}
+                                style={{ height: bar.height }}
+                              />
+                              <span className={`text-[10px] font-semibold ${bar.active ? "font-bold text-brand-800" : "text-stone-400"}`}>
+                                {bar.day}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                        <p className="text-[11px] text-stone-500 text-center">
+                          Peak physical collections occur on <strong>Friday &amp; Saturday</strong>.
+                        </p>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             ) : (

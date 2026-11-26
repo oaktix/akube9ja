@@ -23,11 +23,14 @@ import {
   Clock
 } from "@phosphor-icons/react";
 import { NairaIcon } from "@/components/ui/NairaIcon";
+import { Pagination } from "@/components/ui/Pagination";
 import { formatNaira } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
 import { AdminCommunicationsCenter } from "@/components/admin/AdminCommunicationsCenter";
 import { getLiveLedgerEntries } from "@/lib/supabase/data";
+
+const PAGE_SIZE = 10;
 
 interface AdminStats {
   completedGmvNaira: number;
@@ -99,6 +102,7 @@ export default function AdminPage() {
   });
   const [transactions, setTransactions] = useState<any[]>([]);
   const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
+  const [currentLedgerPage, setCurrentLedgerPage] = useState(1);
   const [disputes, setDisputes] = useState<any[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [listings, setListings] = useState<AdminListing[]>([]);
@@ -256,6 +260,9 @@ export default function AdminPage() {
       </div>
     );
   }
+
+  const totalLedgerPages = Math.ceil(ledgerEntries.length / PAGE_SIZE) || 1;
+  const paginatedLedgerEntries = ledgerEntries.slice((currentLedgerPage - 1) * PAGE_SIZE, currentLedgerPage * PAGE_SIZE);
 
   return (
     <DashboardLayout
@@ -606,19 +613,32 @@ export default function AdminPage() {
                       No ledger entries found.
                     </td>
                   </tr>
-                ) : ledgerEntries.map((entry) => (
-                  <tr key={entry.id}>
-                    <td className="py-3 px-4 text-stone-400">{entry.id}</td>
-                    <td className="py-3 px-4 font-bold text-stone-800">{entry.transactionId}</td>
-                    <td className="py-3 px-4 font-sans font-medium text-stone-900">{entry.account}</td>
-                    <td className="py-3 px-4 font-bold text-stone-900">
-                      {entry.debitKobo > 0 ? formatNaira(entry.debitKobo) : "-"}
-                    </td>
-                    <td className="py-3 px-4 font-bold text-brand-700">
-                      {entry.creditKobo > 0 ? formatNaira(entry.creditKobo) : "-"}
-                    </td>
-                  </tr>
-                ))}
+                ) : (
+                  <>
+                    {paginatedLedgerEntries.map((entry) => (
+                      <tr key={entry.id}>
+                        <td className="py-3 px-4 text-stone-400">{entry.id}</td>
+                        <td className="py-3 px-4 font-bold text-stone-800">{entry.transactionId}</td>
+                        <td className="py-3 px-4 font-sans font-medium text-stone-900">{entry.account}</td>
+                        <td className="py-3 px-4 font-bold text-stone-900">
+                          {entry.debitKobo > 0 ? formatNaira(entry.debitKobo) : "-"}
+                        </td>
+                        <td className="py-3 px-4 font-bold text-brand-700">
+                          {entry.creditKobo > 0 ? formatNaira(entry.creditKobo) : "-"}
+                        </td>
+                      </tr>
+                    ))}
+                    <tr>
+                      <td colSpan={6}>
+                        <Pagination
+                          currentPage={currentLedgerPage}
+                          totalPages={totalLedgerPages}
+                          onPageChange={setCurrentLedgerPage}
+                        />
+                      </td>
+                    </tr>
+                  </>
+                )}
               </tbody>
             </table>
           </div>

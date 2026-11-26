@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { sendPushToUser } from "@/lib/pushServer";
 
 const ADMIN_FALLBACK_ID = "e0eebc99-9c0b-4ef8-bb6d-6bb9bd380e01";
 
@@ -279,22 +280,15 @@ export async function PUT(request: NextRequest) {
 
         if (pastOffers && pastOffers.length > 0) {
           const uniqueBuyerIds = [...new Set(pastOffers.map((o) => o.buyer_id))];
-          const pushUrl = new URL("/api/push/send", request.url).toString();
           const listingTitle = data.title || "this item";
 
           await Promise.all(
             uniqueBuyerIds.map(async (buyerId) => {
               try {
-                await fetch(pushUrl, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    title: "Item Is Back on the Market",
-                    body: `Good news! "${listingTitle}" is back on the market and available for purchase or negotiation again.`,
-                    url: `/item/${id}`,
-                    target: "user",
-                    targetUserId: buyerId,
-                  }),
+                await sendPushToUser(buyerId, {
+                  title: "Item Is Back on the Market",
+                  body: `Good news! "${listingTitle}" is back on the market and available for purchase or negotiation again.`,
+                  url: `/item/${id}`,
                 });
               } catch (err) {
                 console.warn(`Failed to notify buyer ${buyerId}:`, err);

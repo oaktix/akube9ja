@@ -23,10 +23,14 @@ import {
   Sparkle,
 } from "@phosphor-icons/react";
 import { NairaIcon } from "@/components/ui/NairaIcon";
+import { Pagination } from "@/components/ui/Pagination";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
 import { useAuth } from "@/context/AuthContext";
 import { formatNaira } from "@/lib/utils";
-import { getLiveWallet, getLiveLedgerEntries, fundLiveWallet, LiveLedgerEntry } from "@/lib/supabase/data";
+import { getLiveWallet, getLiveLedgerEntries, fundLiveWallet, LiveLedgerEntry, isSupabaseConfigured } from "@/lib/supabase/data";
+import { createClient } from "@/lib/supabase/client";
+
+const PAGE_SIZE = 10;
 
 export default function WalletPage() {
   const { user, updateProfile } = useAuth();
@@ -34,6 +38,7 @@ export default function WalletPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isFunding, setIsFunding] = useState(false);
   const [fundSuccess, setFundSuccess] = useState(false);
+  const [currentLedgerPage, setCurrentLedgerPage] = useState(1);
 
   // Withdrawal Form State
   const [withdrawAmount, setWithdrawAmount] = useState("");
@@ -61,13 +66,9 @@ export default function WalletPage() {
       return;
     }
 
-    async function loadWallet() {
+    async function reloadWallet() {
       try {
-        const [wallet, entries] = await Promise.all([
-          getLiveWallet(user!.id),
-          getLiveLedgerEntries(user!.id),
-        ]);
-
+        const wallet = await getLiveWallet(user!.id);
         if (wallet) {
           setAvailableBalanceKobo(wallet.availableBalanceKobo);
           setEscrowLockedKobo(wallet.escrowLockedKobo);
@@ -75,7 +76,24 @@ export default function WalletPage() {
           setVirtualAccountNumber(wallet.virtualAccountNumber);
           setVirtualBankName(wallet.virtualBankName);
         }
+      } catch {
+        // silent
+      }
+    }
+
+    async function reloadLedger() {
+      try {
+        const entries = await getLiveLedgerEntries(user!.id);
         setLedgerEntries(entries);
+      } catch {
+        // silent
+      }
+    }
+
+    async function loadWallet() {
+      setIsLoading(true);
+      try {
+        await Promise.all([reloadWallet(), reloadLedger()]);
       } catch {
         // show empty state
       } finally {
@@ -84,6 +102,48 @@ export default function WalletPage() {
     }
 
     loadWallet();
+
+    if (!isSupabaseConfigured) return;
+
+    const supabase = createClient();
+
+    // Real-time subscription: wallet balance changes (e.g. seller payout on transaction complete)
+    const walletChannel = supabase
+      .channel(`wallet-page-wallet-${user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "wallets",
+          filter: `user_id=eq.${user.id}`,
+        },
+        () => {
+          reloadWallet();
+        }
+      )
+      .subscribe();
+
+    // Real-time subscription: ledger entries (escrow lock, payout, commission)
+    const ledgerChannel = supabase
+      .channel(`wallet-page-ledger-${user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "ledger_transactions",
+        },
+        async () => {
+          await reloadLedger();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(walletChannel);
+      supabase.removeChannel(ledgerChannel);
+    };
   }, [user?.id]);
 
   const handleCopyAccount = () => {
@@ -193,6 +253,9 @@ export default function WalletPage() {
     const amount = parseInt(withdrawAmount.replace(/[^0-9]/g, ""), 10);
     executePayout(amount * 100);
   };
+
+  const totalLedgerPages = Math.ceil(ledgerEntries.length / PAGE_SIZE) || 1;
+  const paginatedLedgerEntries = ledgerEntries.slice((currentLedgerPage - 1) * PAGE_SIZE, currentLedgerPage * PAGE_SIZE);
 
   return (
     <DashboardLayout
@@ -498,25 +561,36 @@ export default function WalletPage() {
                       </td>
                     </tr>
                   ) : (
-                    ledgerEntries.map((entry) => (
-                      <tr key={entry.id} className="hover:bg-[#f5f5f7]">
-                        <td className="py-2.5 px-3 text-stone-500 whitespace-nowrap">
-                          {new Date(entry.timestamp).toLocaleDateString()} {new Date(entry.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                        </td>
-                        <td className="py-2.5 px-3 font-mono font-medium text-[#1d1d1f]">
-                          {entry.reference}
-                        </td>
-                        <td className="py-2.5 px-3 text-stone-700">
-                          {entry.account}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-rose-600">
-                          {entry.debitKobo > 0 ? formatNaira(entry.debitKobo) : "—"}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-emerald-700 font-semibold">
-                          {entry.creditKobo > 0 ? formatNaira(entry.creditKobo) : "—"}
+                    <>
+                      {paginatedLedgerEntries.map((entry) => (
+                        <tr key={entry.id} className="hover:bg-[#f5f5f7]">
+                          <td className="py-2.5 px-3 text-stone-500 whitespace-nowrap">
+                            {new Date(entry.timestamp).toLocaleDateString()} {new Date(entry.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono font-medium text-[#1d1d1f]">
+                            {entry.reference}
+                          </td>
+                          <td className="py-2.5 px-3 text-stone-700">
+                            {entry.account}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-rose-600">
+                            {entry.debitKobo > 0 ? formatNaira(entry.debitKobo) : "—"}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-emerald-700 font-semibold">
+                            {entry.creditKobo > 0 ? formatNaira(entry.creditKobo) : "—"}
+                          </td>
+                        </tr>
+                      ))}
+                      <tr>
+                        <td colSpan={5}>
+                          <Pagination
+                            currentPage={currentLedgerPage}
+                            totalPages={totalLedgerPages}
+                            onPageChange={setCurrentLedgerPage}
+                          />
                         </td>
                       </tr>
-                    ))
+                    </>
                   )}
                 </tbody>
               </table>
