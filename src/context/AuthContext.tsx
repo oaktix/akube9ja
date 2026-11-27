@@ -14,6 +14,7 @@ export interface AuthContextType {
   role: UserRole;
   isAuthenticated: boolean;
   isNinVerified: boolean;
+  isBvnVerified: boolean;
   isPhoneVerified: boolean;
   isAdmin: boolean;
   loginWithCredentials: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
@@ -71,6 +72,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const role: UserRole = currentUser?.role || "guest";
   const isAuthenticated = !!currentUser;
   const isNinVerified = currentUser?.isNinVerified || false;
+  const isBvnVerified = currentUser?.isBvnVerified || false;
   const isPhoneVerified = currentUser?.phoneVerified || false;
   const isAdmin = currentUser?.role === "admin";
 
@@ -473,6 +475,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         role,
         isAuthenticated,
         isNinVerified,
+        isBvnVerified,
         isPhoneVerified,
         isAdmin,
         loginWithCredentials,

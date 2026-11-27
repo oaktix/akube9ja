@@ -118,8 +118,8 @@ export default function OnboardingPage() {
     }
   };
 
-  // Handle Step 2 NIN Verification
-  const handleVerifyNin = (e: React.FormEvent) => {
+  // Handle Step 2 NIN Verification via Zeeh Africa KYC
+  const handleVerifyNin = async (e: React.FormEvent) => {
     e.preventDefault();
     setStep2Error("");
 
@@ -133,15 +133,28 @@ export default function OnboardingPage() {
     }
 
     setIsVerifyingNin(true);
-    setTimeout(async () => {
-      setIsVerifyingNin(false);
+    try {
+      const res = await fetch("/api/kyc/verify-nin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nin: ninNumber.trim() }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success || !data.verified) {
+        setStep2Error(data.error || "NIN verification failed. Please check your NIN and try again.");
+        setIsVerifyingNin(false);
+        return;
+      }
+
+      // NIN verified via Zeeh — persist to profile
       setNinVerified(true);
       if (user?.id) {
         try {
           await updateLiveProfile(user.id, {
             avatar: avatarPreview ?? undefined,
-            nin: ninNumber,
-            isNinVerified: true,
+            nin: ninNumber.trim(),
+            is_nin_verified: true,
             role: formData.role === "sell" ? "seller" : "buyer",
           });
         } catch (err) {
@@ -153,7 +166,12 @@ export default function OnboardingPage() {
         isNinVerified: true,
       });
       switchRole(formData.role === "sell" ? "verified_seller" : "verified_user");
-    }, 1200);
+    } catch (err) {
+      setStep2Error("NIN verification service error. Please try again.");
+      console.error("NIN verification error:", err);
+    } finally {
+      setIsVerifyingNin(false);
+    }
   };
 
   // Handle Step 3 Address Submission
