@@ -37,6 +37,7 @@ import { AkubeLogo } from "@/components/ui/AkubeLogo";
 import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import { RequiredProfilePicture } from "@/components/ui/RequiredProfilePicture";
 import { PhoneVerificationModal } from "@/components/auth/PhoneVerificationModal";
+import { NINVerificationModal } from "@/components/auth/NINVerificationModal";
 import { PushNotificationPrompt } from "@/components/pwa/PushNotificationPrompt";
 import { useAuth } from "@/context/AuthContext";
 import { getLiveNotifications, markLiveNotificationAsRead, markAllLiveNotificationsAsRead } from "@/lib/supabase/data";
@@ -59,12 +60,13 @@ export function DashboardLayout({
   showRightRail = true,
 }: DashboardLayoutProps) {
   const pathname = usePathname();
-  const { user, logout, isPhoneVerified } = useAuth();
+  const { user, logout, isPhoneVerified, isNinVerified } = useAuth();
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [showAvatarPopup, setShowAvatarPopup] = useState<boolean | null>(null);
   const [showPhoneVerifyPopup, setShowPhoneVerifyPopup] = useState<boolean | null>(null);
+  const [showNinVerifyPopup, setShowNinVerifyPopup] = useState<boolean | null>(null);
   const [showPushPrompt, setShowPushPrompt] = useState<boolean | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
@@ -143,6 +145,13 @@ export function DashboardLayout({
       setShowPhoneVerifyPopup(true);
     }
   }, [user, isPhoneVerified]);
+
+  // Show NIN verification popup when user logs in and NIN is not verified
+  useEffect(() => {
+    if (user && !isNinVerified) {
+      setShowNinVerifyPopup(true);
+    }
+  }, [user, isNinVerified]);
 
   // Show push notification prompt for authenticated users without subscription
   useEffect(() => {
@@ -676,6 +685,14 @@ export function DashboardLayout({
           isOpen={showPhoneVerifyPopup}
           onClose={() => setShowPhoneVerifyPopup(false)}
           phone={user?.phone || ""}
+        />
+      )}
+
+      {/* NIN Verification Popup (shows when NIN is not verified) */}
+      {showNinVerifyPopup && (
+        <NINVerificationModal
+          isOpen={showNinVerifyPopup}
+          onClose={() => setShowNinVerifyPopup(false)}
         />
       )}
 
