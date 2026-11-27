@@ -137,7 +137,7 @@ export default function OnboardingPage() {
       const res = await fetch("/api/kyc/verify-nin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nin: ninNumber.trim() }),
+        body: JSON.stringify({ nin: ninNumber.trim(), name: formData.name.trim() }),
       });
       const data = await res.json();
 

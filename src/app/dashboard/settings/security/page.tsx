@@ -129,7 +129,7 @@ export default function SecuritySettingsPage() {
       const res = await fetch("/api/kyc/verify-nin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nin: ninNumber.trim() }),
+        body: JSON.stringify({ nin: ninNumber.trim(), name: user?.name || "" }),
       });
       const data = await res.json();
 
@@ -179,7 +179,7 @@ export default function SecuritySettingsPage() {
       const res = await fetch("/api/kyc/verify-bvn", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bvn: bvnNumber.trim(), dateOfBirth: bvnDob.trim() }),
+        body: JSON.stringify({ bvn: bvnNumber.trim(), dateOfBirth: bvnDob.trim(), name: user?.name || "" }),
       });
       const data = await res.json();
 

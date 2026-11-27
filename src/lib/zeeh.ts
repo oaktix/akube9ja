@@ -342,3 +342,31 @@ export async function verifyBvnBasicIgree(
     };
   }
 }
+
+/**
+ * Compares a user-submitted full name against Zeeh-returned name parts,
+ * allowing any word order (e.g. "LastName FirstName" matches "FirstName LastName").
+ * Returns true if every significant Zeeh name token appears in the submitted name.
+ */
+export function namesMatch(
+  submittedName: string,
+  zeehFirstName?: string,
+  zeehLastName?: string,
+  zeehMiddleName?: string,
+): boolean {
+  if (!submittedName || !zeehFirstName || !zeehLastName) return false;
+
+  const normalize = (s: string) => s.toLowerCase().trim().replace(/\s+/g, " ");
+
+  const submittedWords = normalize(submittedName).split(" ").filter(Boolean);
+
+  const zeehTokens = [zeehFirstName, zeehLastName].filter(Boolean);
+  if (zeehMiddleName) zeehTokens.push(normalize(zeehMiddleName));
+
+  // Every Zeeh name token must appear as a substring of at least one submitted word
+  return zeehTokens.every((token) => {
+    const t = normalize(token);
+    return submittedWords.some((word) => word.includes(t) || t.includes(word));
+  });
+}
+
