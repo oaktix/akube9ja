@@ -14,7 +14,8 @@ import {
   ArrowsClockwise,
   Lock,
   Spinner,
-  MapPin
+  MapPin,
+  Phone
 } from "@phosphor-icons/react";
 import { formatNaira } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
@@ -361,7 +362,7 @@ function CollectionOtpInner() {
                 onClick={() => setIsOtpRevealed(true)}
                 className="rounded-xl bg-brand-700 px-8 py-3.5 text-xs font-bold text-white shadow-md hover:bg-brand-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
               >
-                I Am Satisfied &bull; Generate Collection OTP
+                I Am Satisfied &bull; Send OTP to WhatsApp
               </button>
               {!allChecklistCompleted && (
                 <p className="text-[11px] text-stone-400 mt-2">Check all 3 verification boxes above to enable OTP generation.</p>
@@ -370,14 +371,16 @@ function CollectionOtpInner() {
           ) : (
             <div className="rounded-[18px] border border-brand-300 bg-brand-50/50 p-6 text-center space-y-4">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-brand-200/80 px-3 py-1 text-xs font-bold text-brand-900">
-                <Clock className="h-3.5 w-3.5 text-brand-700" /> <span>Valid for 10 minutes (Single-Use)</span>
+                <Phone className="h-3.5 w-3.5 text-brand-700" /> <span>OTP Sent via WhatsApp</span>
               </div>
               <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-stone-500">Your 6-Digit Collection OTP</div>
-                <div className="mt-2 text-4xl sm:text-5xl font-mono font-semibold tracking-widest text-brand-900">{offer.otpCode}</div>
+                <div className="text-xs font-bold uppercase tracking-wider text-stone-500">Check Your WhatsApp</div>
+                <div className="mt-2 text-xl font-semibold text-brand-900">
+                  Your 6-digit collection OTP has been sent to your WhatsApp.
+                </div>
               </div>
               <p className="text-xs text-stone-600 max-w-md mx-auto leading-relaxed">
-                Provide this 6-digit code verbally to the seller (<strong>{offer.sellerName}</strong>). When they enter it, your funds will be released to their wallet.
+                Open WhatsApp and provide the 6-digit code verbally to the seller (<strong>{offer.sellerName}</strong>). When they enter it, your funds will be released to their wallet.
               </p>
               <div className="pt-2">
                 <button onClick={() => setIsOtpRevealed(false)} className="text-xs font-bold text-rose-600 hover:underline">

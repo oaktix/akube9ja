@@ -17,6 +17,7 @@ import {
 } from "@phosphor-icons/react";
 import { useAuth } from "@/context/AuthContext";
 import { AkubeLogo } from "@/components/ui/AkubeLogo";
+import { OtpInput } from "@/components/ui/OtpInput";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -41,6 +42,7 @@ export default function SignupPage() {
   const [otpData, setOtpData] = useState({ code: "" });
   const [otpError, setOtpError] = useState("");
   const [otpLoading, setOtpLoading] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
   const [otpPhone, setOtpPhone] = useState("");
   const [resendEnabled, setResendEnabled] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(30);
@@ -48,7 +50,7 @@ export default function SignupPage() {
   const update = (field: string, value: string | boolean) =>
     setFormData((prev) => ({ ...prev, [field]: value }));
 
-  // Resend countdown timer
+  // Resend countdown timer (starts only after OTP has been sent)
   const startResendTimer = () => {
     setResendSeconds(30);
     setResendEnabled(false);
@@ -112,10 +114,33 @@ export default function SignupPage() {
 
       setOtpPhone(formData.phone.trim());
       setStep("otp");
-      startResendTimer();
+      // Do NOT auto-start timer — show "Send OTP" button first
     } catch (err: any) {
       setIsLoading(false);
       setFieldError(err?.message || "Registration failed. Please try again.");
+    }
+  };
+
+  const handleSendOtp = async () => {
+    setOtpError("");
+    setOtpLoading(true);
+    try {
+      const res = await fetch("/api/auth/send-phone-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: otpPhone, name: formData.name.trim() }),
+      });
+      const data = await res.json();
+      setOtpLoading(false);
+      if (!res.ok || !data.success) {
+        setOtpError(data.error || "Failed to send verification code.");
+        return;
+      }
+      setOtpSent(true);
+      startResendTimer();
+    } catch (err: any) {
+      setOtpLoading(false);
+      setOtpError(err?.message || "Failed to send code.");
     }
   };
 
@@ -387,7 +412,9 @@ export default function SignupPage() {
               <div className="flex items-start gap-2 rounded-[12px] border border-brand-100 bg-brand-50 px-3.5 py-2.5">
                 <Phone weight="bold" className="h-4 w-4 text-brand-700 shrink-0 mt-0.5" />
                 <p className="text-xs text-brand-800 font-medium">
-                  We&apos;ve sent a 6-digit verification code to <strong>{otpPhone}</strong> via WhatsApp.
+                  {otpSent
+                    ? `A 6-digit verification code has been sent to <strong>{otpPhone}</strong> via WhatsApp.`
+                    : `We will send a 6-digit verification code to <strong>{otpPhone}</strong> via WhatsApp.`}
                 </p>
               </div>
 
@@ -398,54 +425,64 @@ export default function SignupPage() {
                 </div>
               )}
 
-              <form onSubmit={handleOtpSubmit} className="space-y-4">
-                <div>
-                  <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-1">
-                    Verification Code <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative flex items-center">
-                    <Lock weight="bold" className="absolute left-3.5 h-4 w-4 text-stone-400" />
-                    <input
-                      type="tel"
-                      required
-                      maxLength={6}
-                      autoComplete="one-time-code"
-                      placeholder="000000"
-                      value={otpData.code}
-                      onChange={(e) => setOtpData({ code: e.target.value })}
-                      className="w-full rounded-full border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-4 text-xs text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none transition-colors"
-                    />
-                  </div>
-                  <p className="text-[10px] text-stone-400 mt-1 pl-1">
-                    Code expires in 10 minutes.
+              {!otpSent ? (
+                <div className="space-y-3">
+                  <p className="text-[10px] text-stone-500 text-center">
+                    Tap below to send your verification code via WhatsApp.
                   </p>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={otpLoading}
-                  className="w-full flex items-center justify-center gap-2 rounded-full bg-[#1d1d1f] py-3 text-xs font-semibold text-white hover:bg-black disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98] transition-all"
-                >
-                  <span>{otpLoading ? "Verifying..." : "Verify & Continue"}</span>
-                  <ArrowRight weight="bold" className="h-4 w-4" />
-                </button>
-              </form>
-
-              <div className="flex items-center justify-between text-[11px] text-stone-500">
-                {!resendEnabled && (
-                  <span>Resend code in {resendSeconds}s</span>
-                )}
-                {resendEnabled && (
                   <button
                     type="button"
-                    onClick={handleResendOtp}
+                    onClick={handleSendOtp}
                     disabled={otpLoading}
-                    className="text-xs font-semibold text-brand-700 hover:text-brand-900 underline hover:no-underline disabled:opacity-50"
+                    className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-700 py-3 text-xs font-semibold text-white hover:bg-brand-800 disabled:opacity-40 active:scale-[0.98] transition-all"
                   >
-                    Resend code
+                    <span>{otpLoading ? "Sending..." : "Send OTP via WhatsApp"}</span>
+                    <ArrowRight weight="bold" className="h-4 w-4" />
                   </button>
-                )}
-              </div>
+                </div>
+              ) : (
+                <>
+                  <form onSubmit={handleOtpSubmit} className="space-y-4">
+                    <div>
+                      <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-1">
+                        Verification Code <span className="text-rose-500">*</span>
+                      </label>
+                      <OtpInput
+                        value={otpData.code}
+                        onChange={(v) => setOtpData({ code: v })}
+                      />
+                      <p className="text-[10px] text-stone-400 mt-2 text-center">
+                        Code expires in 10 minutes.
+                      </p>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={otpLoading || otpData.code.length < 6}
+                      className="w-full flex items-center justify-center gap-2 rounded-full bg-[#1d1d1f] py-3 text-xs font-semibold text-white hover:bg-black disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98] transition-all"
+                    >
+                      <span>{otpLoading ? "Verifying..." : "Verify & Continue"}</span>
+                      <ArrowRight weight="bold" className="h-4 w-4" />
+                    </button>
+                  </form>
+
+                  <div className="flex items-center justify-between text-[11px] text-stone-500 mt-2">
+                    {!resendEnabled && (
+                      <span>Resend code in {resendSeconds}s</span>
+                    )}
+                    {resendEnabled && (
+                      <button
+                        type="button"
+                        onClick={handleResendOtp}
+                        disabled={otpLoading}
+                        className="text-xs font-semibold text-brand-700 hover:text-brand-900 underline hover:no-underline disabled:opacity-50"
+                      >
+                        Resend code
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
 
               <div className="text-center text-xs text-stone-500 pt-3 border-t border-stone-100">
                 <Link

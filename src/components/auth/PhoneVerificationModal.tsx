@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Phone, Warning, ArrowRight, X, CheckCircle } from "@phosphor-icons/react";
 import { useAuth } from "@/context/AuthContext";
 import { formatPhoneToE164 } from "@/lib/rimbra";
+import { OtpInput } from "@/components/ui/OtpInput";
 
 interface PhoneVerificationModalProps {
   isOpen: boolean;
@@ -20,11 +21,13 @@ export function PhoneVerificationModal({
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
   const [step, setStep] = useState<"otp" | "verified">("otp");
   const [resendSeconds, setResendSeconds] = useState(30);
   const [resendEnabled, setResendEnabled] = useState(false);
 
   useEffect(() => {
+    if (!otpSent) return;
     const timer = setInterval(() => {
       setResendSeconds((prev) => {
         if (prev <= 1) {
@@ -36,9 +39,31 @@ export function PhoneVerificationModal({
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [otpSent]);
 
   const formattedPhone = formatPhoneToE164(phone) || phone;
+
+  const handleSendOtp = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/send-phone-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: formattedPhone }),
+      });
+      const data = await res.json();
+      setLoading(false);
+      if (!res.ok || !data.success) {
+        setError(data.error || "Failed to send code.");
+        return;
+      }
+      setOtpSent(true);
+    } catch {
+      setLoading(false);
+      setError("Failed to send code.");
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,7 +126,9 @@ export function PhoneVerificationModal({
           Verify Your Phone Number
         </h3>
         <p className="text-xs text-stone-500 text-center mb-6">
-          A 6-digit code has been sent to <strong>{formattedPhone}</strong> via WhatsApp. Enter it below to verify your account.
+          {otpSent
+            ? `A 6-digit code has been sent to <strong>{formattedPhone}</strong> via WhatsApp. Enter it below to verify your account.`
+            : `Tap below to send a 6-digit verification code to <strong>{formattedPhone}</strong> via WhatsApp.`}
         </p>
 
         {step === "otp" && (
@@ -113,56 +140,68 @@ export function PhoneVerificationModal({
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="relative">
-                <Phone weight="bold" className="absolute left-3.5 h-4 w-4 text-stone-400" />
-                <input
-                  type="tel"
-                  required
-                  maxLength={6}
-                  autoComplete="one-time-code"
-                  placeholder="000000"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  className="w-full rounded-full border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-4 text-xs text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none transition-colors"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full flex items-center justify-center gap-2 rounded-full bg-[#1d1d1f] py-3 text-xs font-semibold text-white hover:bg-black disabled:opacity-40 active:scale-[0.98] transition-all"
-              >
-                <span>{loading ? "Verifying..." : "Verify Phone"}</span>
-                <ArrowRight weight="bold" className="h-4 w-4" />
-              </button>
-            </form>
-
-            <div className="flex items-center justify-between text-[11px] text-stone-500 mt-2">
-              {!resendEnabled && (
-                <span>Resend code in {resendSeconds}s</span>
-              )}
-              {resendEnabled && (
+            {!otpSent ? (
+              <div className="space-y-3">
+                <p className="text-[10px] text-stone-500 text-center">
+                  The code will be delivered via WhatsApp.
+                </p>
                 <button
                   type="button"
-                  onClick={handleResend}
+                  onClick={handleSendOtp}
                   disabled={loading}
-                  className="text-xs font-semibold text-brand-700 hover:text-brand-900 underline hover:no-underline disabled:opacity-50"
+                  className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-700 py-3 text-xs font-semibold text-white hover:bg-brand-800 disabled:opacity-40 active:scale-[0.98] transition-all"
                 >
-                  Resend code
+                  <span>{loading ? "Sending..." : "Send OTP via WhatsApp"}</span>
+                  <ArrowRight weight="bold" className="h-4 w-4" />
                 </button>
-              )}
-            </div>
+              </div>
+            ) : (
+              <>
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  <div>
+                    <OtpInput
+                      value={code}
+                      onChange={(v) => setCode(v)}
+                    />
+                  </div>
 
-            <div className="text-center text-xs text-stone-500 pt-3 border-t border-stone-100">
-              <button
-                type="button"
-                onClick={onClose}
-                className="text-brand-700 hover:underline font-medium"
-              >
-                I&apos;ll do this later
-              </button>
-            </div>
+                  <button
+                    type="submit"
+                    disabled={loading || code.length < 6}
+                    className="w-full flex items-center justify-center gap-2 rounded-full bg-[#1d1d1f] py-3 text-xs font-semibold text-white hover:bg-black disabled:opacity-40 active:scale-[0.98] transition-all"
+                  >
+                    <span>{loading ? "Verifying..." : "Verify Phone"}</span>
+                    <ArrowRight weight="bold" className="h-4 w-4" />
+                  </button>
+                </form>
+
+                <div className="flex items-center justify-between text-[11px] text-stone-500 mt-2">
+                  {!resendEnabled && (
+                    <span>Resend code in {resendSeconds}s</span>
+                  )}
+                  {resendEnabled && (
+                    <button
+                      type="button"
+                      onClick={handleResend}
+                      disabled={loading}
+                      className="text-xs font-semibold text-brand-700 hover:text-brand-900 underline hover:no-underline disabled:opacity-50"
+                    >
+                      Resend code
+                    </button>
+                  )}
+                </div>
+
+                <div className="text-center text-xs text-stone-500 pt-3 border-t border-stone-100">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="text-brand-700 hover:underline font-medium"
+                  >
+                    I&apos;ll do this later
+                  </button>
+                </div>
+              </>
+            )}
           </>
         )}
 

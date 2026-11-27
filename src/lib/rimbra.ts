@@ -492,3 +492,31 @@ export async function sendVerificationOtpWhatsApp(params: {
   });
 }
 
+/**
+ * 10. Send a 6-digit collection OTP via WhatsApp to the buyer for physical handover.
+ * The OTP is delivered to WhatsApp instead of being displayed in-app.
+ */
+export async function sendWhatsAppCollectionOtp(params: {
+  to: string;                 // E.164 phone number, e.g. +2348012345678
+  name: string;
+  otpCode: string;
+  listingTitle: string;
+  sellerName: string;
+}) {
+  const { to, name, otpCode, listingTitle, sellerName } = params;
+
+  const text =
+    `🔐 *Akube9ja Collection OTP*\n\n` +
+    `Hello *${name || "there"}*,\n\n` +
+    `Your 6-digit collection OTP for *"${listingTitle}"* is:\n\n` +
+    `*${otpCode}*\n\n` +
+    `Share this code verbally with the seller (*${sellerName}*) during physical handover to release your payment from escrow.\n\n` +
+    `This code is *single-use* and valid for *10 minutes*. Do not share it until you have inspected the item.\n\n` +
+    `_Akube9ja Escrow Marketplace_`;
+
+  return sendWhatsAppMessage({
+    to,
+    text,
+  });
+}
+

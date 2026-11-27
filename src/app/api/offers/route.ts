@@ -17,6 +17,7 @@ import {
   sendWhatsAppCancelled,
   sendWhatsAppHigherBid,
   sendWhatsAppItemSold,
+  sendWhatsAppCollectionOtp,
 } from "@/lib/rimbra";
 
 export async function POST(request: NextRequest) {
@@ -488,6 +489,27 @@ export async function PATCH(request: NextRequest) {
     if (generateOtp && targetStatus === "in_collection" && existingOffer.buyer_id === userId) {
       const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
       updatePayload.otp_code = generatedOtp;
+
+      // Send collection OTP via WhatsApp to the buyer instead of displaying in-app
+      try {
+        const buyerProfile = (existingOffer.buyer as any) || {};
+        const buyerPhone = buyerProfile.phone_number || "";
+        const buyerName = buyerProfile.full_name || "Buyer";
+        const listingTitle = (existingOffer.listing as any)?.title || "this item";
+        const sellerName = (existingOffer.seller as any)?.full_name || "Seller";
+
+        if (buyerPhone) {
+          await sendWhatsAppCollectionOtp({
+            to: buyerPhone,
+            name: buyerName,
+            otpCode: generatedOtp,
+            listingTitle,
+            sellerName,
+          });
+        }
+      } catch (waErr) {
+        console.warn("[Rimbra] Failed to send collection OTP via WhatsApp:", waErr);
+      }
     }
 
     const { data, error } = await supabase

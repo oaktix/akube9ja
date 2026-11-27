@@ -10,6 +10,7 @@ import {
   Warning,
 } from "@phosphor-icons/react";
 import { formatPhoneToE164 } from "@/lib/rimbra";
+import { OtpInput } from "@/components/ui/OtpInput";
 
 interface ForgotPasswordModalProps {
   isOpen: boolean;
@@ -29,6 +30,7 @@ export function ForgotPasswordModal({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(30);
   const [resendEnabled, setResendEnabled] = useState(false);
 
@@ -61,6 +63,7 @@ export function ForgotPasswordModal({
       }
 
       setStep("otp");
+      setOtpSent(true);
       setResendEnabled(false);
       setResendSeconds(30);
 
@@ -179,6 +182,9 @@ export function ForgotPasswordModal({
     setCode("");
     setNewPassword("");
     setConfirmPassword("");
+    setOtpSent(false);
+    setResendEnabled(false);
+    setResendSeconds(30);
     onClose();
   };
 
@@ -285,24 +291,20 @@ export function ForgotPasswordModal({
             )}
 
             <form onSubmit={handleVerifyOtp} className="space-y-4">
-              <div className="relative">
-                <Phone weight="bold" className="absolute left-3.5 h-4 w-4 text-stone-400" />
-                <input
-                  type="tel"
-                  required
-                  maxLength={6}
-                  autoComplete="one-time-code"
-                  placeholder="000000"
+              <div>
+                <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block mb-1">
+                  Verification Code
+                </label>
+                <OtpInput
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  className="w-full rounded-full border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-4 text-xs text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none transition-colors"
+                  onChange={(v) => setCode(v)}
                 />
               </div>
 
               <div className="pt-2 flex flex-col gap-2">
                 <button
                   type="submit"
-                  disabled={isLoading}
+                  disabled={isLoading || code.length < 6}
                   className="w-full flex items-center justify-center gap-2 rounded-full bg-[#1d1d1f] py-3 text-xs font-semibold text-white hover:bg-black disabled:opacity-50 active:scale-[0.98] transition-all"
                 >
                   <span>{isLoading ? "Verifying..." : "Verify Code"}</span>
@@ -411,7 +413,8 @@ export function ForgotPasswordModal({
 
         {/* Step 4: Success */}
         {step === "success" && (
-          <div className="text-center space-y-5 py-4">
+          <>
+            <div className="text-center space-y-5 py-4">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 border border-emerald-100">
               <CheckCircle className="h-7 w-7" weight="fill" />
             </div>
@@ -431,6 +434,7 @@ export function ForgotPasswordModal({
               Return to Sign In
             </button>
           </div>
+          </>
         )}
       </div>
     </div>
