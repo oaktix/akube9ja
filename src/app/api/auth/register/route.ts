@@ -6,42 +6,64 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { name, email, phone, password } = body;
 
-    if (!name || !email || !password) {
+    if (!name || !phone || !password) {
       return NextResponse.json(
-        { success: false, error: "Name, email, and password are required." },
+        { success: false, error: "Name, phone number, and password are required." },
         { status: 400 }
       );
     }
 
-    const cleanEmail = email.toLowerCase().trim();
+    // Validate Nigerian phone format (10-11 digits)
+    const phoneDigits = phone.replace(/\s/g, "");
+    if (!/^[0-9]{10,11}$/.test(phoneDigits)) {
+      return NextResponse.json(
+        { success: false, error: "Enter a valid Nigerian phone number (10–11 digits)." },
+        { status: 400 }
+      );
+    }
+
+    const cleanEmail = email ? email.toLowerCase().trim() : "";
+    const formattedPhone = phoneDigits.startsWith("0")
+      ? `+234${phoneDigits.slice(1)}`
+      : phoneDigits.startsWith("+234")
+        ? phoneDigits
+        : `+234${phoneDigits}`;
+
     const supabase = createAdminClient();
 
-    // 1. Create user in Supabase Auth via Admin API (bypasses rate limits and auto-confirms email)
-    const { data: authData, error: authErr } = await supabase.auth.admin.createUser({
-      email: cleanEmail,
+    // 1. Create user in Supabase Auth via Admin API
+    const authPayload: Record<string, any> = {
+      email: cleanEmail || undefined,
       password: password,
       email_confirm: true,
       user_metadata: {
         full_name: name.trim(),
-        phone: phone ? phone.trim() : "",
+        phone: formattedPhone,
       },
-    });
+    };
+
+    // Omit email entirely when not provided (phone becomes the primary identifier)
+    if (!cleanEmail) {
+      delete authPayload.email;
+    }
+
+    const { data: authData, error: authErr } = await supabase.auth.admin.createUser(authPayload);
 
     let userId: string;
 
     if (authErr) {
       // If user already exists in auth.users, fetch their profile or return clear error
       if (authErr.message.toLowerCase().includes("already registered") || authErr.message.toLowerCase().includes("unique")) {
-        // Find existing profile
+        // Find existing profile by email or phone
         const { data: existingProfile } = await supabase
           .from("profiles")
-          .select("id")
-          .eq("email", cleanEmail)
+          .select("id, email, phone_number")
+          .or(`email.eq.${cleanEmail},phone_number.eq.${formattedPhone}`)
           .maybeSingle();
 
         if (existingProfile?.id) {
           return NextResponse.json(
-            { success: false, error: "An account with this email already exists. Please sign in instead." },
+            { success: false, error: "An account with this email or phone already exists. Please sign in instead." },
             { status: 409 }
           );
         }
@@ -56,17 +78,18 @@ export async function POST(request: NextRequest) {
       userId = authData.user.id;
     }
 
-    // 2. Upsert Profile into public.profiles
+    // 2. Upsert Profile into public.profiles (phone unverified until OTP is confirmed)
     const { error: profileErr } = await supabase
       .from("profiles")
       .upsert({
         id: userId,
-        email: cleanEmail,
+        email: cleanEmail || null,
         full_name: name.trim(),
-        phone_number: phone ? phone.trim() : "",
+        phone_number: formattedPhone,
         role: "buyer",
         is_nin_verified: false,
         is_bvn_verified: false,
+        phone_verified: false,
         area: "Ikeja",
         city: "Ikeja",
         state: "Lagos",
@@ -96,14 +119,16 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      phoneVerified: false,
       user: {
         id: userId,
-        email: cleanEmail,
+        email: cleanEmail || null,
         name: name.trim(),
-        phone: phone ? phone.trim() : "",
+        phone: formattedPhone,
         role: "user",
         isNinVerified: false,
         isBvnVerified: false,
+        phoneVerified: false,
         avatar: null,
         address: {
           houseNumber: "",

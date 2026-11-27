@@ -12,15 +12,19 @@ import {
   EyeSlash,
   Trash,
   CircleNotch,
+  Phone,
+  ArrowRight,
+  X,
 } from "@phosphor-icons/react";
 import { useAuth } from "@/context/AuthContext";
 import { NIGERIAN_STATES } from "@/lib/data";
 import { UserAddress } from "@/lib/users";
 import { updateLiveProfile, getLiveProfile } from "@/lib/supabase/data";
 import { compressImageFile } from "@/lib/utils";
+import { formatPhoneToE164 } from "@/lib/rimbra";
 
 export default function ProfileSettingsPage() {
-  const { user, isNinVerified, updateProfile, deleteAccount } = useAuth();
+  const { user, isNinVerified, isPhoneVerified, updateProfile, changePhone, verifyPhoneChangeOtp, deleteAccount } = useAuth();
 
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
@@ -39,6 +43,15 @@ export default function ProfileSettingsPage() {
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState("");
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  // Phone change verification flow state
+  const [phoneChangeStep, setPhoneChangeStep] = useState<"idle" | "otp" | "verified">("idle");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpError, setOtpError] = useState("");
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [resendSeconds, setResendSeconds] = useState(30);
+  const [resendEnabled, setResendEnabled] = useState(false);
+  const [pendingPhone, setPendingPhone] = useState("");
 
   useEffect(() => {
     if (user) {
@@ -87,6 +100,22 @@ export default function ProfileSettingsPage() {
     loadLive();
   }, [user]);
 
+  // Resend countdown timer for phone change OTP
+  useEffect(() => {
+    if (phoneChangeStep !== "otp") return;
+    const timer = setInterval(() => {
+      setResendSeconds((prev) => {
+        if (prev <= 1) {
+          setResendEnabled(true);
+          clearInterval(timer);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [phoneChangeStep, resendEnabled]);
+
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -134,6 +163,22 @@ export default function ProfileSettingsPage() {
       address,
     };
 
+    // If phone changed and user is not in OTP flow, initiate phone change + OTP
+    if (phone && phone !== user?.phone && phoneChangeStep === "idle") {
+      const formattedPhone = formatPhoneToE164(phone) || phone;
+      const res = await changePhone(formattedPhone);
+      setSaveStatus("idle");
+      if (!res.success) {
+        setErrorMessage(res.error || "Failed to initiate phone change.");
+        return;
+      }
+      setPendingPhone(formattedPhone);
+      setPhoneChangeStep("otp");
+      setResendEnabled(false);
+      setResendSeconds(30);
+      return;
+    }
+
     // 1. Update Auth Context
     const res = updateProfile(updatedProfilePayload);
 
@@ -152,6 +197,59 @@ export default function ProfileSettingsPage() {
     } else {
       setSaveStatus("error");
       setErrorMessage(res.error || "Failed to update profile.");
+    }
+  };
+
+  const handleResendPhoneOtp = async () => {
+    setOtpError("");
+    setOtpLoading(true);
+    try {
+      const res = await fetch("/api/auth/send-phone-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: pendingPhone, name: user?.name || "" }),
+      });
+      const data = await res.json();
+      setOtpLoading(false);
+      if (!res.ok || !data.success) {
+        setOtpError(data.error || "Failed to resend verification code.");
+        return;
+      }
+      setResendEnabled(false);
+      setResendSeconds(30);
+    } catch {
+      setOtpLoading(false);
+      setOtpError("Failed to resend code.");
+    }
+  };
+
+  const handleVerifyPhoneOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setOtpError("");
+
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      setOtpError("Please enter a valid 6-digit code.");
+      return;
+    }
+
+    setOtpLoading(true);
+    try {
+      const res = await verifyPhoneChangeOtp({
+        phone: pendingPhone,
+        code: otpCode.trim(),
+      });
+      setOtpLoading(false);
+      if (!res.success) {
+        setOtpError(res.error || "Verification failed. Please try again.");
+        return;
+      }
+      setPhoneChangeStep("verified");
+      setPhone(pendingPhone);
+      setSaveStatus("saved");
+      setTimeout(() => setSaveStatus("idle"), 2500);
+    } catch {
+      setOtpLoading(false);
+      setOtpError("Verification failed. Please try again.");
     }
   };
 
@@ -282,16 +380,125 @@ export default function ProfileSettingsPage() {
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-stone-700">Phone Number (SMS OTP)</label>
-            <input
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className="w-full rounded-[14px] border border-stone-300 bg-white px-3.5 py-2.5 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
-            />
-          </div>
+          {phoneChangeStep === "otp" ? (
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-stone-700">
+                New Phone Number (Verifying)
+              </label>
+              <div className="relative">
+                <input
+                  type="tel"
+                  value={pendingPhone}
+                  disabled
+                  className="w-full rounded-[14px] border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
+                />
+                <div className="absolute right-3.5 top-3 h-4 w-4 text-brand-600">
+                  <Phone weight="bold" />
+                </div>
+              </div>
+              <p className="text-[10px] text-stone-400">
+                A verification code has been sent to {pendingPhone}. Enter it below to confirm the change.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-stone-700">Phone Number (SMS OTP)</label>
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="w-full rounded-[14px] border border-stone-300 bg-white px-3.5 py-2.5 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
+              />
+              {!isPhoneVerified && (
+                <p className="text-[10px] text-amber-600">
+                  Phone not yet verified — changing it will require re-verification.
+                </p>
+              )}
+            </div>
+          )}
         </div>
+
+        {phoneChangeStep === "otp" && (
+          <div className="space-y-4 pt-4 border-t border-brand-200 bg-brand-50/50 rounded-[14px] p-4">
+            <div className="flex items-start gap-2 rounded-[12px] border border-brand-100 bg-brand-50 px-3.5 py-2.5">
+              <Phone weight="bold" className="h-4 w-4 text-brand-700 shrink-0 mt-0.5" />
+              <p className="text-xs text-brand-800 font-medium">
+                Enter the 6-digit code sent to <strong>{pendingPhone}</strong> via WhatsApp.
+              </p>
+            </div>
+
+            {otpError && (
+              <div className="flex items-start gap-2 rounded-[12px] border border-rose-200 bg-rose-50 px-3.5 py-2.5">
+                <Warning className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" weight="fill" />
+                <p className="text-xs text-rose-700 font-medium">{otpError}</p>
+              </div>
+            )}
+
+            <form onSubmit={handleVerifyPhoneOtp} className="space-y-3">
+              <div className="relative">
+                <Lock weight="bold" className="absolute left-3.5 h-4 w-4 text-stone-400" />
+                <input
+                  type="tel"
+                  required
+                  maxLength={6}
+                  autoComplete="one-time-code"
+                  placeholder="000000"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value)}
+                  className="w-full rounded-full border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-4 text-xs text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none transition-colors"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={otpLoading}
+                className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-500 hover:bg-brand-600 py-3 text-xs font-medium text-white shadow-xs disabled:opacity-50 active:scale-[0.96] transition-all"
+              >
+                <span>{otpLoading ? "Verifying..." : "Verify & Confirm Change"}</span>
+                <ArrowRight weight="bold" className="h-4 w-4" />
+              </button>
+            </form>
+
+            <div className="flex items-center justify-between text-[11px] text-stone-500">
+              {!resendEnabled && (
+                <span>Resend code in {resendSeconds}s</span>
+              )}
+              {resendEnabled && (
+                <button
+                  type="button"
+                  onClick={handleResendPhoneOtp}
+                  disabled={otpLoading}
+                  className="text-xs font-semibold text-brand-700 hover:text-brand-900 underline hover:no-underline disabled:opacity-50"
+                >
+                  Resend code
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setPhoneChangeStep("idle");
+                  setOtpCode("");
+                  setOtpError("");
+                  setPendingPhone("");
+                  setResendEnabled(false);
+                  setResendSeconds(30);
+                }}
+                className="text-xs font-medium text-stone-500 hover:text-stone-700"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {phoneChangeStep === "verified" && (
+          <div className="space-y-4 pt-4 border-t border-brand-200 bg-emerald-50/50 rounded-[14px] p-4">
+            <div className="flex items-center gap-2 rounded-[12px] bg-emerald-50 p-3 text-xs text-emerald-800 border border-emerald-200 font-medium">
+              <CheckCircle weight="fill" className="h-4 w-4 text-emerald-600" />
+              <span>Phone number verified successfully!</span>
+            </div>
+          </div>
+        )}
 
         {/* Physical Address with Privacy Guard */}
         <div className="space-y-4 pt-4 border-t border-stone-100">
@@ -403,11 +610,11 @@ export default function ProfileSettingsPage() {
 
           <button
             type="submit"
-            disabled={saveStatus === "saving"}
+            disabled={saveStatus === "saving" || otpLoading}
             className="flex items-center gap-2 rounded-full bg-brand-500 hover:bg-brand-600 px-6 py-2.5 text-xs font-medium text-white shadow-xs disabled:opacity-50 transition-all active:scale-[0.96]"
           >
             <FloppyDisk className="h-4 w-4" />
-            <span>{saveStatus === "saving" ? "Saving..." : "Save Profile"}</span>
+            <span>{saveStatus === "saving" ? "Saving..." : otpLoading ? "Verifying..." : "Save Profile"}</span>
           </button>
         </div>
       </form>

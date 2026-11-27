@@ -12,6 +12,7 @@ export interface SeededAccount {
   password: string; // For mock/credential authentication
   name: string;
   phone: string;
+  phoneVerified: boolean;
   role: "admin" | "verified_seller" | "verified_user" | "user";
   isNinVerified: boolean;
   isBvnVerified: boolean;
@@ -30,6 +31,7 @@ export const SEEDED_ACCOUNTS: SeededAccount[] = [
     password: "Admin123!",
     name: "Chinedu Admin",
     phone: "08090001122",
+    phoneVerified: true,
     role: "admin",
     isNinVerified: true,
     isBvnVerified: true,

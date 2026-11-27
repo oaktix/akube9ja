@@ -36,6 +36,7 @@ import { NairaIcon } from "@/components/ui/NairaIcon";
 import { AkubeLogo } from "@/components/ui/AkubeLogo";
 import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import { RequiredProfilePicture } from "@/components/ui/RequiredProfilePicture";
+import { PhoneVerificationModal } from "@/components/auth/PhoneVerificationModal";
 import { PushNotificationPrompt } from "@/components/pwa/PushNotificationPrompt";
 import { useAuth } from "@/context/AuthContext";
 import { getLiveNotifications, markLiveNotificationAsRead, markAllLiveNotificationsAsRead } from "@/lib/supabase/data";
@@ -58,11 +59,12 @@ export function DashboardLayout({
   showRightRail = true,
 }: DashboardLayoutProps) {
   const pathname = usePathname();
-  const { user, logout } = useAuth();
+  const { user, logout, isPhoneVerified } = useAuth();
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [showAvatarPopup, setShowAvatarPopup] = useState<boolean | null>(null);
+  const [showPhoneVerifyPopup, setShowPhoneVerifyPopup] = useState<boolean | null>(null);
   const [showPushPrompt, setShowPushPrompt] = useState<boolean | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
@@ -134,6 +136,13 @@ export function DashboardLayout({
   useEffect(() => {
     setShowAvatarPopup(Boolean(user && !user.avatar));
   }, [user]);
+
+  // Show phone verification popup when user logs in and phone is not verified
+  useEffect(() => {
+    if (user && !isPhoneVerified) {
+      setShowPhoneVerifyPopup(true);
+    }
+  }, [user, isPhoneVerified]);
 
   // Show push notification prompt for authenticated users without subscription
   useEffect(() => {
@@ -659,6 +668,15 @@ export function DashboardLayout({
       {/* Required Profile Picture Popup (Dashboard pages) */}
       {showAvatarPopup && (
         <RequiredProfilePicture onComplete={() => setShowAvatarPopup(false)} />
+      )}
+
+      {/* Phone Verification Popup (shows when phone is not verified) */}
+      {showPhoneVerifyPopup && (
+        <PhoneVerificationModal
+          isOpen={showPhoneVerifyPopup}
+          onClose={() => setShowPhoneVerifyPopup(false)}
+          phone={user?.phone || ""}
+        />
       )}
 
       {/* MOBILE FLOATING 5-ICON BOTTOM NAVBAR (FOR REGULAR USER ONLY) */}

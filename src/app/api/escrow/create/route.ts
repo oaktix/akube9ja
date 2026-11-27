@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendPushToUser } from "@/lib/pushServer";
+import { sendWhatsAppEscrowFunded, sendWhatsAppItemSold } from "@/lib/rimbra";
 
 export async function POST(request: NextRequest) {
   try {
@@ -185,6 +186,21 @@ export async function POST(request: NextRequest) {
       console.warn("Failed to mark listing as sold:", listingErr);
     }
 
+    // Fetch listing and buyer info for alerts
+    const { data: listingData } = await supabase
+      .from("listings")
+      .select("title")
+      .eq("id", listingId)
+      .maybeSingle();
+    const listingTitle = listingData?.title || "Purchased Item";
+
+    const { data: buyerProfile } = await supabase
+      .from("profiles")
+      .select("full_name")
+      .eq("id", validBuyerUuid)
+      .maybeSingle();
+    const buyerDisplayName = buyerProfile?.full_name || "A buyer";
+
     // 9. Reject all other pending/countered offers on this listing and notify their buyers
     try {
       const { data: otherOffers } = await supabase
@@ -202,7 +218,7 @@ export async function POST(request: NextRequest) {
           .update({ status: "cancelled", updated_at: new Date().toISOString() })
           .in("id", otherOfferIds);
 
-        // Notify each rejected buyer
+        // Notify each rejected buyer via push & WhatsApp
         const amountNairaFormatted = `₦${(numericAmount / 100).toLocaleString("en-NG")}`;
 
         await Promise.all(
@@ -212,6 +228,11 @@ export async function POST(request: NextRequest) {
                 title: "Item No Longer Available",
                 body: `The item you were negotiating on has been purchased by another buyer for ${amountNairaFormatted}. Your offer has been closed.`,
                 url: "/dashboard/buy",
+              });
+              await sendWhatsAppItemSold({
+                buyerUserId: o.buyer_id,
+                listingTitle,
+                soldAmountNaira: amountNairaFormatted,
               });
             } catch (err) {
               console.warn(`Failed to notify buyer ${o.buyer_id}:`, err);
@@ -223,15 +244,24 @@ export async function POST(request: NextRequest) {
       console.warn("Failed to reject competing offers:", rejectErr);
     }
 
-    // 10. Trigger push notification to seller
+    // 10. Trigger push & WhatsApp notification to seller and buyer
     try {
-      await sendPushToUser(validSellerUuid, {
-        title: "🔒 Escrow Payment Secured!",
-        body: `Payment of ₦${(numericAmount / 100).toLocaleString("en-NG")} has been locked in escrow. Handover address unlocked — prepare item.`,
-        url: "/dashboard/sell",
-      });
+      await Promise.allSettled([
+        sendPushToUser(validSellerUuid, {
+          title: "🔒 Escrow Payment Secured!",
+          body: `Payment of ₦${(numericAmount / 100).toLocaleString("en-NG")} has been locked in escrow. Handover address unlocked — prepare item.`,
+          url: "/dashboard/sell",
+        }),
+        sendWhatsAppEscrowFunded({
+          sellerUserId: validSellerUuid,
+          buyerUserId: validBuyerUuid,
+          buyerName: buyerDisplayName,
+          listingTitle,
+          amountNaira: `₦${(numericAmount / 100).toLocaleString("en-NG")}`,
+        }),
+      ]);
     } catch (pushErr) {
-      console.warn("Failed to trigger seller escrow push notification:", pushErr);
+      console.warn("Failed to trigger escrow notifications:", pushErr);
     }
 
     return NextResponse.json({

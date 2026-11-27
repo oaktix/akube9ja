@@ -185,7 +185,7 @@ function LoginForm() {
       <ForgotPasswordModal
         isOpen={isForgotOpen}
         onClose={() => setIsForgotOpen(false)}
-        initialEmail={email}
+        initialPhone=""
       />
     </div>
   );

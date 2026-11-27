@@ -20,7 +20,8 @@ import {
   Key,
   Copy,
   Check,
-  Buildings
+  Buildings,
+  Phone,
 } from "@phosphor-icons/react";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
 import { useAuth } from "@/context/AuthContext";
@@ -31,7 +32,7 @@ import { getLiveOffers, getLiveWallet, isSupabaseConfigured } from "@/lib/supaba
 import { createClient } from "@/lib/supabase/client";
 
 export default function DashboardHomePage() {
-  const { user } = useAuth();
+  const { user, isPhoneVerified } = useAuth();
   const [offers, setOffers] = useState<Offer[]>([]);
   const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
   const [activeListingsCount, setActiveListingsCount] = useState<number | null>(null);
@@ -382,6 +383,42 @@ export default function DashboardHomePage() {
         </div>
       )}
 
+      {/* 4. Phone Verification Required Card */}
+      {!isPhoneVerified && (
+        <div className="rounded-[18px] border border-rose-200 bg-rose-50/50 p-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="rounded-full bg-rose-100 p-2.5 text-rose-900 shrink-0 mt-0.5">
+                <Phone className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-900">
+                    Phone Verification Required
+                  </span>
+                  <span className="rounded-full bg-rose-200/80 px-2.5 py-0.5 text-[10px] font-medium text-rose-900">
+                    Action Needed
+                  </span>
+                </div>
+                <h3 className="text-sm font-semibold text-[#1d1d1f] mt-1">
+                  Verify your phone number
+                </h3>
+                <p className="text-xs text-stone-600 mt-0.5 leading-relaxed">
+                  Your phone number has not been verified. Please verify it to secure your account and continue using escrow trading.
+                </p>
+              </div>
+            </div>
+
+            <Link
+              href="/dashboard/settings/profile"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-rose-600 px-5 py-2.5 text-xs font-medium text-white hover:bg-rose-700 active:scale-[0.95] transition-all shrink-0"
+            >
+              <span>Verify Phone Number</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+      )}
       {/* 4. Dedicated Service Router Hub Cards (Listings & Outgoing Purchases) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* Hub Card 1: SELL & LISTINGS */}
