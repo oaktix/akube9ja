@@ -47,8 +47,20 @@ export default function DashboardHomePage() {
     virtualBankName: string;
   } | null>(null);
   const [copiedAccount, setCopiedAccount] = useState(false);
-  const needsNinReverify = !user?.dateOfBirth && !!isNinVerified;
+  const [needsNinReverify, setNeedsNinReverify] = useState(!user?.dateOfBirth && !!isNinVerified);
   const [showNinReverifyModal, setShowNinReverifyModal] = useState(false);
+
+  // Sync verification status from database so checklist cards disappear when complete
+  useEffect(() => {
+    if (user?.id && refreshProfile) {
+      refreshProfile();
+    }
+  }, [user?.id, refreshProfile]);
+
+  // Re-evaluate NIN re-verification need when user data changes
+  useEffect(() => {
+    setNeedsNinReverify(!user?.dateOfBirth && !!user?.isNinVerified);
+  }, [user]);
 
   useEffect(() => {
     async function loadDashboardData() {
