@@ -235,7 +235,7 @@ export function DashboardLayout({
   ];
 
   return (
-    <div className="min-h-screen bg-[#f5f5f7] flex flex-col text-stone-900 pb-28 lg:pb-0">
+    <div className="min-h-screen bg-[#f5f5f7] flex flex-col text-stone-900 pb-32 lg:pb-0 relative overflow-visible">
       <div className="flex-1 flex mx-auto w-full max-w-[1600px]">
         {/* DESKTOP SIDEBAR: Auto-collapsed icon rail, smoothly expands on hover */}
         {/* On Mobile: If isAdmin, acts as slide-out drawer. If regular user, hidden because of floating 5-icon bottom nav */}
@@ -739,8 +739,8 @@ export function DashboardLayout({
 
       {/* MOBILE FLOATING 5-ICON BOTTOM NAVBAR (FOR REGULAR USER ONLY) */}
       {!isAdmin && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] lg:hidden pointer-events-auto">
-          <nav className="bg-stone-900/95 backdrop-blur-xl border border-stone-800 rounded-full px-5 py-2.5 shadow-2xl flex items-center gap-5 sm:gap-6">
+        <div className="fixed bottom-[14px] left-1/2 -translate-x-1/2 z-[100] lg:hidden pointer-events-auto">
+          <nav className="bg-stone-900/95 backdrop-blur-xl border border-stone-800/50 rounded-full px-5 py-2.5 shadow-2xl shadow-black/20 flex items-center gap-5 sm:gap-6">
             {mobilePillItems.map((item) => {
               const Icon = item.icon;
               const isActive = item.href ? pathname === item.href : false;

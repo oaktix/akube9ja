@@ -25,6 +25,7 @@ import {
   Shield,
 } from "@phosphor-icons/react";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
+import { NINVerificationModal } from "@/components/auth/NINVerificationModal";
 import { useAuth } from "@/context/AuthContext";
 import { formatNaira } from "@/lib/utils";
 import { TransactionChatModal } from "@/components/dashboard/TransactionChatModal";
@@ -47,6 +48,7 @@ export default function DashboardHomePage() {
   } | null>(null);
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [needsNinReverify, setNeedsNinReverify] = useState(!user?.dateOfBirth && !!user?.isNinVerified);
+  const [showNinReverifyModal, setShowNinReverifyModal] = useState(false);
 
   useEffect(() => {
     async function loadDashboardData() {
@@ -470,13 +472,13 @@ export default function DashboardHomePage() {
                     </div>
                   </div>
                 </div>
-                <Link
-                  href="/dashboard/settings/security"
+                <button
+                  onClick={() => setShowNinReverifyModal(true)}
                   className="inline-flex items-center gap-1.5 rounded-full border border-amber-600 bg-amber-600 px-3 py-1 text-[10px] font-bold text-white hover:bg-amber-700 active:scale-95 transition-all group-hover:border-amber-700"
                 >
                   <span>Re-verify</span>
                   <ArrowRight className="h-3 w-3" />
-                </Link>
+                </button>
               </div>
             </div>
           )}
@@ -719,6 +721,14 @@ export default function DashboardHomePage() {
           )}
         </div>
       </div>
+
+      {/* NIN Re-verify Instant Popup */}
+      {showNinReverifyModal && (
+        <NINVerificationModal
+          isOpen={showNinReverifyModal}
+          onClose={() => setShowNinReverifyModal(false)}
+        />
+      )}
     </DashboardLayout>
   );
 }
