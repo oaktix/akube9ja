@@ -22,6 +22,7 @@ import {
   Check,
   Buildings,
   Phone,
+  Shield,
 } from "@phosphor-icons/react";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
 import { useAuth } from "@/context/AuthContext";
@@ -30,9 +31,11 @@ import { TransactionChatModal } from "@/components/dashboard/TransactionChatModa
 import { Offer } from "@/lib/types";
 import { getLiveOffers, getLiveWallet, isSupabaseConfigured } from "@/lib/supabase/data";
 import { createClient } from "@/lib/supabase/client";
+import { MapPin, CreditCard } from "@phosphor-icons/react";
 
 export default function DashboardHomePage() {
-  const { user, isPhoneVerified } = useAuth();
+  const { user, isPhoneVerified, isNinVerified, isBvnVerified } = useAuth();
+  const [isFaceVerified] = useState(false);
   const [offers, setOffers] = useState<Offer[]>([]);
   const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
   const [activeListingsCount, setActiveListingsCount] = useState<number | null>(null);
@@ -93,7 +96,7 @@ export default function DashboardHomePage() {
     loadDashboardData();
   }, [user?.id]);
 
-  // Real-time Supabase subscriptions and fast polling for dashboard offers and wallet
+  // Real-time subscriptions and fast polling for dashboard offers and wallet
   useEffect(() => {
     const reloadOffers = async () => {
       try {
@@ -419,6 +422,138 @@ export default function DashboardHomePage() {
           </div>
         </div>
       )}
+
+      {/* 5. Account Completion Checklist */}
+      <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-6 space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-[#1d1d1f]">Account Completion</h3>
+          <span className="text-[10px] font-medium text-stone-400">
+            Complete these steps to unlock full trading
+          </span>
+        </div>
+
+        <div className="space-y-2.5">
+          {/* NIN Verification */}
+          {!isNinVerified && (
+            <div className="group relative border rounded-[14px] bg-stone-50 p-3.5 transition-all duration-300">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <ShieldCheck className="h-4 w-4 text-brand-600 shrink-0" />
+                  <div>
+                    <div className="text-xs font-semibold text-stone-800">Verify NIN</div>
+                    <div className="text-[10px] text-stone-500">
+                      National ID verification is required before you can make offers or list items.
+                    </div>
+                  </div>
+                </div>
+                <Link
+                  href="/dashboard/settings/security"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-brand-600 bg-brand-600 px-3 py-1 text-[10px] font-bold text-white hover:bg-brand-700 active:scale-95 transition-all group-hover:border-brand-700"
+                >
+                  <span>Verify Now</span>
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {/* Phone Verification */}
+          {!isPhoneVerified && (
+            <div className="group relative border rounded-[14px] bg-stone-50 p-3.5 transition-all duration-300">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <Phone className="h-4 w-4 text-brand-600 shrink-0" />
+                  <div>
+                    <div className="text-xs font-semibold text-stone-800">Verify Phone Number</div>
+                    <div className="text-[10px] text-stone-500">
+                      Phone verification secures your account and enables escrow trading.
+                    </div>
+                  </div>
+                </div>
+                <Link
+                  href="/dashboard/settings/profile"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-brand-600 bg-brand-600 px-3 py-1 text-[10px] font-bold text-white hover:bg-brand-700 active:scale-95 transition-all group-hover:border-brand-700"
+                >
+                  <span>Verify Now</span>
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {/* Address */}
+          {!user?.address?.city && !user?.address?.state && (
+            <div className="group relative border rounded-[14px] bg-stone-50 p-3.5 transition-all duration-300">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <MapPin className="h-4 w-4 text-brand-600 shrink-0" />
+                  <div>
+                    <div className="text-xs font-semibold text-stone-800">Complete Your Address</div>
+                    <div className="text-[10px] text-stone-500">
+                      Address is required before you can make an offer, list an item, or buy directly.
+                    </div>
+                  </div>
+                </div>
+                <Link
+                  href="/dashboard/settings/profile"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-brand-600 bg-brand-600 px-3 py-1 text-[10px] font-bold text-white hover:bg-brand-700 active:scale-95 transition-all group-hover:border-brand-700"
+                >
+                  <span>Add Address</span>
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {/* BVN (Wallet Setup) */}
+          {!isBvnVerified && (
+            <div className="group relative border rounded-[14px] bg-stone-50 p-3.5 transition-all duration-300">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <CreditCard className="h-4 w-4 text-brand-600 shrink-0" />
+                  <div>
+                    <div className="text-xs font-semibold text-stone-800">Verify BVN for Wallet</div>
+                    <div className="text-[10px] text-stone-500">
+                      BVN verification is required to set up your wallet and withdraw funds.
+                    </div>
+                  </div>
+                </div>
+                <Link
+                  href="/dashboard/wallet?action=setup"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-brand-600 bg-brand-600 px-3 py-1 text-[10px] font-bold text-white hover:bg-brand-700 active:scale-95 transition-all group-hover:border-brand-700"
+                >
+                  <span>Verify BVN</span>
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {/* Facial Verification (placeholder - required for offers/listings/buy) */}
+          {!isFaceVerified && (
+            <div className="group relative border rounded-[14px] bg-stone-50 p-3.5 transition-all duration-300">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <Shield className="h-4 w-4 text-brand-600 shrink-0" />
+                  <div>
+                    <div className="text-xs font-semibold text-stone-800">Complete Facial Verification</div>
+                    <div className="text-[10px] text-stone-500">
+                      Facial verification is required before making offers, listing items, or buying directly.
+                    </div>
+                  </div>
+                </div>
+                <button
+                  onClick={() => {}}
+                  disabled
+                  className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-stone-100 px-3 py-1 text-[10px] font-medium text-stone-500 cursor-not-allowed"
+                >
+                  <span>Coming Soon</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
       {/* 4. Dedicated Service Router Hub Cards (Listings & Outgoing Purchases) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* Hub Card 1: SELL & LISTINGS */}

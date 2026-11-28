@@ -28,6 +28,29 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Name immutability: once NIN or BVN is verified, the full name cannot be changed
+    const { data: existingProfile } = await supabase
+      .from("profiles")
+      .select("full_name, is_nin_verified, is_bvn_verified")
+      .eq("id", targetId)
+      .maybeSingle();
+
+    const nameLocked =
+      existingProfile &&
+      (existingProfile.is_nin_verified === true || existingProfile.is_bvn_verified === true);
+
+    if ((body.name !== undefined || body.fullName !== undefined) && nameLocked) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Your full name is locked because your identity (NIN or BVN) has been verified. It can no longer be changed.",
+          code: "NAME_LOCKED",
+        },
+        { status: 403 }
+      );
+    }
+
     // Build profile updates
     const profileUpdates: Record<string, any> = {
       updated_at: new Date().toISOString(),

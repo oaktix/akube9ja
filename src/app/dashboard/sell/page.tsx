@@ -87,7 +87,7 @@ export default function SellListingsPage() {
   const [listingFormError, setListingFormError] = useState("");
   const replaceFileInputRef = useRef<HTMLInputElement>(null);
 
-  // Sync strictly with live Supabase database (Source of Truth - No Mock Fallbacks)
+  // Sync strictly with live database (Source of Truth - No Mock Fallbacks)
   useEffect(() => {
     async function loadData() {
       setIsLoading(true);
@@ -107,7 +107,7 @@ export default function SellListingsPage() {
           if (!formCategory && cats.length > 0) setFormCategory(cats[0]);
         }
       } catch (err) {
-        console.error("Error loading seller data from Supabase:", err);
+        console.error("Error loading seller data:", err);
         setListings([]);
         setOffers([]);
       } finally {
@@ -117,7 +117,7 @@ export default function SellListingsPage() {
     loadData();
   }, [user?.id]);
 
-  // Real-time Supabase subscriptions and fast polling for live updates without reloading
+  // Real-time subscriptions and fast polling for live updates without reloading
   useEffect(() => {
     let prevOfferCount = offers.length;
 
@@ -206,7 +206,7 @@ export default function SellListingsPage() {
     };
   }, [user?.id]);
 
-  // Upload multiple new photos to Cloudinary
+  // Upload multiple new photos
   const handleAddPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -241,8 +241,8 @@ export default function SellListingsPage() {
         }
       }
     } catch (err) {
-      console.error("Cloudinary upload failed:", err);
-      setListingFormError("Failed to upload photo to Cloudinary.");
+      console.error("Photo upload failed:", err);
+      setListingFormError("Failed to upload photo.");
     } finally {
       setIsUploadingPhoto(false);
       e.target.value = "";
@@ -285,8 +285,8 @@ export default function SellListingsPage() {
         setListingFormError(data.error);
       }
     } catch (err) {
-      console.error("Cloudinary replace failed:", err);
-      setListingFormError("Failed to replace image on Cloudinary.");
+      console.error("Photo replace failed:", err);
+      setListingFormError("Failed to replace image.");
     } finally {
       setIsUploadingPhoto(false);
       setReplacingIndex(null);
@@ -445,7 +445,7 @@ export default function SellListingsPage() {
       );
       setEditingListing(null);
     } catch (err: any) {
-      setListingFormError(err?.message || "Failed to update listing in Supabase.");
+      setListingFormError(err?.message || "Failed to update listing.");
     } finally {
       setIsSaving(false);
     }
@@ -510,7 +510,7 @@ export default function SellListingsPage() {
     try {
       const saveRes = await saveLiveListing(newListing);
       if (!saveRes.success || !saveRes.data?.id) {
-        setListingFormError(saveRes.error || "Failed to persist listing to Supabase database.");
+        setListingFormError(saveRes.error || "Failed to persist listing.");
         setIsSaving(false);
         return;
       }
@@ -528,8 +528,8 @@ export default function SellListingsPage() {
       setListings((prev) => [newListing, ...prev]);
       setShowAddListingModal(false);
     } catch (err: any) {
-      console.warn("Failed to persist listing to Supabase:", err);
-      setListingFormError(err?.message || "Failed to persist listing to Supabase.");
+      console.warn("Failed to persist listing:", err);
+      setListingFormError(err?.message || "Failed to persist listing.");
     } finally {
       setIsSaving(false);
     }
@@ -1016,7 +1016,7 @@ export default function SellListingsPage() {
                     <span>Uploaded Goods Photos ({formImages.length}) <span className="text-rose-500">*</span></span>
                   </label>
                   <span className="text-[10px] font-mono text-stone-400">
-                    Cloudinary Verified &bull; AI Screened
+                    Verified &bull; AI Screened
                   </span>
                 </div>
 
@@ -1274,7 +1274,7 @@ export default function SellListingsPage() {
                     <span>Uploaded Goods Photos ({formImages.length}) <span className="text-rose-500">*</span></span>
                   </label>
                   <span className="text-[10px] font-mono text-stone-400">
-                    Cloudinary Verified &bull; AI Screened
+                    Verified &bull; AI Screened
                   </span>
                 </div>
 
@@ -1428,7 +1428,7 @@ export default function SellListingsPage() {
                   className="flex items-center gap-2 rounded-full bg-brand-700 px-5 py-2.5 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-50 transition-all active:scale-[0.95]"
                 >
                   {(isAnalyzing || isSaving) && <CircleNotch weight="bold" className="h-4 w-4 animate-spin" />}
-                  <span>{isAnalyzing ? "AI Security Scanning..." : isSaving ? "Saving to Supabase..." : "Post Pre-Loved Item"}</span>
+                  <span>{isAnalyzing ? "AI Security Scanning..." : isSaving ? "Saving..." : "Post Pre-Loved Item"}</span>
                 </button>
               </div>
             </form>

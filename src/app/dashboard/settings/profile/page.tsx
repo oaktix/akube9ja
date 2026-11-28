@@ -129,7 +129,7 @@ export default function ProfileSettingsPage() {
     };
     reader.readAsDataURL(file);
 
-    // Upload to Cloudinary route with client-side compression
+    // Upload photo via secure server route
     try {
       setIsUploadingAvatar(true);
       const compressedDataUrl = await compressImageFile(file, 1000, 0.8);
@@ -182,12 +182,12 @@ export default function ProfileSettingsPage() {
     // 1. Update Auth Context
     const res = updateProfile(updatedProfilePayload);
 
-    // 2. Persist to Supabase if connected
+    // 2. Persist profile updates
     if (user?.id) {
       try {
         await updateLiveProfile(user.id, updatedProfilePayload);
       } catch (err) {
-        console.error("Failed to sync profile update to Supabase:", err);
+        console.error("Failed to sync profile update:", err);
       }
     }
 

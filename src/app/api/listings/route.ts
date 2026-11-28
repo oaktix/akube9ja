@@ -155,6 +155,55 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Gate: seller must have verified NIN and phone before creating listings
+    const { data: sellerProfile, error: sellerProfileErr } = await supabase
+      .from("profiles")
+      .select("is_nin_verified, phone_verified, full_name, city, state, area")
+      .eq("id", validSellerUuid)
+      .maybeSingle();
+
+    if (sellerProfileErr || !sellerProfile) {
+      return NextResponse.json(
+        { success: false, error: "Unable to verify seller profile." },
+        { status: 500 }
+      );
+    }
+
+    if (!sellerProfile.is_nin_verified || !sellerProfile.phone_verified) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Identity verification required before listing items. Please verify your NIN and phone number first.",
+          code: "VERIFICATION_REQUIRED",
+          required: {
+            nin: !sellerProfile.is_nin_verified,
+            phone: !sellerProfile.phone_verified,
+          },
+        },
+        { status: 403 }
+      );
+    }
+
+    // Gate: seller must have a complete address on file before creating a listing
+    const sellerAddressIncomplete =
+      !sellerProfile.city || !sellerProfile.state || !sellerProfile.area;
+
+    if (sellerAddressIncomplete) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Address required before listing items. Please complete your address in your profile.",
+          code: "ADDRESS_REQUIRED",
+          required: {
+            address: true,
+          },
+        },
+        { status: 403 }
+      );
+    }
+
     const payload = {
       seller_id: validSellerUuid,
       title: title.trim(),

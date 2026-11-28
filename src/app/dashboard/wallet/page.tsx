@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Wallet,
   ArrowUpRight,
@@ -34,6 +35,7 @@ const PAGE_SIZE = 10;
 
 export default function WalletPage() {
   const { user, updateProfile } = useAuth();
+  const router = useRouter();
   const [copied, setCopied] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isFunding, setIsFunding] = useState(false);
@@ -54,11 +56,12 @@ export default function WalletPage() {
   const [virtualBankName, setVirtualBankName] = useState("—");
   const [ledgerEntries, setLedgerEntries] = useState<LiveLedgerEntry[]>([]);
 
-  // First-Time BVN Final Check Verification State
+  // First-Time BVN Setup State
   const [isBvnVerifiedLocally, setIsBvnVerifiedLocally] = useState(user?.isBvnVerified ?? false);
   const [showBvnModal, setShowBvnModal] = useState(false);
   const [bvnInput, setBvnInput] = useState("");
   const [bvnError, setBvnError] = useState("");
+  const [bvnSetupStep, setBvnSetupStep] = useState<"input" | "verified">("input");
 
   useEffect(() => {
     if (!user?.id) {
@@ -254,6 +257,52 @@ export default function WalletPage() {
     executePayout(amount * 100);
   };
 
+  const handleVerifyBvnSetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBvnError("");
+
+    if (bvnInput.trim().length !== 11) {
+      setBvnError("BVN must be exactly 11 digits.");
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/kyc/verify-bvn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bvn: bvnInput.trim(), dateOfBirth: "", name: user?.name || "" }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success || !data.verified) {
+        setBvnError(data.error || "BVN verification failed. Please check your BVN.");
+        return;
+      }
+
+      if (user?.id) {
+        try {
+          const profileRes = await fetch("/api/profile/update", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              bvn: bvnInput.trim(),
+              isBvnVerified: true,
+            }),
+          });
+          await profileRes.json();
+        } catch (err) {
+          console.warn("Failed to sync BVN to profile:", err);
+        }
+      }
+      updateProfile({ isBvnVerified: true });
+      setIsBvnVerifiedLocally(true);
+      setBvnSetupStep("verified");
+    } catch (err) {
+      setBvnError("BVN verification service error. Please try again.");
+      console.error("BVN setup error:", err);
+    }
+  };
+
   const totalLedgerPages = Math.ceil(ledgerEntries.length / PAGE_SIZE) || 1;
   const paginatedLedgerEntries = ledgerEntries.slice((currentLedgerPage - 1) * PAGE_SIZE, currentLedgerPage * PAGE_SIZE);
 
@@ -338,7 +387,69 @@ export default function WalletPage() {
             </div>
           </div>
 
-          {/* Dedicated Payment Account Card (Apple Near-Black Tile) */}
+            {/* BVN Wallet Setup (Required before deposits/withdrawals) */}
+            {!isBvnVerifiedLocally && (
+              <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-50 text-brand-700">
+                      <CreditCard className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-semibold text-stone-900">BVN Wallet Setup</h4>
+                      <p className="text-[10px] text-stone-500">
+                        Verify your Bank Verification Number to activate your wallet for deposits and withdrawals.
+                      </p>
+                    </div>
+                  </div>
+                  {bvnSetupStep === "verified" ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-medium">
+                      <CheckCircle weight="fill" className="h-3 w-3" />
+                      Verified
+                    </span>
+                  ) : null}
+                </div>
+
+                {bvnSetupStep === "input" && (
+                  <form onSubmit={handleVerifyBvnSetup} className="space-y-3">
+                    <div className="relative">
+                      <CreditCard weight="bold" className="absolute left-3.5 h-4 w-4 text-stone-400" />
+                      <input
+                        type="tel"
+                        required
+                        maxLength={11}
+                        placeholder="00000000000"
+                        value={bvnInput}
+                        onChange={(e) => {
+                          setBvnInput(e.target.value.replace(/\D/g, ""));
+                          setBvnError("");
+                        }}
+                        className="w-full rounded-[14px] pl-10 pr-4 py-2.5 text-xs text-stone-900 focus:outline-none transition-colors bg-white border-stone-300 focus:border-brand-700"
+                      />
+                    </div>
+                    {bvnError && (
+                      <div className="rounded-[12px] bg-rose-50 p-2.5 text-[10px] text-rose-700 border border-rose-200">
+                        {bvnError}
+                      </div>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={bvnInput.length !== 11}
+                      className="w-full rounded-full bg-brand-600 px-4 py-2 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50 transition-all active:scale-[0.96]"
+                    >
+                      Verify BVN & Activate Wallet
+                    </button>
+                  </form>
+                )}
+
+                {bvnSetupStep === "verified" && (
+                  <div className="rounded-[12px] bg-emerald-50 p-3 text-xs text-emerald-800 border border-emerald-200 font-medium flex items-center gap-2">
+                    <CheckCircle weight="fill" className="h-3 w-3" />
+                    <span>BVN verified. Your wallet is now active for deposits and withdrawals.</span>
+                  </div>
+                )}
+              </div>
+            )}
           <div className="rounded-[18px] border border-[#2a2a2c] bg-[#1d1d1f] text-white p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>

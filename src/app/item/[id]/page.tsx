@@ -66,7 +66,7 @@ export default function ProductDetailPage() {
           setNotFound(true);
         }
       } catch (err) {
-        console.error("Error loading listing from Supabase:", err);
+        console.error("Error loading listing:", err);
         setListing(null);
         setNotFound(true);
       } finally {

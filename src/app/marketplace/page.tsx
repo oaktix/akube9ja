@@ -29,7 +29,7 @@ export default function MarketplacePage() {
   const [appliedFilters, setAppliedFilters] = useState<FilterState | null>(null);
   const [listingCategories, setListingCategories] = useState<string[]>([]);
 
-  // Sync strictly with live Supabase database (Source of Truth - No Mock Fallbacks)
+  // Sync strictly with live database (Source of Truth - No Mock Fallbacks)
   useEffect(() => {
     async function loadListings() {
       setIsLoading(true);

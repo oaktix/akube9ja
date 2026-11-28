@@ -42,7 +42,7 @@ export function AccountProfileModal({
   onClose,
   initialTab = "account"
 }: AccountProfileModalProps) {
-  const { user, isNinVerified, updateProfile, deleteAccount, logout } = useAuth();
+  const { user, isNinVerified, isBvnVerified, updateProfile, deleteAccount, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<ProfileTab>(initialTab);
 
   // Account Tab State
@@ -90,7 +90,7 @@ export function AccountProfileModal({
     };
     reader.readAsDataURL(file);
 
-    // Upload directly to Cloudinary via server route with client-side compression
+    // Upload photo directly via server route with client-side compression
     try {
       setIsUploadingAvatar(true);
       const compressedDataUrl = await compressImageFile(file, 1000, 0.8);
@@ -105,7 +105,7 @@ export function AccountProfileModal({
         setAvatar(data.url);
       }
     } catch (err) {
-      console.error("Cloudinary avatar upload failed:", err);
+      console.error("Avatar upload failed:", err);
     } finally {
       setIsUploadingAvatar(false);
     }
@@ -117,7 +117,7 @@ export function AccountProfileModal({
     setErrorMessage("");
 
     const updatedProfilePayload = {
-      name: isNinVerified ? user?.name : name,
+      name: (isNinVerified || isBvnVerified) ? user?.name : name,
       avatar,
       email,
       phone,
@@ -128,12 +128,12 @@ export function AccountProfileModal({
     // 1. Update local auth context
     const res = updateProfile(updatedProfilePayload);
 
-    // 2. Persist directly to Supabase profiles
+    // 2. Persist profile updates
     if (user?.id) {
       try {
         await updateLiveProfile(user.id, updatedProfilePayload);
       } catch (err) {
-        console.error("Failed to sync profile update to Supabase:", err);
+        console.error("Failed to sync profile update:", err);
       }
     }
 
@@ -289,10 +289,10 @@ export function AccountProfileModal({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-stone-700">Full Legal Name</label>
-                {isNinVerified ? (
+                {isNinVerified || isBvnVerified ? (
                   <span className="flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 border border-emerald-200">
                     <ShieldCheck className="h-3 w-3 text-emerald-600" />
-                    Locked: NIN Verified
+                    Locked: Identity Verified
                   </span>
                 ) : (
                   <span className="text-[10px] text-amber-600 font-semibold">
@@ -305,21 +305,21 @@ export function AccountProfileModal({
                 <input
                   type="text"
                   value={name}
-                  disabled={isNinVerified}
+                  disabled={isNinVerified || isBvnVerified}
                   onChange={(e) => setName(e.target.value)}
-                  className={`w-full rounded-xl border px-3.5 py-2 text-xs font-semibold focus:outline-none ${isNinVerified
+                  className={`w-full rounded-xl border px-3.5 py-2 text-xs font-semibold focus:outline-none ${isNinVerified || isBvnVerified
                       ? "bg-stone-100 border-stone-200 text-stone-500 cursor-not-allowed"
                       : "bg-white border-stone-300 text-stone-900 focus:border-brand-700"
                     }`}
                 />
-                {isNinVerified && (
+                {(isNinVerified || isBvnVerified) && (
                   <Lock className="absolute right-3.5 top-2.5 h-4 w-4 text-stone-400" />
                 )}
               </div>
 
-              {isNinVerified && (
+              {(isNinVerified || isBvnVerified) && (
                 <p className="text-[11px] text-stone-400">
-                  Your legal name cannot be modified as it matches your government-issued NIN record.
+                  Your legal name cannot be modified as it matches your government-issued identity record.
                 </p>
               )}
             </div>

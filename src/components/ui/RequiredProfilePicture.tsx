@@ -43,7 +43,7 @@ export function RequiredProfilePicture({ onComplete }: RequiredProfilePicturePro
       if (data.url) {
         setAvatarPreview(data.url);
       } else {
-        setError(data.error || "Failed to upload photo to Cloudinary");
+        setError(data.error || "Failed to upload photo");
       }
     } catch {
       setError("Photo upload failed. Please try again.");

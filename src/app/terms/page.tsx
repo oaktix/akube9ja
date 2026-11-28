@@ -166,7 +166,21 @@ export default function TermsPage() {
                                                   </div>
 
                                                   {/* Footer CTAs */}
-                                                    <div className="mt-8 rounded-[18px] bg-stone-900 p-6 sm:p-8 text-white flex flex-col sm:flex-row items-center justify-between gap-4">
+                                                                                                          {/* Section 7 - Third Party Disclosure */}
+<div className="rounded-[18px] border border-stone-200 bg-white p-6 sm:p-8 space-y-3">
+  <h2 className="text-lg font-semibold text-stone-900">
+    Sharing with Third Parties
+  </h2>
+  <p className="text-stone-600">
+    We may share certain personal data with trusted third-party service providers
+    solely for the purposes of account creation, identity verification, payment
+    processing, and fraud prevention. These third parties are contractually
+    obligated to protect your data and may not use it for their own purposes.
+    We do not sell your personal data to any third party.
+  </p>
+</div>
+
+<div className="mt-8 rounded-[18px] bg-stone-900 p-6 sm:p-8 text-white flex flex-col sm:flex-row items-center justify-between gap-4">
                                                       <div className="text-xs text-stone-300">
                                                         Have questions about our escrow or terms? Contact legal compliance at{" "}
                                                           <a href="mailto:legal@akube9ja.com" className="font-medium underline text-brand-400">

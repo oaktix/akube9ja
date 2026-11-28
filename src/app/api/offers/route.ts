@@ -93,6 +93,55 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Gate: buyer must have verified NIN and phone before making any offer
+    const { data: buyerProfile, error: buyerProfileErr } = await supabase
+      .from("profiles")
+      .select("is_nin_verified, phone_verified, full_name, city, state, area")
+      .eq("id", validBuyerUuid)
+      .maybeSingle();
+
+    if (buyerProfileErr || !buyerProfile) {
+      return NextResponse.json(
+        { success: false, error: "Unable to verify buyer profile." },
+        { status: 500 }
+      );
+    }
+
+    if (!buyerProfile.is_nin_verified || !buyerProfile.phone_verified) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Identity verification required before making offers. Please verify your NIN and phone number first.",
+          code: "VERIFICATION_REQUIRED",
+          required: {
+            nin: !buyerProfile.is_nin_verified,
+            phone: !buyerProfile.phone_verified,
+          },
+        },
+        { status: 403 }
+      );
+    }
+
+    // Gate: buyer must have a complete address on file before making an offer
+    const buyerAddressIncomplete =
+      !buyerProfile.city || !buyerProfile.state || !buyerProfile.area;
+
+    if (buyerAddressIncomplete) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Address required before making offers. Please complete your address in your profile.",
+          code: "ADDRESS_REQUIRED",
+          required: {
+            address: true,
+          },
+        },
+        { status: 403 }
+      );
+    }
+
     // Block duplicate offers: one buyer, one active offer per listing
     const { data: existingBuyerOffers } = await supabase
       .from("offers")
@@ -144,20 +193,20 @@ export async function POST(request: NextRequest) {
     }
 
     // Try to record initial offer message in audit trail
-    let buyerProfile: any = null;
+    let buyerProfileData: any = null;
     try {
       const { data: bp } = await supabase
         .from("profiles")
         .select("full_name")
         .eq("id", validBuyerUuid)
         .maybeSingle();
-      buyerProfile = bp;
+      buyerProfileData = bp;
 
       await supabase.from("offer_messages").insert({
         offer_id: offerData.id,
         sender_id: validBuyerUuid,
         sender_type: "buyer",
-        sender_name: buyerName || buyerProfile?.full_name || "Buyer",
+        sender_name: buyerName || buyerProfileData?.full_name || "Buyer",
         text: `Submitted structured offer of ₦${(numericAmount / 100).toLocaleString("en-NG")}`,
         message_type: "offer",
         data: {
@@ -182,7 +231,7 @@ export async function POST(request: NextRequest) {
       // 1) Direct in-process Web Push Notification
       await sendPushToUser(validSellerUuid, {
         title: `📦 New Offer on ${listing.title || listingTitle}`,
-        body: `${buyerName || buyerProfile?.full_name || "A buyer"} offered ${amountNairaFormatted}. Tap to review, accept, or counter.`,
+        body: `${buyerName || buyerProfileData?.full_name || "A buyer"} offered ${amountNairaFormatted}. Tap to review, accept, or counter.`,
         url: "/dashboard/sell",
       });
 
@@ -191,12 +240,12 @@ export async function POST(request: NextRequest) {
         userId: validSellerUuid,
         type: "offer_made",
         title: `New Offer on "${listing.title || listingTitle}"`,
-        body: `${buyerName || buyerProfile?.full_name || "A buyer"} offered ${amountNairaFormatted}. Review offer in your dashboard.`,
+        body: `${buyerName || buyerProfileData?.full_name || "A buyer"} offered ${amountNairaFormatted}. Review offer in your dashboard.`,
         data: {
           listingId,
           offerId: offerData.id,
           amountKobo: numericAmount,
-          buyerName: buyerName || buyerProfile?.full_name || "Buyer",
+          buyerName: buyerName || buyerProfileData?.full_name || "Buyer",
         },
       });
 
@@ -204,7 +253,7 @@ export async function POST(request: NextRequest) {
       try {
         await sendWhatsAppOfferCreated({
           sellerUserId: validSellerUuid,
-          buyerName: buyerName || buyerProfile?.full_name || "A buyer",
+          buyerName: buyerName || buyerProfileData?.full_name || "A buyer",
           listingTitle: listing.title || listingTitle,
           amountNaira: amountNairaFormatted,
         });

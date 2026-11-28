@@ -129,7 +129,7 @@ function CollectionOtpInner() {
         }
         setVerificationResult("success");
       } catch (err) {
-        console.error("Error verifying OTP in Supabase:", err);
+        console.error("Error verifying OTP:", err);
         setVerificationResult("error");
       }
     } else {

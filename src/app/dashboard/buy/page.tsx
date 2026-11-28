@@ -43,7 +43,7 @@ export default function BuyPurchasesPage() {
         const live = await getLiveOffers(user?.id, "buyer");
         setOffers(live || []);
       } catch (err) {
-        console.error("Error loading buyer offers from Supabase:", err);
+        console.error("Error loading buyer offers:", err);
         setOffers([]);
       } finally {
         setIsLoading(false);
@@ -52,7 +52,7 @@ export default function BuyPurchasesPage() {
     loadOffers();
   }, [user?.id]);
 
-  // Real-time Supabase subscription and fast polling for live buyer offers
+  // Real-time subscription and fast polling for live buyer offers
   useEffect(() => {
     // Fast polling fallback to guarantee live updates without reloading
     const pollInterval = setInterval(async () => {

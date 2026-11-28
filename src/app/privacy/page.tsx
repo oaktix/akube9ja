@@ -164,21 +164,35 @@ export default function PrivacyPolicyPage() {
                                                     <ul className="list-disc pl-5 space-y-1.5 text-xs text-stone-600">
                                                       <li>Request access to the personal data we hold about you.</li>
                                                       <li>Request rectification of inaccurate contact or address details.</li>
-                                                      <li>Request erasure of your account data (subject to mandatory transaction tax and anti-fraud retention periods).</li>
-                                                      <li>Lodge a complaint with the Nigeria Data Protection Commission (NDPC).</li>
-                                                    </ul>
-                                                    <div className="pt-2">
-                                                      <p className="text-xs text-stone-600">
-                                                          To exercise your rights or contact our Data Protection Officer, email:{" "}
-                                                          <a href="mailto:dpo@akube9ja.com" className="font-medium underline text-brand-700">
-                                                            dpo@akube9ja.com
-                                                          </a>
-                                                      </p>
-                                                    </div>
-                                                </div>
-                                            </div>
+                                      <li>Request erasure of your account data (subject to mandatory transaction tax and anti-fraud retention periods).</li>
+                                      <li>Lodge a complaint with the Nigeria Data Protection Commission (NDPC).</li>
+                                    </ul>
+                                    <div className="pt-2">
+                                      <p className="text-xs text-stone-600">
+                                          To exercise your rights or contact our Data Protection Officer, email:{" "}
+                                          <a href="mailto:dpo@akube9ja.com" className="font-medium underline text-brand-700">
+                                            dpo@akube9ja.com
+                                          </a>
+                                      </p>
+                                    </div>
+                                  </div>
+                                </div>
 
-                                            {/* Footer CTAs */}
+                                {/* Section 7 - Third Party Disclosure */}
+                                <div className="rounded-[18px] border border-stone-200 bg-white p-6 sm:p-8 space-y-3">
+                                  <h2 className="text-lg font-semibold text-stone-900">
+                                    Sharing with Third Parties
+                                  </h2>
+                                  <p className="text-stone-600">
+                                    We may share certain personal data with trusted third-party service providers
+                                    solely for the purposes of account creation, identity verification, payment
+                                    processing, and fraud prevention. These third parties are contractually
+                                    obligated to protect your data and may not use it for their own purposes.
+                                    We do not sell your personal data to any third party.
+                                  </p>
+                                </div>
+
+                                {/* Footer CTAs */}
                                               <div className="mt-8 rounded-[18px] bg-stone-900 p-6 sm:p-8 text-white flex flex-col sm:flex-row items-center justify-between gap-4">
                                                 <div className="text-xs text-stone-300">
                                                   Read how our escrow rules protect your payments.
