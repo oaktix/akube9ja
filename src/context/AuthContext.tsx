@@ -28,6 +28,7 @@ export interface AuthContextType {
     email?: string;
     phone?: string;
     address?: UserAddress;
+    dateOfBirth?: string;
     notificationsEnabled?: boolean;
     isNinVerified?: boolean;
     isBvnVerified?: boolean;
@@ -417,6 +418,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     email?: string;
     phone?: string;
     address?: UserAddress;
+    dateOfBirth?: string;
     notificationsEnabled?: boolean;
     isNinVerified?: boolean;
     isBvnVerified?: boolean;
@@ -437,6 +439,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ...updates,
       name: currentUser.isNinVerified ? currentUser.name : updates.name || currentUser.name,
       address: updates.address ? { ...currentUser.address, ...updates.address } : currentUser.address,
+      dateOfBirth: updates.dateOfBirth !== undefined ? updates.dateOfBirth : currentUser.dateOfBirth,
       isNinVerified: updates.isNinVerified !== undefined ? updates.isNinVerified : currentUser.isNinVerified,
       isBvnVerified: updates.isBvnVerified !== undefined ? updates.isBvnVerified : currentUser.isBvnVerified,
       phoneVerified: updates.phone !== undefined ? false : currentUser.phoneVerified,

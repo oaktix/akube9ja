@@ -153,6 +153,7 @@ export default function OnboardingPage() {
       updateProfile({
         avatar: avatarPreview ?? undefined,
         isNinVerified: true,
+        dateOfBirth,
       });
       switchRole(formData.role === "sell" ? "verified_seller" : "verified_user");
     } catch (err) {

@@ -739,8 +739,8 @@ export function DashboardLayout({
 
       {/* MOBILE FLOATING 5-ICON BOTTOM NAVBAR (FOR REGULAR USER ONLY) */}
       {!isAdmin && (
-        <div className="fixed bottom-[14px] left-1/2 -translate-x-1/2 z-[100] lg:hidden pointer-events-auto">
-          <nav className="bg-stone-900/95 backdrop-blur-xl border border-stone-800/50 rounded-full px-5 py-2.5 shadow-2xl shadow-black/20 flex items-center gap-5 sm:gap-6">
+        <div className="fixed inset-x-0 bottom-[14px] z-[100] lg:hidden pointer-events-auto flex justify-center">
+          <nav className="bg-stone-900/95 backdrop-blur-xl border border-stone-800/50 rounded-full px-5 py-2.5 shadow-2xl shadow-black/20 flex items-center gap-5 sm:gap-6 w-fit mx-auto">
             {mobilePillItems.map((item) => {
               const Icon = item.icon;
               const isActive = item.href ? pathname === item.href : false;

@@ -68,7 +68,7 @@ export function NINVerificationModal({
           console.warn("Failed to sync NIN verification to profile:", err);
         }
       }
-      updateProfile({ isNinVerified: true });
+      updateProfile({ isNinVerified: true, dateOfBirth });
       setStep("verified");
       setTimeout(() => onClose(), 1200);
     } catch {
