@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { SEEDED_ACCOUNTS, SeededAccount, UserAddress } from "@/lib/users";
 import { createClient } from "@/lib/supabase/client";
@@ -17,10 +17,12 @@ export interface AuthContextType {
   isBvnVerified: boolean;
   isPhoneVerified: boolean;
   isAdmin: boolean;
+  isProfileSynced: boolean;
+  refreshProfile: () => Promise<SeededAccount | null>;
   loginWithCredentials: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   signup: (userData: { name: string; email: string; phone: string; password?: string; address?: UserAddress }) => Promise<{ success: boolean; error?: string; phoneVerified?: boolean; phone?: string; userId?: string }>;
   verifyPhoneOtp: (params: { phone: string; code: string }) => Promise<{ success: boolean; error?: string }>;
-  changePhone: (phone: string) => Promise<{ success: boolean; error?: string }>;
+  changePhone: (phone: string) => Promise<{ success: boolean; error?: string; phone?: string }>;
   verifyPhoneChangeOtp: (params: { phone: string; code: string }) => Promise<{ success: boolean; error?: string }>;
   updateProfile: (updates: {
     name?: string;
@@ -41,23 +43,67 @@ export interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function mapProfileToAccount(
+  profile: Record<string, any>,
+  fallback?: Partial<SeededAccount> & { email?: string; password?: string }
+): SeededAccount {
+  const isNin = profile.is_nin_verified === true;
+  const isBvn = profile.is_bvn_verified === true;
+  const role: SeededAccount["role"] =
+    profile.role === "admin"
+      ? "admin"
+      : profile.role === "verified_seller" || profile.role === "seller"
+        ? "verified_seller"
+        : isNin
+          ? "verified_user"
+          : "user";
+
+  return {
+    id: profile.id || fallback?.id || "",
+    email: profile.email || fallback?.email || "",
+    password: fallback?.password || "●●●●●●●●",
+    name:
+      profile.full_name ||
+      fallback?.name ||
+      (profile.email ? profile.email.split("@")[0] : "Member"),
+    phone: profile.phone_number ?? fallback?.phone ?? "",
+    phoneVerified: profile.phone_verified === true,
+    role,
+    isNinVerified: isNin,
+    isBvnVerified: isBvn,
+    dateOfBirth: profile.date_of_birth || undefined,
+    avatar: profile.avatar_url || fallback?.avatar || "",
+    address: {
+      houseNumber: profile.house_number ?? fallback?.address?.houseNumber ?? "",
+      landmark: profile.landmark ?? fallback?.address?.landmark ?? "",
+      area: profile.area || fallback?.address?.area || "Ikeja",
+      city: profile.city || fallback?.address?.city || "Lagos",
+      state: profile.state || fallback?.address?.state || "Lagos",
+    },
+    notificationsEnabled: fallback?.notificationsEnabled ?? true,
+    createdAt: profile.created_at || fallback?.createdAt || new Date().toISOString(),
+  };
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
-  // Load from localStorage or default to verified seller for previewing dashboard features
+  // Load cached user from localStorage, then immediately re-sync with live DB below
   const [currentUser, setCurrentUser] = useState<SeededAccount | null>(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("akube9ja_user");
       if (saved) {
         try {
           return JSON.parse(saved);
-        } catch (e) {
+        } catch {
           // ignore
         }
       }
     }
-    return null; // By default, all accounts are logged out
+    return null;
   });
+
+  const [isProfileSynced, setIsProfileSynced] = useState<boolean>(false);
 
   useEffect(() => {
     if (currentUser) {
@@ -66,6 +112,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.removeItem("akube9ja_user");
     }
   }, [currentUser]);
+
+  const userId = currentUser?.id;
+
+  const refreshProfile = useCallback(async (): Promise<SeededAccount | null> => {
+    if (!userId) {
+      setIsProfileSynced(true);
+      return null;
+    }
+
+    try {
+      const res = await fetch(
+        `/api/profile/update?userId=${encodeURIComponent(userId)}&t=${Date.now()}`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) {
+        return null;
+      }
+      const data = await res.json();
+      if (data.success && data.profile) {
+        let updatedAccount: SeededAccount | null = null;
+        setCurrentUser((prev) => {
+          if (!prev || prev.id !== userId) return prev;
+          updatedAccount = mapProfileToAccount(data.profile, prev);
+          return updatedAccount;
+        });
+        return updatedAccount;
+      }
+      return null;
+    } catch (err) {
+      console.warn("Failed to sync profile from database:", err);
+      return null;
+    } finally {
+      setIsProfileSynced(true);
+    }
+  }, [userId]);
+
+  // Always re-fetch live profile state from Supabase when authenticated user mounts or changes
+  useEffect(() => {
+    if (!userId) {
+      setIsProfileSynced(true);
+      return;
+    }
+    setIsProfileSynced(false);
+    refreshProfile();
+  }, [userId, refreshProfile]);
 
   // Sync push subscription with Supabase whenever authenticated user changes
   usePushSync(currentUser);
@@ -109,28 +200,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               .single();
 
             if (profile) {
-              const mappedUser: SeededAccount = {
-                id: profile.id,
-                email: profile.email || cleanEmail,
+              const mappedUser = mapProfileToAccount(profile, {
+                email: cleanEmail,
                 password: "••••••••",
-                name: profile.full_name || cleanEmail.split("@")[0],
-                phone: profile.phone_number || "",
-                phoneVerified: profile.phone_verified ?? false,
-                role: (profile.role === "admin" ? "admin" : profile.role === "verified_seller" ? "verified_seller" : profile.is_nin_verified ? "verified_user" : "user"),
-                isNinVerified: profile.is_nin_verified ?? false,
-                isBvnVerified: profile.is_bvn_verified ?? false,
-                avatar: profile.avatar_url || null,
-                address: {
-                  houseNumber: profile.house_number || "",
-                  landmark: profile.landmark || "",
-                  area: profile.area || "Ikeja",
-                  city: profile.city || "Lagos",
-                  state: profile.state || "Lagos",
-                },
-                notificationsEnabled: true,
-                createdAt: profile.created_at || new Date().toISOString(),
-              };
-
+              });
               setCurrentUser(mappedUser);
               return { success: true };
             }
@@ -140,34 +213,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (authData.user) {
-          // Fetch user profile from Supabase
-          const { data: profile } = await supabase
-            .from("profiles")
-            .select("*")
-            .eq("id", authData.user.id)
-            .single();
+          // Fetch user profile from Supabase (via admin route first for complete columns, fallback to browser client)
+          let profile: any = null;
+          try {
+            const profileRes = await fetch(
+              `/api/profile/update?userId=${encodeURIComponent(authData.user.id)}&t=${Date.now()}`,
+              { cache: "no-store" }
+            );
+            const profileJson = await profileRes.json();
+            if (profileRes.ok && profileJson.success) {
+              profile = profileJson.profile;
+            }
+          } catch {
+            // fallback below
+          }
 
-          const mappedUser: SeededAccount = {
-            id: authData.user.id,
-            email: authData.user.email || cleanEmail,
-            password: "●●●●●●●●",
-            name: profile?.full_name || authData.user.user_metadata?.full_name || cleanEmail.split("@")[0],
-            phone: profile?.phone_number || authData.user.user_metadata?.phone || "",
-            phoneVerified: profile?.phone_verified ?? false,
-            role: (profile?.role === "admin" ? "admin" : profile?.role === "verified_seller" ? "verified_seller" : profile?.is_nin_verified ? "verified_user" : "user"),
-            isNinVerified: profile?.is_nin_verified ?? false,
-            isBvnVerified: profile?.is_bvn_verified ?? false,
-            avatar: profile?.avatar_url || null,
-            address: {
-              houseNumber: profile?.house_number || "",
-              landmark: profile?.landmark || "",
-              area: profile?.area || "Ikeja",
-              city: profile?.city || "Lagos",
-              state: profile?.state || "Lagos",
-            },
-            notificationsEnabled: true,
-            createdAt: profile?.created_at || new Date().toISOString(),
-          };
+          if (!profile) {
+            const { data } = await supabase
+              .from("profiles")
+              .select("*")
+              .eq("id", authData.user.id)
+              .single();
+            profile = data;
+          }
+
+          const mappedUser = profile
+            ? mapProfileToAccount(profile, {
+              id: authData.user.id,
+              email: authData.user.email || cleanEmail,
+              password: "●●●●●●●●",
+            })
+            : mapProfileToAccount(
+              {
+                id: authData.user.id,
+                email: authData.user.email || cleanEmail,
+                full_name: authData.user.user_metadata?.full_name,
+                phone_number: authData.user.user_metadata?.phone,
+              },
+              { password: "●●●●●●●●" }
+            );
 
           setCurrentUser(mappedUser);
           return { success: true };
@@ -205,7 +289,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { success: false, error: regData.error || "Registration failed." };
       }
 
-      const userId = regData.user.id;
+      const newUserId = regData.user.id;
 
       // 2. Dispatch phone verification OTP via WhatsApp (replaces email verification)
       const otpRes = await fetch("/api/auth/send-phone-otp", {
@@ -219,19 +303,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const otpData = await otpRes.json();
       if (!otpRes.ok || !otpData.success) {
-        // Registration succeeded but OTP dispatch failed; still allow retry of OTP step
         return {
           success: true,
           phoneVerified: false,
           phone: userData.phone,
-          userId,
+          userId: newUserId,
           error: otpData.error || "Account created. Failed to send verification code — you can resend it.",
         };
       }
 
-      // Do NOT establish a live Supabase session yet; user must verify phone first.
       const newAccount: SeededAccount = {
-        id: userId,
+        id: newUserId,
         email: cleanEmail,
         password,
         name: userData.name,
@@ -240,7 +322,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         role: "user",
         isNinVerified: false,
         isBvnVerified: false,
-        avatar: userData.name?.charAt(0).toUpperCase() || "U",
+        avatar: "",
         address: userData.address || {
           houseNumber: "",
           landmark: "",
@@ -257,7 +339,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         success: true,
         phoneVerified: false,
         phone: userData.phone,
-        userId,
+        userId: newUserId,
       };
     } catch (err: any) {
       console.error("Signup exception:", err);
@@ -281,12 +363,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { success: false, error: data.error || "Invalid or expired verification code." };
       }
 
-      // Mark the current local account as phone-verified
       if (currentUser) {
         setCurrentUser({ ...currentUser, phone: params.phone, phoneVerified: true } as SeededAccount);
       }
 
-      // Establish live Supabase browser session now that phone is verified
       if (isSupabaseConfigured() && currentUser?.email) {
         try {
           const supabase = createClient();
@@ -306,11 +386,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  /**
-   * Initiate a phone number change. Resets phone_verified to false and sends a
-   * fresh WhatsApp OTP to the new number. The change only becomes verified after
-   * verifyPhoneChangeOtp succeeds.
-   */
   const changePhone = async (phone: string): Promise<{ success: boolean; error?: string; phone?: string }> => {
     if (!currentUser) return { success: false, error: "Not logged in" };
 
@@ -326,7 +401,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         : `+234${cleanPhone}`;
 
     try {
-      // Persist pending number + mark unverified in Supabase
       if (currentUser.id && isSupabaseConfigured()) {
         const supabase = createClient();
         const { error: dbErr } = await supabase
@@ -344,7 +418,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      // Send WhatsApp OTP to the new number
       const otpRes = await fetch("/api/auth/send-phone-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -362,7 +435,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      // Update local account (still unverified until OTP confirmed)
       setCurrentUser({ ...currentUser, phone: formattedPhone, phoneVerified: false } as SeededAccount);
 
       return { success: true, phone: formattedPhone };
@@ -390,7 +462,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { success: false, error: data.error || "Invalid or expired verification code." };
       }
 
-      // Mark verified in Supabase profile
       if (currentUser.id && isSupabaseConfigured()) {
         const supabase = createClient();
         await supabase
@@ -426,24 +497,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }) => {
     if (!currentUser) return { success: false, error: "Not logged in" };
 
-    // Strict Rule: Once name is verified with NIN, it is immutable!
-    if (currentUser.isNinVerified && updates.name && updates.name !== currentUser.name) {
+    // Strict Rule: Once name is verified with NIN, it is immutable unless re-syncing false status
+    if (
+      currentUser.isNinVerified &&
+      updates.isNinVerified !== false &&
+      updates.name &&
+      updates.name !== currentUser.name
+    ) {
       return {
         success: false,
         error: "Your legal name cannot be modified because your NIN has been verified.",
       };
     }
 
-    const updated = {
+    const nextIsNinVerified =
+      updates.isNinVerified !== undefined ? updates.isNinVerified : currentUser.isNinVerified;
+
+    let nextRole: SeededAccount["role"] =
+      (updates.role !== undefined ? updates.role : currentUser.role) as SeededAccount["role"];
+
+    if (nextIsNinVerified && nextRole === "user") {
+      nextRole = "verified_user";
+    } else if (!nextIsNinVerified && nextRole === "verified_user") {
+      nextRole = "user";
+    }
+
+    const updated: SeededAccount = {
       ...currentUser,
       ...updates,
-      name: currentUser.isNinVerified ? currentUser.name : updates.name || currentUser.name,
+      name:
+        currentUser.isNinVerified && updates.isNinVerified !== false
+          ? currentUser.name
+          : updates.name || currentUser.name,
       address: updates.address ? { ...currentUser.address, ...updates.address } : currentUser.address,
       dateOfBirth: updates.dateOfBirth !== undefined ? updates.dateOfBirth : currentUser.dateOfBirth,
-      isNinVerified: updates.isNinVerified !== undefined ? updates.isNinVerified : currentUser.isNinVerified,
+      isNinVerified: nextIsNinVerified,
       isBvnVerified: updates.isBvnVerified !== undefined ? updates.isBvnVerified : currentUser.isBvnVerified,
       phoneVerified: updates.phone !== undefined ? false : currentUser.phoneVerified,
-      role: (updates.role !== undefined ? updates.role : currentUser.role) as SeededAccount["role"],
+      role: nextRole,
     };
 
     setCurrentUser(updated);
@@ -481,6 +572,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isBvnVerified,
         isPhoneVerified,
         isAdmin,
+        isProfileSynced,
+        refreshProfile,
         loginWithCredentials,
         signup,
         verifyPhoneOtp,

@@ -107,6 +107,15 @@ function getZeehBaseUrl(useSandbox?: boolean): string {
   if (useSandbox !== undefined) {
     return useSandbox ? ZEEH_SANDBOX_BASE : ZEEH_PRODUCTION_BASE;
   }
+  if (process.env.ZEEH_USE_SANDBOX === "false") {
+    return ZEEH_PRODUCTION_BASE;
+  }
+  if (process.env.ZEEH_USE_SANDBOX === "true") {
+    return ZEEH_SANDBOX_BASE;
+  }
+  if (process.env.ZEEH_SECRET_KEY?.startsWith("sk_live_")) {
+    return ZEEH_PRODUCTION_BASE;
+  }
   // Default to sandbox in development, production otherwise
   return process.env.NODE_ENV === "production" ? ZEEH_PRODUCTION_BASE : ZEEH_SANDBOX_BASE;
 }

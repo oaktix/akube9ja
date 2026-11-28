@@ -35,7 +35,7 @@ import { createClient } from "@/lib/supabase/client";
 import { MapPin, CreditCard } from "@phosphor-icons/react";
 
 export default function DashboardHomePage() {
-  const { user, isPhoneVerified, isNinVerified, isBvnVerified, updateProfile } = useAuth();
+  const { user, isPhoneVerified, isNinVerified, isBvnVerified, refreshProfile } = useAuth();
   const [offers, setOffers] = useState<Offer[]>([]);
   const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
   const [activeListingsCount, setActiveListingsCount] = useState<number | null>(null);
@@ -47,7 +47,7 @@ export default function DashboardHomePage() {
     virtualBankName: string;
   } | null>(null);
   const [copiedAccount, setCopiedAccount] = useState(false);
-  const [needsNinReverify, setNeedsNinReverify] = useState(!user?.dateOfBirth && !!user?.isNinVerified);
+  const needsNinReverify = !user?.dateOfBirth && !!isNinVerified;
   const [showNinReverifyModal, setShowNinReverifyModal] = useState(false);
 
   useEffect(() => {
@@ -727,6 +727,7 @@ export default function DashboardHomePage() {
         <NINVerificationModal
           isOpen={showNinReverifyModal}
           onClose={() => setShowNinReverifyModal(false)}
+          onVerified={() => refreshProfile()}
         />
       )}
     </DashboardLayout>

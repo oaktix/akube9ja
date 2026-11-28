@@ -1,20 +1,16 @@
-﻿"use client";
+"use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
   Key,
   ShieldCheck,
   CheckCircle,
-  Warning,
   Lock,
-  DeviceMobile,
-  Phone,
   Shield,
   ArrowRight,
-  X,
-  ArrowsClockwise,
   CreditCard,
+  ArrowsClockwise,
 } from "@phosphor-icons/react";
 import { NINVerificationModal } from "@/components/auth/NINVerificationModal";
 import { useAuth } from "@/context/AuthContext";
@@ -22,7 +18,7 @@ import { createClient } from "@/lib/supabase/client";
 import { updateLiveProfile } from "@/lib/supabase/data";
 
 export default function SecuritySettingsPage() {
-  const { user, isNinVerified: authNinVerified, isBvnVerified, updateProfile } = useAuth();
+  const { user, isNinVerified: authNinVerified, isBvnVerified: authBvnVerified, refreshProfile } = useAuth();
 
   // Password state
   const [currentPassword, setCurrentPassword] = useState("");
@@ -32,7 +28,6 @@ export default function SecuritySettingsPage() {
   const [passwordError, setPasswordError] = useState("");
 
   // Wallet PIN state
-  const [currentPin, setCurrentPin] = useState("");
   const [newPin, setNewPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
   const [pinStatus, setPinStatus] = useState<"idle" | "saving" | "success" | "error">("idle");
@@ -41,38 +36,61 @@ export default function SecuritySettingsPage() {
   // NIN verification popup state
   const [showNinPopup, setShowNinPopup] = useState(false);
 
-  // Sync verification status from database (not just local auth state)
-  const [ninVerified, setNinVerified] = useState(authNinVerified);
-  const [bvnVerified, setBvnVerified] = useState(isBvnVerified);
+  // Authoritative verification status synced from Supabase database
+  const [ninVerified, setNinVerified] = useState<boolean>(authNinVerified);
+  const [bvnVerified, setBvnVerified] = useState<boolean>(authBvnVerified);
+  const [verifiedName, setVerifiedName] = useState<string>(user?.name || "");
+  const [verifiedDob, setVerifiedDob] = useState<string>(user?.dateOfBirth || "");
+  const [isSyncingStatus, setIsSyncingStatus] = useState<boolean>(true);
 
-  const syncVerificationStatus = async () => {
-    if (!user?.id) return;
+  const syncVerificationStatus = useCallback(async () => {
+    if (!user?.id) {
+      setIsSyncingStatus(false);
+      return;
+    }
+
     try {
-      const supabase = createClient();
-      const { data: profile, error } = await supabase
-        .from("profiles")
-        .select("is_nin_verified, is_bvn_verified")
-        .eq("id", user.id)
-        .maybeSingle();
-      if (!error && profile) {
-        setNinVerified(profile.is_nin_verified === true);
-        setBvnVerified(profile.is_bvn_verified === true);
+      setIsSyncingStatus(true);
+      const syncedUser = await refreshProfile();
+      if (syncedUser) {
+        setNinVerified(syncedUser.isNinVerified === true);
+        setBvnVerified(syncedUser.isBvnVerified === true);
+        setVerifiedName(syncedUser.name || "");
+        setVerifiedDob(syncedUser.dateOfBirth || "");
+      } else {
+        // Fallback direct admin-backed fetch if context refresh didn't return row
+        const res = await fetch(
+          `/api/profile/update?userId=${encodeURIComponent(user.id)}&t=${Date.now()}`,
+          { cache: "no-store" }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && data.profile) {
+            setNinVerified(data.profile.is_nin_verified === true);
+            setBvnVerified(data.profile.is_bvn_verified === true);
+            setVerifiedName(data.profile.full_name || "");
+            setVerifiedDob(data.profile.date_of_birth || "");
+          }
+        }
       }
     } catch {
-      // silent
+      // keep fallback state
+    } finally {
+      setIsSyncingStatus(false);
     }
-  };
+  }, [user?.id, refreshProfile]);
 
   useEffect(() => {
     syncVerificationStatus();
-  }, [user?.id]);
+  }, [syncVerificationStatus]);
 
-  // Re-sync from DB when NIN popup closes (verification may have completed)
+  // Keep local state in sync when AuthContext updates
   useEffect(() => {
-    if (!showNinPopup) {
-      syncVerificationStatus();
-    }
-  }, [showNinPopup]);
+    setNinVerified(authNinVerified);
+    setBvnVerified(authBvnVerified);
+    if (user?.name) setVerifiedName(user.name);
+    if (user?.dateOfBirth) setVerifiedDob(user.dateOfBirth);
+  }, [authNinVerified, authBvnVerified, user?.name, user?.dateOfBirth]);
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -132,7 +150,6 @@ export default function SecuritySettingsPage() {
         if (!res.success && res.error) throw new Error(res.error);
       }
       setPinStatus("success");
-      setCurrentPin("");
       setNewPin("");
       setConfirmPin("");
       setTimeout(() => setPinStatus("idle"), 3000);
@@ -142,7 +159,6 @@ export default function SecuritySettingsPage() {
     }
   };
 
-  // ── NIN Verification ──
   const handleVerifyNin = () => {
     setShowNinPopup(true);
   };
@@ -152,7 +168,7 @@ export default function SecuritySettingsPage() {
       {/* Header */}
       <div>
         <h2 className="text-lg font-semibold text-stone-900">
-          Security & Credentials
+          Security &amp; Credentials
         </h2>
         <p className="text-xs text-stone-500 mt-0.5">
           Manage your account login credentials, transaction wallet PIN, and government identity verification
@@ -306,13 +322,27 @@ export default function SecuritySettingsPage() {
 
       {/* Government Identity Verification */}
       <section className="space-y-4 pt-4 border-t border-stone-100">
-        <h3 className="text-sm font-semibold text-stone-900">
-          Government Identity Verification
-        </h3>
-        <p className="text-xs text-stone-500">
-          Verify your National ID (NIN) and Bank Verification Number (BVN) to unlock
-          full marketplace capabilities including escrow trading and settlements.
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-stone-900">
+              Government Identity Verification
+            </h3>
+            <p className="text-xs text-stone-500 mt-0.5">
+              Verify your National ID (NIN) and Bank Verification Number (BVN) to unlock
+              full marketplace capabilities including escrow trading and settlements.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={syncVerificationStatus}
+            disabled={isSyncingStatus}
+            title="Refresh verification status from database"
+            className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-[11px] font-medium text-stone-600 hover:bg-stone-50 disabled:opacity-50 shrink-0"
+          >
+            <ArrowsClockwise className={`h-3.5 w-3.5 ${isSyncingStatus ? "animate-spin" : ""}`} />
+            <span>{isSyncingStatus ? "Syncing..." : "Refresh"}</span>
+          </button>
+        </div>
 
         {/* NIN Verification Card */}
         <div className="rounded-[18px] border border-stone-200 bg-white p-5 sm:p-6 space-y-4">
@@ -328,38 +358,64 @@ export default function SecuritySettingsPage() {
                 </p>
               </div>
             </div>
-            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-medium border ${
-              ninVerified
-                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                : "bg-rose-50 text-rose-700 border-rose-200"
-            }`}>
-              <ShieldCheck weight="fill" className="h-3 w-3" />
-              {ninVerified ? "Verified" : "Pending"}
-            </span>
+            {isSyncingStatus ? (
+              <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-medium border bg-stone-100 text-stone-600 border-stone-200">
+                <ArrowsClockwise className="h-3 w-3 animate-spin" />
+                Checking...
+              </span>
+            ) : (
+              <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-medium border ${
+                ninVerified
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-rose-50 text-rose-700 border-rose-200"
+              }`}>
+                <ShieldCheck weight="fill" className="h-3 w-3" />
+                {ninVerified ? "Verified" : "Pending"}
+              </span>
+            )}
           </div>
 
-          {!ninVerified ? (
+          {!isSyncingStatus && !ninVerified ? (
             <div className="space-y-3">
-              <p className="text-[10px] text-stone-500">
-                Your National ID is not yet verified. Tap below to verify instantly — your name and date of birth will be pulled from your NIN record automatically.
+              <p className="text-[11px] text-stone-500 leading-relaxed">
+                Your National ID is not yet verified. Tap below to verify instantly — your legal name and date of birth will be pulled from your NIN record automatically.
               </p>
               <button
+                type="button"
                 onClick={handleVerifyNin}
-                className="w-full rounded-full bg-brand-600 px-4 py-2 text-xs font-medium text-white hover:bg-brand-700 transition-all active:scale-[0.96]"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-brand-600 px-4 py-2.5 text-xs font-medium text-white hover:bg-brand-700 transition-all active:scale-[0.96]"
               >
-                <ShieldCheck weight="bold" className="h-3.5 w-3.5" />
+                <ShieldCheck weight="bold" className="h-4 w-4" />
                 <span>Verify NIN Now</span>
               </button>
             </div>
-          ) : (
-            <div className="flex items-center gap-2 rounded-[12px] bg-emerald-50 p-3 text-xs text-emerald-800 border border-emerald-200 font-medium">
-              <CheckCircle weight="fill" className="h-4 w-4 text-emerald-600" />
-              <span>NIN verified. Your identity is confirmed.</span>
+          ) : !isSyncingStatus && ninVerified ? (
+            <div className="rounded-[12px] bg-emerald-50 p-3.5 text-xs text-emerald-800 border border-emerald-200 space-y-1">
+              <div className="flex items-center gap-2 font-medium">
+                <CheckCircle weight="fill" className="h-4 w-4 text-emerald-600 shrink-0" />
+                <span>NIN verified. Your identity is confirmed.</span>
+              </div>
+              {(verifiedName || verifiedDob) && (
+                <div className="pl-6 text-[11px] text-emerald-700/90 flex flex-wrap gap-x-4 gap-y-0.5">
+                  {verifiedName && (
+                    <span>
+                      Legal Name: <strong className="text-emerald-900">{verifiedName}</strong>
+                    </span>
+                  )}
+                  {verifiedDob && (
+                    <span>
+                      DOB: <strong className="text-emerald-900 font-mono">{verifiedDob}</strong>
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
+          ) : (
+            <div className="h-11 rounded-[12px] bg-stone-100 animate-pulse" />
           )}
         </div>
 
-        {/* BVN Verification Moved to Wallet Setup */}
+        {/* BVN Verification Card */}
         <div className="rounded-[18px] border border-stone-200 bg-white p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -382,7 +438,7 @@ export default function SecuritySettingsPage() {
               {bvnVerified ? "Verified" : "Pending"}
             </span>
           </div>
-          {!isBvnVerified ? (
+          {!bvnVerified ? (
             <div className="rounded-[12px] border border-stone-200 bg-stone-50 p-4 text-center">
               <p className="text-xs text-stone-600 mb-3">
                 BVN verification is completed during wallet setup.
@@ -412,7 +468,11 @@ export default function SecuritySettingsPage() {
       {showNinPopup && (
         <NINVerificationModal
           isOpen={showNinPopup}
-          onClose={() => setShowNinPopup(false)}
+          onClose={() => {
+            setShowNinPopup(false);
+            syncVerificationStatus();
+          }}
+          onVerified={() => syncVerificationStatus()}
         />
       )}
     </div>
