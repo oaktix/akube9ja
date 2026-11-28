@@ -741,7 +741,7 @@ export function DashboardLayout({
       {!isAdmin && (
         <div className="fixed inset-x-0 bottom-0 z-[100] lg:hidden pointer-events-auto">
           <div className="w-full px-4 sm:px-6 pb-4 sm:pb-6 env:pb-6">
-            <nav className="bg-stone-900/95 backdrop-blur-xl border border-stone-800/50 rounded-full px-5 py-2.5 shadow-2xl shadow-black/20 flex items-center gap-5 sm:gap-6 max-w-[640px] mx-auto">
+            <nav className="bg-[#1a1a1a]/90 backdrop-blur-[10px] border border-white/10 rounded-2xl px-5 py-3 shadow-2xl shadow-black/40 flex items-center gap-5 sm:gap-6 max-w-[640px] mx-auto">
             {mobilePillItems.map((item) => {
               const Icon = item.icon;
               const isActive = item.href ? pathname === item.href : false;
