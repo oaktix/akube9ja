@@ -360,13 +360,17 @@ export function namesMatch(
 
   const submittedWords = normalize(submittedName).split(" ").filter(Boolean);
 
-  const zeehTokens = [zeehFirstName, zeehLastName].filter(Boolean);
+  const zeehTokens = [zeehFirstName, zeehLastName]
+    .filter(Boolean)
+    .map(normalize);
   if (zeehMiddleName) zeehTokens.push(normalize(zeehMiddleName));
 
-  // Every Zeeh name token must appear as a substring of at least one submitted word
-  return zeehTokens.every((token) => {
-    const t = normalize(token);
-    return submittedWords.some((word) => word.includes(t) || t.includes(word));
+  // Every name the user supplied must match at least one name on the NIN/BVN
+  // record, so a middle name on the record does not block a user who supplies
+  // only their first and last name (or vice versa).
+  return submittedWords.every((word) => {
+    const w = normalize(word);
+    return zeehTokens.some((token) => w.includes(token) || token.includes(w));
   });
 }
 
