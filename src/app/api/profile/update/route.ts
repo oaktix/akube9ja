@@ -65,14 +65,11 @@ export async function POST(request: NextRequest) {
     if (body.avatar !== undefined || body.avatarUrl !== undefined) {
       profileUpdates.avatar_url = body.avatar ?? body.avatarUrl;
     }
-    if (body.nin !== undefined) {
-      profileUpdates.nin = body.nin.trim();
+    if (body.dateOfBirth !== undefined) {
+      profileUpdates.date_of_birth = body.dateOfBirth.trim();
     }
     if (body.isNinVerified !== undefined) {
       profileUpdates.is_nin_verified = Boolean(body.isNinVerified);
-    }
-    if (body.bvn !== undefined) {
-      profileUpdates.bvn = body.bvn.trim();
     }
     if (body.isBvnVerified !== undefined) {
       profileUpdates.is_bvn_verified = Boolean(body.isBvnVerified);

@@ -5,6 +5,7 @@ import { Navbar } from "@/components/ui/Navbar";
 import { Footer } from "@/components/ui/Footer";
 import { useAuth } from "@/context/AuthContext";
 import { RequiredProfilePicture } from "@/components/ui/RequiredProfilePicture";
+import { PageTransition } from "@/components/ui/PageTransition";
 
 interface AppLayoutWrapperProps {
   children: React.ReactNode;
@@ -29,7 +30,9 @@ export function AppLayoutWrapper({ children }: AppLayoutWrapperProps) {
   return (
     <>
       {!isDashboardOrAuth && <Navbar />}
-      <main className="flex-1">{children}</main>
+      <main className="flex-1">
+        <PageTransition>{children}</PageTransition>
+      </main>
       {!isDashboardOrAuth && <Footer />}
       {shouldShowAvatarPopup && (
         <RequiredProfilePicture onComplete={() => {}} />

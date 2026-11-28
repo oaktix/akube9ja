@@ -43,6 +43,7 @@ import { useAuth } from "@/context/AuthContext";
 import { getLiveNotifications, markLiveNotificationAsRead, markAllLiveNotificationsAsRead } from "@/lib/supabase/data";
 import { playNotificationSound } from "@/lib/sound";
 import { Notification } from "@/lib/types";
+import { PageTransition } from "@/components/ui/PageTransition";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -550,7 +551,9 @@ export function DashboardLayout({
               <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 lg:gap-8">
                 {/* Center Canvas */}
                 <div className="xl:col-span-8 space-y-6">
-                  {children}
+                  <PageTransition>
+                    {children}
+                  </PageTransition>
                 </div>
 
                 {/* Right Rail (Figma Free Admin Dashboard UI Kit insights) */}
@@ -654,9 +657,11 @@ export function DashboardLayout({
                   )}
                 </div>
               </div>
-            ) : (
-              <div>{children}</div>
-            )}
+              ) : (
+                <PageTransition>
+                  <div>{children}</div>
+                </PageTransition>
+              )}
           </div>
         </div>
       </div>

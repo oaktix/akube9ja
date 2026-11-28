@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyBvnBasicIgree, namesMatch, isZeehConfigured } from "@/lib/zeeh";
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { bvn, name, dateOfBirth } = body;
+    const { bvn, name, dateOfBirth: submittedDob } = body;
+    const userId = body.userId;
 
     if (!bvn || typeof bvn !== "string") {
       return NextResponse.json(
@@ -20,13 +22,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!dateOfBirth || typeof dateOfBirth !== "string") {
-      return NextResponse.json(
-        { success: false, error: "Date of birth is required for BVN verification." },
-        { status: 400 }
-      );
-    }
-
     // Validate BVN format: exactly 11 digits
     if (!/^\d{11}$/.test(bvn.trim())) {
       return NextResponse.json(
@@ -35,8 +30,27 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Resolve date of birth: use submitted value, or fetch from profile (set during NIN verification)
+    let dateOfBirth = submittedDob ? submittedDob.trim() : "";
+    if (!dateOfBirth && userId) {
+      const supabase = createAdminClient();
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("date_of_birth")
+        .eq("id", userId)
+        .maybeSingle();
+      dateOfBirth = profile?.date_of_birth || "";
+    }
+
+    if (!dateOfBirth) {
+      return NextResponse.json(
+        { success: false, error: "Date of birth is required for BVN verification. Please verify your NIN first." },
+        { status: 400 }
+      );
+    }
+
     // Use BVN Basic IGREE (with DOB) for stricter identity matching
-    const result = await verifyBvnBasicIgree(bvn.trim(), dateOfBirth.trim());
+    const result = await verifyBvnBasicIgree(bvn.trim(), dateOfBirth);
 
     if (!result.success || !result.verified || !result.data) {
       return NextResponse.json(
@@ -74,7 +88,6 @@ export async function POST(request: NextRequest) {
         firstName: data.firstName,
         lastName: data.lastName,
         middleName: data.middleName,
-        bvn: data.bvn,
         dateOfBirth: data.dateOfBirth,
         phoneNumber: data.phoneNumber || data.phoneNumber1,
       },

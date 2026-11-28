@@ -536,9 +536,9 @@ export default function DashboardHomePage() {
                 <div className="flex items-center gap-3">
                   <Shield className="h-4 w-4 text-brand-600 shrink-0" />
                   <div>
-                    <div className="text-xs font-semibold text-stone-800">Complete Facial Verification</div>
+                    <div className="text-xs font-semibold text-stone-800">Complete Profile Picture</div>
                     <div className="text-[10px] text-stone-500">
-                      Facial verification is required before making offers, listing items, or buying directly.
+                      Upload a clear profile photo so buyers and sellers can recognize you before physical handover.
                     </div>
                   </div>
                 </div>

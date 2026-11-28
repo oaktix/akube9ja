@@ -135,13 +135,14 @@ export default function OnboardingPage() {
         return;
       }
 
-      // NIN verified — persist to profile
+      // NIN verified — persist to profile (date of birth from NIN record, never the NIN number itself)
       setNinVerified(true);
+      const dateOfBirth = data.data?.dateOfBirth || "";
       if (user?.id) {
         try {
           await updateLiveProfile(user.id, {
             avatar: avatarPreview ?? undefined,
-            nin: ninNumber.trim(),
+            dateOfBirth,
             is_nin_verified: true,
             role: formData.role === "sell" ? "seller" : "buyer",
           });

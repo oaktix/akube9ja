@@ -270,7 +270,7 @@ export default function WalletPage() {
       const res = await fetch("/api/kyc/verify-bvn", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bvn: bvnInput.trim(), dateOfBirth: "", name: user?.name || "" }),
+        body: JSON.stringify({ bvn: bvnInput.trim(), name: user?.name || "", userId: user?.id }),
       });
       const data = await res.json();
 
@@ -285,13 +285,12 @@ export default function WalletPage() {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              bvn: bvnInput.trim(),
               isBvnVerified: true,
             }),
           });
           await profileRes.json();
         } catch (err) {
-          console.warn("Failed to sync BVN to profile:", err);
+          console.warn("Failed to sync BVN verification to profile:", err);
         }
       }
       updateProfile({ isBvnVerified: true });

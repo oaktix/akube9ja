@@ -66,7 +66,6 @@ export async function POST(request: NextRequest) {
         firstName: data.firstName,
         lastName: data.lastName,
         middleName: data.middleName,
-        nin: data.nin,
         dateOfBirth: data.dateOfBirth,
         telephoneNo: data.telephoneNo,
         gender: data.gender,

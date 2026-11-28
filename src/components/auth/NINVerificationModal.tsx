@@ -51,19 +51,21 @@ export function NINVerificationModal({
         return;
       }
 
+      const dateOfBirth = data.data?.dateOfBirth || "";
+
       if (user?.id) {
         try {
           const profileRes = await fetch("/api/profile/update", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              nin: nin.trim(),
+              dateOfBirth,
               isNinVerified: true,
             }),
           });
           await profileRes.json();
         } catch (err) {
-          console.warn("Failed to sync NIN to profile:", err);
+          console.warn("Failed to sync NIN verification to profile:", err);
         }
       }
       updateProfile({ isNinVerified: true });
