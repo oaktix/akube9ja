@@ -71,6 +71,7 @@ export function DashboardLayout({
   const [showPushPrompt, setShowPushPrompt] = useState<boolean | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [categoryStats, setCategoryStats] = useState<{ name: string; share: string; count: string; color: string }[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const prevNotifCountRef = useRef<number>(0);
@@ -110,6 +111,39 @@ export function DashboardLayout({
     const interval = setInterval(fetchNotifs, 4000);
     return () => clearInterval(interval);
   }, [user?.id]);
+
+  // Fetch real category stats from /api/stats
+  useEffect(() => {
+    async function fetchCategoryStats() {
+      try {
+        const res = await fetch("/api/stats");
+        if (res.ok) {
+          const data = await res.json();
+          const s = data.stats ?? {};
+          const counts = s.categoryCounts ?? {};
+          const categories = [
+            { name: "Laptops & MacBooks", key: "computers", color: "bg-brand-700" },
+            { name: "Phones & Tablets", key: "electronics", color: "bg-brand-500" },
+            { name: "Gaming & Consoles", key: "gaming", color: "bg-terracotta" },
+            { name: "Home & Furniture", key: "home", color: "bg-stone-800" },
+          ];
+          const total = Object.values(counts).reduce((sum: number, v: any) => sum + Number(v || 0), 0);
+          setCategoryStats(
+            categories
+              .map((c) => {
+                const count = Number(counts[c.key] || 0);
+                const share = total > 0 ? Math.round((count / total) * 100) : 0;
+                return { ...c, share: `${share}%`, count: `${count} trades` };
+              })
+              .filter((c) => Number(c.count.replace(" trades", "")) > 0)
+          );
+        }
+      } catch {
+        // silent
+      }
+    }
+    fetchCategoryStats();
+  }, []);
 
   // Mark a single notification as read
   const handleMarkAsRead = async (notificationId: string) => {
@@ -201,7 +235,7 @@ export function DashboardLayout({
   ];
 
   return (
-    <div className="min-h-screen bg-[#f5f5f7] flex flex-col text-stone-900 pb-20 lg:pb-0">
+    <div className="min-h-screen bg-[#f5f5f7] flex flex-col text-stone-900 pb-28 lg:pb-0">
       <div className="flex-1 flex mx-auto w-full max-w-[1600px]">
         {/* DESKTOP SIDEBAR: Auto-collapsed icon rail, smoothly expands on hover */}
         {/* On Mobile: If isAdmin, acts as slide-out drawer. If regular user, hidden because of floating 5-icon bottom nav */}
@@ -599,22 +633,24 @@ export function DashboardLayout({
                         </div>
 
                         <div className="space-y-3">
-                          {[
-                            { name: "Laptops & MacBooks", share: "45%", count: "142 trades", color: "bg-brand-700" },
-                            { name: "Phones & Tablets", share: "30%", count: "98 trades", color: "bg-brand-500" },
-                            { name: "Gaming & Consoles", share: "15%", count: "48 trades", color: "bg-terracotta" },
-                            { name: "Home & Furniture", share: "10%", count: "29 trades", color: "bg-stone-800" },
-                          ].map((cat) => (
-                            <div key={cat.name} className="space-y-1.5">
-                              <div className="flex justify-between text-xs font-bold text-stone-800">
-                                <span>{cat.name}</span>
-                                <span>{cat.share}</span>
+                          {categoryStats.length > 0 ? (
+                            categoryStats.map((cat) => (
+                              <div key={cat.name} className="space-y-1.5">
+                                <div className="flex justify-between text-xs font-bold text-stone-800">
+                                  <span>{cat.name}</span>
+                                  <span>{cat.share}</span>
+                                </div>
+                                <div className="h-2 w-full rounded-full bg-stone-100 overflow-hidden">
+                                  <div className={`h-full ${cat.color}`} style={{ width: cat.share }} />
+                                </div>
+                                <p className="text-[10px] text-stone-500">{cat.count}</p>
                               </div>
-                              <div className="h-2 w-full rounded-full bg-stone-100 overflow-hidden">
-                                <div className={`h-full ${cat.color}`} style={{ width: cat.share }} />
-                              </div>
+                            ))
+                          ) : (
+                            <div className="text-center py-4 text-xs text-stone-400">
+                              No category data available yet
                             </div>
-                          ))}
+                          )}
                         </div>
                       </div>
 
@@ -703,7 +739,7 @@ export function DashboardLayout({
 
       {/* MOBILE FLOATING 5-ICON BOTTOM NAVBAR (FOR REGULAR USER ONLY) */}
       {!isAdmin && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 lg:hidden">
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] lg:hidden pointer-events-auto">
           <nav className="bg-stone-900/95 backdrop-blur-xl border border-stone-800 rounded-full px-5 py-2.5 shadow-2xl flex items-center gap-5 sm:gap-6">
             {mobilePillItems.map((item) => {
               const Icon = item.icon;

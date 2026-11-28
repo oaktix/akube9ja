@@ -16,6 +16,7 @@ export interface SeededAccount {
   role: "admin" | "verified_seller" | "verified_user" | "user";
   isNinVerified: boolean;
   isBvnVerified: boolean;
+  dateOfBirth?: string;
   avatar: string;
   address: UserAddress;
   notificationsEnabled: boolean;
@@ -35,6 +36,7 @@ export const SEEDED_ACCOUNTS: SeededAccount[] = [
     role: "admin",
     isNinVerified: true,
     isBvnVerified: true,
+    dateOfBirth: "1985-06-15",
     avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80",
     address: {
       houseNumber: "Plot 12",

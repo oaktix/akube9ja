@@ -34,8 +34,7 @@ import { createClient } from "@/lib/supabase/client";
 import { MapPin, CreditCard } from "@phosphor-icons/react";
 
 export default function DashboardHomePage() {
-  const { user, isPhoneVerified, isNinVerified, isBvnVerified } = useAuth();
-  const [isFaceVerified] = useState(false);
+  const { user, isPhoneVerified, isNinVerified, isBvnVerified, updateProfile } = useAuth();
   const [offers, setOffers] = useState<Offer[]>([]);
   const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
   const [activeListingsCount, setActiveListingsCount] = useState<number | null>(null);
@@ -47,6 +46,7 @@ export default function DashboardHomePage() {
     virtualBankName: string;
   } | null>(null);
   const [copiedAccount, setCopiedAccount] = useState(false);
+  const [needsNinReverify, setNeedsNinReverify] = useState(!user?.dateOfBirth && !!user?.isNinVerified);
 
   useEffect(() => {
     async function loadDashboardData() {
@@ -94,7 +94,7 @@ export default function DashboardHomePage() {
       }
     }
     loadDashboardData();
-  }, [user?.id]);
+  }, [user?.id, user?.dateOfBirth]);
 
   // Real-time subscriptions and fast polling for dashboard offers and wallet
   useEffect(() => {
@@ -457,6 +457,30 @@ export default function DashboardHomePage() {
             </div>
           )}
 
+          {/* NIN Re-verification (missing date of birth) */}
+          {needsNinReverify && (
+            <div className="group relative border rounded-[14px] bg-amber-50 p-3.5 transition-all duration-300">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <ShieldCheck className="h-4 w-4 text-amber-600 shrink-0" />
+                  <div>
+                    <div className="text-xs font-semibold text-stone-800">Re-verify NIN</div>
+                    <div className="text-[10px] text-amber-600">
+                      Your NIN record is missing date of birth. Please re-verify your NIN to complete identity setup.
+                    </div>
+                  </div>
+                </div>
+                <Link
+                  href="/dashboard/settings/security"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-600 bg-amber-600 px-3 py-1 text-[10px] font-bold text-white hover:bg-amber-700 active:scale-95 transition-all group-hover:border-amber-700"
+                >
+                  <span>Re-verify</span>
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+            </div>
+          )}
+
           {/* Phone Verification */}
           {!isPhoneVerified && (
             <div className="group relative border rounded-[14px] bg-stone-50 p-3.5 transition-all duration-300">
@@ -529,8 +553,8 @@ export default function DashboardHomePage() {
             </div>
           )}
 
-          {/* Facial Verification (placeholder - required for offers/listings/buy) */}
-          {!isFaceVerified && (
+          {/* Profile Picture (required for offers/listings/buy) */}
+          {!user?.avatar && (
             <div className="group relative border rounded-[14px] bg-stone-50 p-3.5 transition-all duration-300">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
@@ -542,13 +566,13 @@ export default function DashboardHomePage() {
                     </div>
                   </div>
                 </div>
-                <button
-                  onClick={() => {}}
-                  disabled
-                  className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-stone-100 px-3 py-1 text-[10px] font-medium text-stone-500 cursor-not-allowed"
+                <Link
+                  href="/dashboard/settings/profile"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-brand-600 bg-brand-600 px-3 py-1 text-[10px] font-bold text-white hover:bg-brand-700 active:scale-95 transition-all group-hover:border-brand-700"
                 >
-                  <span>Coming Soon</span>
-                </button>
+                  <span>Upload Photo</span>
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
               </div>
             </div>
           )}
