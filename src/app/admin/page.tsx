@@ -91,7 +91,8 @@ interface KycQueueItem {
 
 export default function AdminPage() {
   const { role, switchRole } = useAuth();
-  const [activeTab, setActiveTab] = useState<"overview" | "compliance" | "ledger" | "disputes" | "communications" | "users" | "listings">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "compliance" | "ledger" | "disputes" | "communications" | "users" | "listings" | "analytics">("overview");
+  const [timeRange, setTimeRange] = useState<"7d" | "30d" | "90d">("30d");
   const [adminStats, setAdminStats] = useState<AdminStats>({
     completedGmvNaira: 0,
     activeEscrowNaira: 0,
@@ -107,6 +108,13 @@ export default function AdminPage() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [listings, setListings] = useState<AdminListing[]>([]);
   const [kycQueue, setKycQueue] = useState<KycQueueItem[]>([]);
+  // Analytics state
+  const [revenueAnalytics, setRevenueAnalytics] = useState<any>(null);
+  const [usersAnalytics, setUsersAnalytics] = useState<any>(null);
+  const [marketplaceAnalytics, setMarketplaceAnalytics] = useState<any>(null);
+  const [operationsAnalytics, setOperationsAnalytics] = useState<any>(null);
+  const [complianceAnalytics, setComplianceAnalytics] = useState<any>(null);
+  const [isLoadingAnalytics, setIsLoadingAnalytics] = useState(false);
   const [isLoadingTransactions, setIsLoadingTransactions] = useState(true);
   const [isLoadingLedger, setIsLoadingLedger] = useState(true);
   const [isLoadingDisputes, setIsLoadingDisputes] = useState(true);
@@ -216,6 +224,28 @@ export default function AdminPage() {
       }
     }
 
+    async function fetchAnalytics() {
+      setIsLoadingAnalytics(true);
+      try {
+        const [rev, users, mkt, ops, comp] = await Promise.all([
+          fetch(`/api/admin/analytics/revenue?range=${timeRange}`),
+          fetch(`/api/admin/analytics/users?range=${timeRange}`),
+          fetch(`/api/admin/analytics/marketplace?range=${timeRange}`),
+          fetch(`/api/admin/analytics/operations?range=${timeRange}`),
+          fetch(`/api/admin/analytics/compliance?range=${timeRange}`),
+        ]);
+        if (rev.ok) setRevenueAnalytics(await rev.json());
+        if (users.ok) setUsersAnalytics(await users.json());
+        if (mkt.ok) setMarketplaceAnalytics(await mkt.json());
+        if (ops.ok) setOperationsAnalytics(await ops.json());
+        if (comp.ok) setComplianceAnalytics(await comp.json());
+      } catch (e) {
+        console.error("Failed to load analytics:", e);
+      } finally {
+        setIsLoadingAnalytics(false);
+      }
+    }
+
     loadStats();
     loadTransactions();
     loadLedgerEntries();
@@ -223,7 +253,8 @@ export default function AdminPage() {
     loadUsers();
     loadListings();
     loadKycQueue();
-  }, []);
+    fetchAnalytics();
+  }, [timeRange]);
 
   // RLS Security Gate: Administrative Access Only
   if (role !== "admin") {
@@ -431,6 +462,7 @@ export default function AdminPage() {
           { id: "users", label: `Users (${users.length})` },
           { id: "listings", label: `Listings (${listings.length})` },
           { id: "communications", label: "Communications & Alerts" },
+          { id: "analytics", label: "Analytics & Trends" },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -812,6 +844,373 @@ export default function AdminPage() {
 
       {/* TAB CONTENT: COMMUNICATIONS & NOTIFICATIONS DISPATCH */}
       {activeTab === "communications" && <AdminCommunicationsCenter />}
+
+      {/* TAB CONTENT: ANALYTICS & TRENDS */}
+      {activeTab === "analytics" && (
+        <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-6">
+          {/* Time range selector */}
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h3 className="text-sm font-semibold text-stone-900">
+                Platform Analytics
+              </h3>
+              <p className="text-xs text-stone-500 mt-1">
+                Trends and operational metrics across the marketplace
+              </p>
+            </div>
+            <div className="inline-flex items-center rounded-lg border border-stone-200 bg-white p-1">
+              {(["7d", "30d", "90d"] as const).map((label) => (
+                <button
+                  key={label}
+                  onClick={() => setTimeRange(label)}
+                  className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+                    timeRange === label
+                      ? "bg-brand-700 text-white"
+                      : "text-stone-600 hover:bg-stone-50"
+                  }`}
+                >
+                  {label.toUpperCase()}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              {["revenue", "users", "listings", "ledger"].map((report) => (
+                <a
+                  key={report}
+                  href={`/api/admin/analytics/export?report=${report}&range=${timeRange}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-lg border border-stone-200 bg-white text-xs font-medium text-stone-600 hover:bg-stone-50 transition-colors"
+                >
+                  Export {report.charAt(0).toUpperCase() + report.slice(1)}
+                </a>
+              ))}
+            </div>
+          </div>
+
+          {isLoadingAnalytics ? (
+            <div className="py-20 text-center text-stone-400 text-xs">
+              Loading analytics…
+            </div>
+          ) : (
+            <>
+              {/* Summary cards with sparklines */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="rounded-[18px] border border-stone-200 bg-white p-5 space-y-3">
+                  <div className="flex items-center justify-between text-xs text-stone-400 uppercase tracking-wider font-bold">
+                    <span>GMV</span>
+                    <TrendUp className="h-4 w-4 text-brand-700" />
+                  </div>
+                  <div className="text-2xl font-semibold text-stone-900 tracking-tight">
+                    {formatNaira((revenueAnalytics?.totals?.gmvKobo || 0))}
+                  </div>
+                  <div className="flex items-center gap-1 text-[11px]">
+                    <span className={`
+                      text-xs font-medium ${(revenueAnalytics?.totals?.gmvKobo || 0) > 0 ? "text-emerald-600" : "text-stone-500"}
+                    `}>
+                      ▲ {(revenueAnalytics?.totals?.transactionCount || 0)} trades
+                    </span>
+                  </div>
+                  <div className="h-1 w-full bg-stone-100 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-brand-700"
+                      style={{ width: `${Math.min(100, ((revenueAnalytics?.totals?.gmvKobo || 0) / 100000000) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-[18px] border border-stone-200 bg-white p-5 space-y-3">
+                  <div className="flex items-center justify-between text-xs text-stone-400 uppercase tracking-wider font-bold">
+                    <span>Platform Revenue</span>
+                    <CreditCard className="h-4 w-4 text-brand-700" />
+                  </div>
+                  <div className="text-2xl font-semibold text-stone-900 tracking-tight">
+                    {formatNaira((revenueAnalytics?.totals?.commissionKobo || 0))}
+                  </div>
+                  <div className="flex items-center gap-1 text-[11px]">
+                    <span className="text-xs font-medium text-stone-500">
+                      10% commission on completed trades
+                    </span>
+                  </div>
+                  <div className="h-1 w-full bg-stone-100 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-brand-700"
+                      style={{ width: `${Math.min(100, ((revenueAnalytics?.totals?.commissionKobo || 0) / 10000000) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-[18px] border border-stone-200 bg-white p-5 space-y-3">
+                  <div className="flex items-center justify-between text-xs text-stone-400 uppercase tracking-wider font-bold">
+                    <span>New Users</span>
+                    <Users className="h-4 w-4 text-brand-700" />
+                  </div>
+                  <div className="text-2xl font-semibold text-stone-900 tracking-tight">
+                    {(usersAnalytics?.totals?.totalUsers || 0).toLocaleString()}
+                  </div>
+                  <div className="flex items-center gap-1 text-[11px]">
+                    <span className="text-xs font-medium text-emerald-600">
+                      ▲ {(usersAnalytics?.totals?.verifiedUsers || 0)} verified
+                    </span>
+                  </div>
+                  <div className="h-1 w-full bg-stone-100 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-brand-700"
+                      style={{ width: `${Math.min(100, ((usersAnalytics?.totals?.totalUsers || 0) / 1000) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-[18px] border border-stone-200 bg-white p-5 space-y-3">
+                  <div className="flex items-center justify-between text-xs text-stone-400 uppercase tracking-wider font-bold">
+                    <span>Active Listings</span>
+                    <Package className="h-4 w-4 text-brand-700" />
+                  </div>
+                  <div className="text-2xl font-semibold text-stone-900 tracking-tight">
+                    {(marketplaceAnalytics?.totals?.activeListings || 0).toLocaleString()}
+                  </div>
+                  <div className="flex items-center gap-1 text-[11px]">
+                    <span className="text-xs font-medium text-stone-500">
+                      {(marketplaceAnalytics?.totals?.conversionRate || 0)}% sell-through
+                    </span>
+                  </div>
+                  <div className="h-1 w-full bg-stone-100 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-brand-700"
+                      style={{ width: `${Math.min(100, ((marketplaceAnalytics?.totals?.activeListings || 0) / 500) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Revenue trend chart */}
+                <div className="lg:col-span-2 rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-semibold text-stone-900">GMV Trend</h3>
+                      <p className="text-xs text-stone-500">
+                        Gross merchandise value by day (₦)
+                      </p>
+                    </div>
+                  </div>
+                  <div className="h-48 flex items-end justify-between gap-1 px-2 border-b border-stone-100 pb-4">
+                    {(revenueAnalytics?.gmvByDay || []).map((d: any) => (
+                      <div key={d.date} className="flex flex-col items-center gap-1">
+                        <div
+                          className="w-full rounded-t bg-brand-700 shadow-sm"
+                          style={{ height: `${Math.max(20, (d.gmvKobo / Math.max(1, Math.max(...(revenueAnalytics?.gmvByDay?.map((x: any) => x.gmvKobo) || [0])))) * 100)}%` }}
+                        />
+                        <span className="text-[10px] text-stone-400">{d.date.slice(5)}</span>
+                        <span className="text-[10px] font-semibold text-stone-900">₦{d.gmvNaira}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Commission trend */}
+                <div className="lg:col-span-2 rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-semibold text-stone-900">Platform Commission Trend</h3>
+                      <p className="text-xs text-stone-500">
+                        10% platform revenue by day (₦)
+                      </p>
+                    </div>
+                  </div>
+                  <div className="h-48 flex items-end justify-between gap-1 px-2 border-b border-stone-100 pb-4">
+                    {(revenueAnalytics?.commissionByDay || []).map((d: any) => (
+                      <div key={d.date} className="flex flex-col items-center gap-1">
+                        <div
+                          className="w-full rounded-t bg-amber-500 shadow-sm"
+                          style={{ height: `${Math.max(20, (d.gmvKobo / Math.max(1, Math.max(...(revenueAnalytics?.commissionByDay?.map((x: any) => x.gmvKobo) || [0])))) * 100)}%` }}
+                        />
+                        <span className="text-[10px] text-stone-400">{d.date.slice(5)}</span>
+                        <span className="text-[10px] font-semibold text-stone-900">₦{d.gmvNaira}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {/* User growth */}
+                <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
+                  <div>
+                    <h3 className="text-sm font-semibold text-stone-900">User Growth</h3>
+                    <p className="text-xs text-stone-500">
+                      New sign-ups by day
+                    </p>
+                  </div>
+                  <div className="h-48 flex items-end justify-between gap-1 px-2 border-b border-stone-100 pb-4">
+                    {(usersAnalytics?.signupsByDay || []).map((d: any) => (
+                      <div key={d.date} className="flex flex-col items-center gap-1">
+                        <div
+                          className="w-full rounded-t bg-brand-500 shadow-sm"
+                          style={{ height: `${Math.max(20, (d.total / Math.max(1, Math.max(...(usersAnalytics?.signupsByDay?.map((x: any) => x.total) || [0])))) * 100)}%` }}
+                        />
+                        <span className="text-[10px] text-stone-400">{d.date.slice(5)}</span>
+                        <span className="text-[10px] font-semibold text-stone-900">{d.total}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-[11px]">
+                    <div className="text-center p-2 rounded bg-stone-50">
+                      <div className="text-stone-900 font-bold">{usersAnalytics?.totals?.totalUsers || 0}</div>
+                      <div className="text-stone-500">Total</div>
+                    </div>
+                    <div className="text-center p-2 rounded bg-stone-50">
+                      <div className="text-emerald-600 font-bold">{usersAnalytics?.totals?.verifiedUsers || 0}</div>
+                      <div className="text-stone-500">Verified</div>
+                    </div>
+                    <div className="text-center p-2 rounded bg-stone-50">
+                      <div className="text-brand-600 font-bold">{usersAnalytics?.totals?.sellerCount || 0}</div>
+                      <div className="text-stone-500">Sellers</div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Marketplace funnel */}
+                <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
+                  <div>
+                    <h3 className="text-sm font-semibold text-stone-900">Listing Funnel</h3>
+                    <p className="text-xs text-stone-500">
+                      Views → listings → sold
+                    </p>
+                  </div>
+                  <div className="space-y-3">
+                    {[{
+                      label: "Listings Created",
+                      value: marketplaceAnalytics?.totals?.totalListings || 0,
+                    }, {
+                      label: "Active Listings",
+                      value: marketplaceAnalytics?.totals?.activeListings || 0,
+                    }, {
+                      label: "Sold Listings",
+                      value: marketplaceAnalytics?.totals?.soldListings || 0,
+                    }].map((item) => (
+                      <div key={item.label} className="flex items-center justify-between">
+                        <span className="text-xs text-stone-600">{item.label}</span>
+                        <span className="text-xs font-bold text-stone-900">{item.value.toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="pt-2 border-t border-stone-100 space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-stone-500">Acceptance Rate</span>
+                      <span className="text-stone-900 font-bold">{marketplaceAnalytics?.funnel?.acceptanceRate || 0}%</span>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-stone-500">Completion Rate</span>
+                      <span className="text-stone-900 font-bold">{marketplaceAnalytics?.funnel?.completionRate || 0}%</span>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-stone-500">Avg Time to Sell</span>
+                      <span className="text-stone-900 font-bold">{marketplaceAnalytics?.avgTimeToSellDays || 0} days</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Operations health */}
+                <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
+                  <div>
+                    <h3 className="text-sm font-semibold text-stone-900">Operations Health</h3>
+                    <p className="text-xs text-stone-500">
+                      Escrow, OTP, disputes
+                    </p>
+                  </div>
+                  <div className="space-y-3">
+                    {[{
+                      label: "Active Escrow",
+                      value: `₦${(operationsAnalytics?.escrow?.activeEscrowAmountNaira || 0).toLocaleString()}`,
+                    }, {
+                      label: "Escrow Aging",
+                      value: `${operationsAnalytics?.escrow?.avgEscrowAgingDays || 0} days`,
+                    }, {
+                      label: "OTP Success Rate",
+                      value: `${operationsAnalytics?.otp?.otpSuccessRate || 0}%`,
+                    }, {
+                      label: "Disputes",
+                      value: operationsAnalytics?.disputes?.disputed || 0,
+                    }].map((item) => (
+                      <div key={item.label} className="flex items-center justify-between">
+                        <span className="text-xs text-stone-600">{item.label}</span>
+                        <span className="text-xs font-bold text-stone-900">{item.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="pt-2 border-t border-stone-100 space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-stone-500">Cancellations</span>
+                      <span className="text-stone-900 font-bold">{operationsAnalytics?.cancellations?.total || 0}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-stone-500">Collection Rate</span>
+                      <span className="text-stone-900 font-bold">{operationsAnalytics?.collection?.completionRate || 0}%</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Category breakdown */}
+              <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-stone-900">Category Distribution</h3>
+                  <p className="text-xs text-stone-500">
+                    Active listings by category
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  {(marketplaceAnalytics?.categoryBreakdown || []).slice(0, 8).map((cat: any) => (
+                    <div key={cat.category} className="flex items-center gap-3">
+                      <span className="w-16 text-[11px] text-stone-600">{cat.category}</span>
+                      <div className="flex-1 h-2 bg-stone-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-brand-700"
+                          style={{ width: `${Math.min(100, (cat.count / Math.max(1, Math.max(...(marketplaceAnalytics?.categoryBreakdown?.map((c: any) => c.count) || [0])))) * 100)}%` }}
+                        />
+                      </div>
+                      <span className="w-12 text-[11px] text-right text-stone-900 font-bold">{cat.count}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Compliance */}
+              <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-stone-900">Compliance & Safety</h3>
+                  <p className="text-xs text-stone-500">
+                    KYC verification and moderation
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-100">
+                    <div className="text-[10px] text-emerald-600 font-semibold uppercase tracking-wider">NIN Verified</div>
+                    <div className="text-2xl font-bold text-emerald-900">{complianceAnalytics?.kyc?.ninVerified || 0}</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-100">
+                    <div className="text-[10px] text-amber-600 font-semibold uppercase tracking-wider">BVN Verified</div>
+                    <div className="text-2xl font-bold text-amber-900">{complianceAnalytics?.kyc?.bvnVerified || 0}</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-100">
+                    <div className="text-[10px] text-rose-600 font-semibold uppercase tracking-wider">Moderation Violations</div>
+                    <div className="text-2xl font-bold text-rose-900">{complianceAnalytics?.violations?.total || 0}</div>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {(complianceAnalytics?.violations?.byType || []).map((v: any) => (
+                    <div key={v.type} className="flex items-center justify-between text-xs p-2 rounded bg-stone-50">
+                      <span className="text-stone-600 capitalize">{v.type.replace(/_/g, " ")}</span>
+                      <span className="text-stone-900 font-bold">{v.count}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
     </DashboardLayout>
   );
 }

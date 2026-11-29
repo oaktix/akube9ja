@@ -72,6 +72,7 @@ export function DashboardLayout({
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [categoryStats, setCategoryStats] = useState<{ name: string; share: string; count: string; color: string }[]>([]);
+  const [activeEscrowNaira, setActiveEscrowNaira] = useState<number>(0);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const prevNotifCountRef = useRef<number>(0);
@@ -145,6 +146,23 @@ export function DashboardLayout({
     fetchCategoryStats();
   }, []);
 
+  // Fetch live escrow data for admin settlement card
+  useEffect(() => {
+    async function fetchEscrow() {
+      try {
+        const res = await fetch("/api/stats");
+        if (res.ok) {
+          const data = await res.json();
+          const s = data.stats ?? {};
+          setActiveEscrowNaira(s.activeEscrowNaira || 0);
+        }
+      } catch {
+        // silent
+      }
+    }
+    fetchEscrow();
+  }, []);
+
   // Mark a single notification as read
   const handleMarkAsRead = async (notificationId: string) => {
     try {
@@ -206,6 +224,7 @@ export function DashboardLayout({
     { label: "NIN Verification Queue", href: "/admin?tab=compliance", icon: ShieldCheck },
     { label: "Double-Entry Ledger", href: "/admin?tab=ledger", icon: BookOpen },
     { label: "Dispute Desk", href: "/admin?tab=disputes", icon: Warning },
+    { label: "Analytics & Trends", href: "/admin?tab=analytics", icon: TrendUp },
     { label: "Violations & Bans", href: "/admin?tab=violations", icon: Stack },
   ];
 
@@ -601,10 +620,10 @@ export function DashboardLayout({
                           {isAdmin ? <NairaIcon className="h-4 w-4 text-brand-700" /> : <ShieldCheck className="h-4 w-4 text-brand-700" />}
                         </div>
 
-                        <div>
-                          <div className="text-xl font-semibold text-[#1d1d1f]">
-                            {isAdmin ? "₦18,450,000" : "100% Protected Escrow"}
-                          </div>
+                          <div>
+                            <div className="text-xl font-semibold text-[#1d1d1f]">
+                              {isAdmin ? `₦${activeEscrowNaira.toLocaleString()}` : "100% Protected Escrow"}
+                            </div>
                           <p className="text-[11px] text-stone-500 mt-1 leading-relaxed">
                             {isAdmin
                               ? "Total funds locked in protected settlement accounts"

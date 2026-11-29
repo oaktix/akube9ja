@@ -33,6 +33,7 @@ import { Offer } from "@/lib/types";
 import { getLiveOffers, getLiveWallet, isSupabaseConfigured } from "@/lib/supabase/data";
 import { createClient } from "@/lib/supabase/client";
 import { MapPin, CreditCard } from "@phosphor-icons/react";
+import { ReviewPromptModal } from "@/components/dashboard/ReviewPromptModal";
 
 export default function DashboardHomePage() {
   const { user, isPhoneVerified, isNinVerified, isBvnVerified, refreshProfile } = useAuth();
@@ -49,6 +50,10 @@ export default function DashboardHomePage() {
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [needsNinReverify, setNeedsNinReverify] = useState(!user?.dateOfBirth && !!isNinVerified);
   const [showNinReverifyModal, setShowNinReverifyModal] = useState(false);
+  const [strikes, setStrikes] = useState<{ strikes: number; remainingBeforeBan: number; isBanned: boolean; bannedAt: string | null; banReason: string | null; fullName: string | null } | null>(null);
+  const [showReviewPrompt, setShowReviewPrompt] = useState(false);
+  const [pendingReviewOffer, setPendingReviewOffer] = useState<Offer | null>(null);
+  const [showReviewModal, setShowReviewModal] = useState(false);
 
   // Sync verification status from database so checklist cards disappear when complete
   useEffect(() => {
@@ -80,9 +85,10 @@ export default function DashboardHomePage() {
 
       if (user?.id) {
         try {
-          const [liveWallet, listingsRes] = await Promise.all([
+          const [liveWallet, listingsRes, strikesRes] = await Promise.all([
             getLiveWallet(user.id),
             fetch(`/api/listings?sellerId=${user.id}`).then((r) => r.json()).catch(() => ({ success: false })),
+            fetch(`/api/strikes?sellerId=${user.id}`).then((r) => r.json()).catch(() => ({ success: false })),
           ]);
 
           if (liveWallet) {
@@ -100,6 +106,17 @@ export default function DashboardHomePage() {
           } else {
             setActiveListingsCount(0);
           }
+
+          if (strikesRes?.success) {
+            setStrikes({
+              strikes: strikesRes.strikes || 0,
+              remainingBeforeBan: strikesRes.remainingBeforeBan ?? 0,
+              isBanned: strikesRes.isBanned ?? false,
+              bannedAt: strikesRes.bannedAt ?? null,
+              banReason: strikesRes.banReason ?? null,
+              fullName: strikesRes.fullName ?? null,
+            });
+          }
         } catch {
           setActiveListingsCount(0);
         }
@@ -109,6 +126,47 @@ export default function DashboardHomePage() {
     }
     loadDashboardData();
   }, [user?.id, user?.dateOfBirth]);
+
+  // Detect pending reviews: offers completed/cancelled 24-48h ago where user hasn't reviewed yet
+  useEffect(() => {
+    async function detectPendingReviews() {
+      if (!user?.id) return;
+      try {
+        const now = new Date();
+        const cutoff48h = new Date(now.getTime() - 48 * 60 * 60 * 1000);
+        const cutoff24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
+        // Fetch offers where user is a party and status is completed or cancelled
+        const res = await fetch(`/api/offers?userId=${encodeURIComponent(user.id)}&role=all`);
+        if (!res.ok) return;
+        const json = await res.json();
+        const userOffers = json.offers || [];
+
+        // Fetch existing reviews by this user to avoid double-prompting
+        const revRes = await fetch(`/api/reviews?reviewerId=${encodeURIComponent(user.id)}`);
+        let reviewedOfferIds: string[] = [];
+        if (revRes.ok) {
+          const revJson = await revRes.json();
+          reviewedOfferIds = (revJson.reviews || []).map((r: any) => r.offer_id);
+        }
+
+        const pending = userOffers.find((o: any) => {
+          if (!["completed", "cancelled"].includes(o.status)) return false;
+          if (reviewedOfferIds.includes(o.id)) return false;
+          const updatedAt = new Date(o.updated_at || o.created_at);
+          return updatedAt >= cutoff24h && updatedAt <= cutoff48h;
+        });
+
+        if (pending) {
+          setPendingReviewOffer(pending as Offer);
+          setShowReviewPrompt(true);
+        }
+      } catch (e) {
+        console.warn("Failed to detect pending reviews:", e);
+      }
+    }
+    detectPendingReviews();
+  }, [user?.id, offers]);
 
   // Real-time subscriptions and fast polling for dashboard offers and wallet
   useEffect(() => {
@@ -216,6 +274,35 @@ export default function DashboardHomePage() {
     setTimeout(() => setCopiedAccount(false), 2000);
   };
 
+  const handleSubmitReview = async (rating: number, comment: string) => {
+    if (!pendingReviewOffer || !user?.id) return;
+    const revieweeId = pendingReviewOffer.buyerId === user.id ? pendingReviewOffer.sellerId : pendingReviewOffer.buyerId;
+    try {
+      const res = await fetch("/api/reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          offerId: pendingReviewOffer.id,
+          revieweeId,
+          rating,
+          comment,
+          reviewerId: user.id,
+        }),
+      });
+      if (res.ok) {
+        setShowReviewPrompt(false);
+        setPendingReviewOffer(null);
+        setShowReviewModal(false);
+        // Refresh offers to reflect new state
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("review-submitted"));
+        }
+      }
+    } catch (e) {
+      console.error("Failed to submit review:", e);
+    }
+  };
+
   // Active actionable offer needing attention
   const pendingCollectionOffer = offers.find((o) => o.status === "in_collection");
 
@@ -255,6 +342,17 @@ export default function DashboardHomePage() {
             Here is your live escrow overview, active listings, and handshake settlements.
           </p>
         </div>
+
+        {/* Seller Strike Display */}
+        {strikes && strikes.strikes > 0 && (
+          <div className="flex items-center gap-2 px-3 py-2 rounded-full border border-rose-200 bg-rose-50 text-rose-800 text-[11px] font-semibold">
+            <span className="h-2 w-2 rounded-full bg-rose-600 animate-pulse" />
+            <span>{strikes.strikes} strike{strikes.strikes > 1 ? "s" : ""}</span>
+            <span>•</span>
+            <span>{strikes.remainingBeforeBan} left before ban</span>
+          </div>
+        )}
+
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <Link
             href="/dashboard/sell"
@@ -740,6 +838,21 @@ export default function DashboardHomePage() {
           isOpen={showNinReverifyModal}
           onClose={() => setShowNinReverifyModal(false)}
           onVerified={() => refreshProfile()}
+        />
+      )}
+
+      {/* Review Prompt Modal */}
+      {showReviewPrompt && pendingReviewOffer && (
+        <ReviewPromptModal
+          isOpen={showReviewPrompt}
+          onClose={() => setShowReviewPrompt(false)}
+          onSubmit={handleSubmitReview}
+          revieweeName={
+            pendingReviewOffer.buyerId === user?.id
+              ? pendingReviewOffer.sellerName
+              : pendingReviewOffer.buyerName
+          }
+          transactionTitle={pendingReviewOffer.listingTitle}
         />
       )}
     </DashboardLayout>

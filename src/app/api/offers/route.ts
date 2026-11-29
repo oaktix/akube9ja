@@ -466,7 +466,7 @@ export async function GET(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
-    const { id, status, messages, userId, generateOtp, counterAmountKobo, otpCode, isOtpVerified, ...extraData } = body;
+    const { id, status, messages, userId, generateOtp, counterAmountKobo, otpCode, isOtpVerified, cancellationReason, ...extraData } = body;
 
     if (!id || !status) {
       return NextResponse.json(
@@ -514,11 +514,150 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    // --- CANCELLATION VALIDATION & ESCROW REFUND ---
+    let cancellationRefundedKobo = 0;
+    if (targetStatus === "cancelled") {
+      // Require a non-empty cancellation reason
+      if (!cancellationReason || String(cancellationReason).trim().length === 0) {
+        return NextResponse.json(
+          { success: false, error: "A cancellation reason is required to cancel this offer." },
+          { status: 400 }
+        );
+      }
+
+      // Only the buyer can cancel at inspection stage; seller can decline during negotiation
+      const isBuyer = existingOffer.buyer_id === userId;
+      const isSeller = existingOffer.seller_id === userId;
+
+      if (isBuyer) {
+        // Buyer may cancel from accepted, escrow_funded, or in_collection (physical inspection)
+        const allowedBuyerCancelStatuses = ["accepted", "escrow_funded", "in_collection"];
+        if (!allowedBuyerCancelStatuses.includes(existingOffer.status)) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: "Buyers can only cancel after offer acceptance and during physical inspection.",
+              code: "CANCELLATION_NOT_ALLOWED",
+            },
+            { status: 400 }
+          );
+        }
+
+        // Refund escrow to buyer wallet
+        const amountKobo = Number(existingOffer.amount_kobo || 0);
+        try {
+          const { data: buyerWallet } = await supabase
+            .from("wallets")
+            .select("available_balance_kobo, escrow_locked_kobo")
+            .eq("user_id", existingOffer.buyer_id)
+            .maybeSingle();
+
+          if (buyerWallet) {
+            const currentAvailable = Number(buyerWallet.available_balance_kobo || 0);
+            const currentLocked = Number(buyerWallet.escrow_locked_kobo || 0);
+            const refundAmount = Math.min(amountKobo, currentLocked);
+
+            await supabase
+              .from("wallets")
+              .update({
+                available_balance_kobo: currentAvailable + refundAmount,
+                escrow_locked_kobo: Math.max(0, currentLocked - refundAmount),
+                updated_at: new Date().toISOString(),
+              })
+              .eq("user_id", existingOffer.buyer_id);
+
+            cancellationRefundedKobo = refundAmount;
+          }
+        } catch (refundErr) {
+          console.warn("Failed to refund buyer escrow on cancellation:", refundErr);
+        }
+
+        // Record ledger reversal entries
+        try {
+          await supabase.from("ledger_transactions").insert([
+            {
+              transaction_ref: `TX-CANCEL-REFUND-${id.slice(0, 8).toUpperCase()}`,
+              offer_id: id,
+              user_id: existingOffer.buyer_id,
+              account: "Buyer Escrow Refund (Cancellation)",
+              debit_kobo: 0,
+              credit_kobo: cancellationRefundedKobo,
+              reference: `REFUND-CANCELLED-${id.slice(0, 6).toUpperCase()}`,
+            },
+            {
+              transaction_ref: `TX-CANCEL-RELEASE-${id.slice(0, 8).toUpperCase()}`,
+              offer_id: id,
+              user_id: existingOffer.seller_id,
+              account: "Seller Escrow Release (Cancelled)",
+              debit_kobo: cancellationRefundedKobo,
+              credit_kobo: 0,
+              reference: `RELEASE-CANCELLED-${id.slice(0, 6).toUpperCase()}`,
+            },
+          ]);
+        } catch (ledgerErr) {
+          console.warn("Failed to record cancellation ledger entries:", ledgerErr);
+        }
+
+        // Increment seller strikes; ban at 3 strikes
+        try {
+          const { data: sellerProfile } = await supabase
+            .from("profiles")
+            .select("strikes, is_banned")
+            .eq("id", existingOffer.seller_id)
+            .maybeSingle();
+
+          const currentStrikes = Number(sellerProfile?.strikes || 0);
+          const newStrikes = currentStrikes + 1;
+          const shouldBan = newStrikes >= 3;
+
+          await supabase
+            .from("profiles")
+            .update({
+              strikes: newStrikes,
+              is_banned: shouldBan,
+              banned_at: shouldBan ? new Date().toISOString() : null,
+              ban_reason: shouldBan ? "Automatic ban: accumulated 3 strikes from buyer cancellations at inspection" : null,
+            })
+            .eq("id", existingOffer.seller_id);
+
+          // Record the strike
+          await supabase.from("strikes").insert({
+            seller_id: existingOffer.seller_id,
+            offer_id: id,
+            reason: `Buyer cancelled at inspection: ${String(cancellationReason).trim()}`,
+          });
+        } catch (strikeErr) {
+          console.warn("Failed to increment seller strikes on cancellation:", strikeErr);
+        }
+      } else if (isSeller) {
+        // Seller can decline during negotiation (pending/countered) - no strike, no refund needed
+        if (!["pending", "countered"].includes(existingOffer.status)) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: "Sellers can only decline offers during negotiation (pending/countered).",
+              code: "SELLER_CANCELLATION_NOT_ALLOWED",
+            },
+            { status: 400 }
+          );
+        }
+      } else {
+        return NextResponse.json(
+          { success: false, error: "Forbidden: you are not a participant in this offer." },
+          { status: 403 }
+        );
+      }
+    }
+
     // Build update payload — only valid offers table columns; strip client-only fields
     const updatePayload: Record<string, any> = {
       status: targetStatus,
       updated_at: new Date().toISOString(),
     };
+
+    if (cancellationReason) {
+      updatePayload.cancellation_reason = String(cancellationReason).trim();
+    }
 
     // Map counter amount into amount_kobo when a counter-offer is proposed or accepted
     const newPriceKobo = typeof counterAmountKobo === "number" ? counterAmountKobo : (typeof body.amountKobo === "number" ? body.amountKobo : null);
@@ -569,6 +708,32 @@ export async function PATCH(request: NextRequest) {
       .single();
 
     if (error) throw error;
+
+    // Insert cancellation audit message when offer is cancelled
+    if (targetStatus === "cancelled") {
+      try {
+        const actorProfile = (existingOffer.buyer_id === userId) ? (existingOffer.buyer as any) : (existingOffer.seller as any);
+        const actorName = actorProfile?.full_name || "User";
+        const actorRole = existingOffer.buyer_id === userId ? "buyer" : "seller";
+
+        await supabase.from("offer_messages").insert({
+          offer_id: id,
+          sender_id: userId,
+          sender_type: actorRole,
+          sender_name: actorName,
+          text: `❌ Offer cancelled by ${actorRole} ${actorName}. Reason: ${String(cancellationReason || "").trim()}`,
+          message_type: "cancellation",
+          data: {
+            cancelledByRole: actorRole,
+            cancellationReason: String(cancellationReason || "").trim(),
+            refundedKobo: cancellationRefundedKobo,
+          },
+          created_at: new Date().toISOString(),
+        });
+      } catch (msgErr) {
+        console.warn("Failed to insert cancellation audit message:", msgErr);
+      }
+    }
 
     // When offer is completed, credit seller wallet minus platform commission
     if (status === "completed") {
@@ -926,13 +1091,17 @@ export async function PATCH(request: NextRequest) {
           }
         } else if (targetStatus === "cancelled") {
           notifType = "offer_cancelled";
+          const isBuyerCancellation = existingOffer.buyer_id === userId;
+          const cancellationReasonText = cancellationReason ? ` Reason: ${String(cancellationReason).trim()}` : "";
+
           if (actorIsSeller) {
             title = `❌ Offer Declined by Seller`;
             body = `${actorName} declined the negotiation for "${listingTitle}".`;
             targetUrl = "/marketplace";
           } else {
             title = `❌ Offer Cancelled by Buyer`;
-            body = `${actorName} cancelled their offer on "${listingTitle}".`;
+            body = `${actorName} cancelled their offer on "${listingTitle}".${cancellationReasonText}`;
+            targetUrl = "/dashboard/sell";
           }
         } else {
           title = `Transaction Status: ${targetStatus.replace("_", " ")}`;

@@ -17,13 +17,15 @@ import {
   Storefront,
   User,
   ShieldWarning,
-  ArrowUpRight
+  ArrowUpRight,
+  Flag,
 } from "@phosphor-icons/react";
 import { Offer, TransactionAuditMessage } from "@/lib/types";
 import { formatNaira } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { mapDbOfferToType } from "@/lib/supabase/data";
 import { useAuth } from "@/context/AuthContext";
+import { CancellationReasonModal } from "@/components/dashboard/CancellationReasonModal";
 
 interface TransactionChatModalProps {
   offer: Offer;
@@ -55,6 +57,8 @@ export function TransactionChatModal({
   const [higherBidAmount, setHigherBidAmount] = useState<number | null>(null);
   const [biddingBannerDismissed, setBiddingBannerDismissed] = useState(false);
   const [feedbackToast, setFeedbackToast] = useState<{ message: string; type: "success" | "info" } | null>(null);
+  const [showCancellationModal, setShowCancellationModal] = useState(false);
+  const [cancellationLoading, setCancellationLoading] = useState(false);
 
   const otherPartyName = mode === "seller" ? (offer.buyerName || serverOffer.buyerName || "Buyer") : (offer.sellerName || serverOffer.sellerName || "Seller");
   const isSeller = mode === "seller";
@@ -530,6 +534,39 @@ export function TransactionChatModal({
     }
   };
 
+  const handleCancelInspection = async (reason: string, category: string) => {
+    setCancellationLoading(true);
+    try {
+      await patchOffer({
+        status: "cancelled",
+        cancellationReason: `${category}: ${reason}`,
+        messages: [
+          {
+            id: `sys-cancel-${Date.now()}`,
+            sender: "buyer",
+            senderName: serverOffer.buyerName || offer.buyerName || "Buyer",
+            text: `❌ Buyer cancelled after inspection. Reason: ${category.replace(/_/g, " ")} — ${reason}`,
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            type: "text",
+            data: { cancelledByRole: "buyer", cancellationReason: reason, category },
+          },
+        ],
+      });
+      setCurrentStatus("cancelled");
+      setShowCancellationModal(false);
+      showToast("Order cancelled. Escrow funds are being refunded.", "info");
+      await reloadFromServer();
+      if (onUpdateOffer) {
+        onUpdateOffer({ ...serverOffer, status: "cancelled" });
+      }
+    } catch (err: any) {
+      console.error("Inspection cancellation failed:", err);
+      showToast("Failed to cancel order. Please try again.", "info");
+    } finally {
+      setCancellationLoading(false);
+    }
+  };
+
   const handleFundEscrow = async () => {
     setIsProcessing(true);
     // ONE-TAP GO: Instant escrow deposit
@@ -950,6 +987,15 @@ export function TransactionChatModal({
                             <ArrowRight className="h-3 w-3" />
                             <span>Open Collection Terminal</span>
                           </Link>
+                          {!isSeller && (
+                            <button
+                              onClick={() => setShowCancellationModal(true)}
+                              className="inline-flex items-center gap-2 rounded-full border border-rose-200 bg-white px-4 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 active:scale-[0.95] transition-all shrink-0"
+                            >
+                              <Flag className="h-3 w-3" />
+                              <span>Not Satisfied? Cancel Order</span>
+                            </button>
+                          )}
                         </div>
                       )}
 
@@ -981,7 +1027,17 @@ export function TransactionChatModal({
           )}
                         </div>
       </div>
-                  </div>
-                );
-}
+                  
+                  {/* Cancellation Reason Modal overlay */}
+                  {showCancellationModal && (
+                    <CancellationReasonModal
+                      isOpen={showCancellationModal}
+                      onClose={() => setShowCancellationModal(false)}
+                      onCancel={handleCancelInspection}
+                      offerTitle={offer.listingTitle}
+                    />
+                  )}
+                </div>
+              );
+            }
 

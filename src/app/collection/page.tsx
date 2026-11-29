@@ -58,6 +58,12 @@ function CollectionOtpInner() {
     getLiveOfferById(offerId).then((data) => {
       setOffer(data);
       if (data) {
+        // Redirect if offer is cancelled — collection portal no longer needed
+        if (data.status === "cancelled") {
+          setIsLoading(false);
+          router.push("/dashboard/buy");
+          return;
+        }
         if (data.sellerId === userId) setRole("seller");
         else if (data.buyerId === userId) setRole("buyer");
         if (data.status === "completed" || data.isOtpVerified) {
@@ -77,6 +83,12 @@ function CollectionOtpInner() {
           async () => {
             const updated = await getLiveOfferById(offerId);
             if (updated) {
+              if (updated.status === "cancelled") {
+                setOffer(updated);
+                setIsLoading(false);
+                router.push("/dashboard/buy");
+                return;
+              }
               setOffer(updated);
               if (updated.sellerId === userId) setRole("seller");
               else if (updated.buyerId === userId) setRole("buyer");

@@ -198,6 +198,7 @@ export type NotificationType =
   | "escrow_funded"
   | "in_collection"
   | "transaction_completed"
+  | "review_requested"
   | "system_message";
 
 export interface Notification {

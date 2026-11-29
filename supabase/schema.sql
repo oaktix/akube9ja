@@ -57,7 +57,8 @@ do $$ begin
     'escrow_lock',
     'otp_handshake',
     'completed',
-    'dispute'
+    'dispute',
+    'cancellation'
   );
 exception when duplicate_object then null; end $$;
 
@@ -90,6 +91,12 @@ create table if not exists public.profiles (
   review_count int not null default 0,
   completed_deals int not null default 0,
   response_rate text default 'Under 10 mins',
+
+  -- Strike & Ban enforcement (3-strike rule per Terms of Service)
+  strikes int not null default 0,
+  is_banned boolean not null default false,
+  banned_at timestamptz,
+  ban_reason text,
 
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -138,7 +145,10 @@ create table if not exists public.offers (
   -- Handshake 6-digit OTP (Issued to buyer upon payment, verified at physical meet)
   otp_code varchar(6),
   otp_verified_at timestamptz,
-  
+
+  -- Cancellation reason (recorded when buyer cancels at inspection)
+  cancellation_reason text,
+
   -- Dedicated Virtual Settlement Account
   virtual_account_number text default '9921401823',
   virtual_bank_name text default 'Wema Bank',
@@ -198,7 +208,50 @@ create table if not exists public.ledger_transactions (
 );
 
 -- ============================================================================
--- 8. PUSH NOTIFICATION SUBSCRIPTIONS
+-- 8. REVIEWS TABLE (one review per reviewer per transaction)
+-- ============================================================================
+create table if not exists public.reviews (
+  id uuid primary key default gen_random_uuid(),
+  offer_id uuid not null references public.offers(id) on delete cascade,
+  reviewer_id uuid not null references public.profiles(id) on delete cascade,
+  reviewee_id uuid not null references public.profiles(id) on delete cascade,
+  rating int not null check (rating >= 1 and rating <= 5),
+  comment text,
+  created_at timestamptz not null default now()
+);
+
+create unique index if not exists idx_reviews_offer_reviewer_unique
+  on public.reviews(offer_id, reviewer_id);
+
+create index if not exists idx_reviews_reviewee on public.reviews(reviewee_id);
+create index if not exists idx_reviews_created_at on public.reviews(created_at desc);
+
+alter table public.reviews enable row level security;
+
+create policy "Anyone can read reviews" on public.reviews for select using (true);
+create policy "Authenticated users can insert reviews" on public.reviews for insert with check (auth.uid() = reviewer_id);
+
+-- ============================================================================
+-- 9. STRIKES TABLE (tracks strikes against sellers)
+-- ============================================================================
+create table if not exists public.strikes (
+  id uuid primary key default gen_random_uuid(),
+  seller_id uuid not null references public.profiles(id) on delete cascade,
+  offer_id uuid references public.offers(id) on delete set null,
+  reason text not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_strikes_seller on public.strikes(seller_id);
+create index if not exists idx_strikes_created_at on public.strikes(created_at desc);
+
+alter table public.strikes enable row level security;
+
+create policy "Anyone can read strikes" on public.strikes for select using (true);
+create policy "Service role can insert strikes" on public.strikes for insert with check (true);
+
+-- ============================================================================
+-- 10. PUSH NOTIFICATION SUBSCRIPTIONS
 -- ============================================================================
 create table if not exists public.push_subscriptions (
   id uuid primary key default gen_random_uuid(),

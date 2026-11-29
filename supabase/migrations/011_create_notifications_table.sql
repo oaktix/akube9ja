@@ -15,6 +15,7 @@ create table if not exists public.notifications (
     'escrow_funded',
     'in_collection',
     'transaction_completed',
+    'review_requested',
     'system_message'
   )),
   title text not null,
