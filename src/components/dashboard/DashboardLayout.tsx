@@ -196,6 +196,8 @@ export function DashboardLayout({
   useEffect(() => {
     if (user && !isPhoneVerified) {
       setShowPhoneVerifyPopup(true);
+    } else if (user && isPhoneVerified) {
+      setShowPhoneVerifyPopup(false);
     }
   }, [user, isPhoneVerified]);
 

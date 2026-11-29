@@ -70,6 +70,8 @@ create table if not exists public.profiles (
   full_name text not null,
   email text unique not null,
   phone_number text,
+  phone_verified boolean not null default false,
+  phone_verified_at timestamptz,
   role public.user_role not null default 'buyer',
   avatar_url text default 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
   

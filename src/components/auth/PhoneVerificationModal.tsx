@@ -116,8 +116,8 @@ export function PhoneVerificationModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-[22px] border border-stone-200 bg-white p-6 shadow-2xl animate-in fade-in zoom-in-95">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 sm:p-6 backdrop-blur-sm">
+      <div className="w-full max-w-md max-h-[90vh] rounded-[22px] border border-stone-200 bg-white p-6 shadow-2xl animate-in fade-in zoom-in-95 overflow-y-auto overscroll-contain">
         <div className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-50 text-brand-700 mb-4">
           <Phone className="h-6 w-6" />
         </div>
