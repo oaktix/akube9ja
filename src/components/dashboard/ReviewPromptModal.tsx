@@ -45,8 +45,18 @@ export function ReviewPromptModal({
               How was your transaction?
             </h3>
             <p className="text-[11px] text-brand-700 mt-1">
-              {revieweeName ? `Review your experience with <strong className="text-brand-900 font-medium">{revieweeName}</strong>` : ""}
-              {transactionTitle ? ` on <strong className="text-brand-900 font-medium">{transactionTitle}</strong>` : ""}
+              {revieweeName ? (
+                <>
+                  Review your experience with{" "}
+                  <strong className="text-brand-900 font-medium">{revieweeName}</strong>
+                </>
+              ) : null}
+              {transactionTitle ? (
+                <>
+                  {" "}
+                  on <strong className="text-brand-900 font-medium">{transactionTitle}</strong>
+                </>
+              ) : null}
               <br />
               Your feedback helps build trust on Akube9ja.
             </p>

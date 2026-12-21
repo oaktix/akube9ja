@@ -55,7 +55,11 @@ export function CancellationReasonModal({
             </h3>
             <p className="text-[11px] text-rose-600 mt-1">
               Buyer is not satisfied after inspection. Escrow funds will be refunded.<br />
-              {offerTitle ? `Item: <strong className="text-rose-900 font-medium">{offerTitle}</strong>` : ""}
+              {offerTitle ? (
+                <>
+                  Item: <strong className="text-rose-900 font-medium">{offerTitle}</strong>
+                </>
+              ) : null}
             </p>
           </div>
           <button

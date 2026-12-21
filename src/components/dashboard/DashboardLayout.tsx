@@ -68,7 +68,7 @@ export function DashboardLayout({
   showRightRail = true,
 }: DashboardLayoutProps) {
   const pathname = usePathname();
-  const { user, logout, isPhoneVerified, isNinVerified } = useAuth();
+  const { user, logout, isPhoneVerified, isNinVerified, isProfileSynced } = useAuth();
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -213,21 +213,25 @@ export function DashboardLayout({
     setShowAvatarPopup(Boolean(user && !user.avatar));
   }, [user]);
 
-  // Show phone verification popup when user logs in and phone is not verified
+  // Show phone verification popup only after live DB sync confirms phone is not verified
   useEffect(() => {
+    if (!isProfileSynced) return;
     if (user && !isPhoneVerified) {
       setShowPhoneVerifyPopup(true);
     } else if (user && isPhoneVerified) {
       setShowPhoneVerifyPopup(false);
     }
-  }, [user, isPhoneVerified]);
+  }, [user, isPhoneVerified, isProfileSynced]);
 
-  // Show NIN verification popup when user logs in and NIN is not verified
+  // Show NIN verification popup only after live DB sync confirms NIN is not verified
   useEffect(() => {
+    if (!isProfileSynced) return;
     if (user && !isNinVerified) {
       setShowNinVerifyPopup(true);
+    } else if (user && isNinVerified) {
+      setShowNinVerifyPopup(false);
     }
-  }, [user, isNinVerified]);
+  }, [user, isNinVerified, isProfileSynced]);
 
   // Show push notification prompt for authenticated users without subscription
   useEffect(() => {

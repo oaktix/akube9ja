@@ -5,7 +5,7 @@ import { formatPhoneToE164 } from "@/lib/rimbra";
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { phone, code } = body;
+    const { phone, code, userId } = body;
 
     if (!phone || typeof phone !== "string") {
       return NextResponse.json(
@@ -80,18 +80,34 @@ export async function POST(request: NextRequest) {
       .update({ verified: true })
       .eq("id", record.id);
 
-    // Mark the matching profile as phone-verified (if one exists for this phone)
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("id")
-      .eq("phone_number", formattedPhone)
-      .maybeSingle();
+    // Mark the matching profile as phone-verified (by userId first, then by phone variants)
+    const phoneDigits = formattedPhone.replace(/^\+234/, "");
+    const phoneVariants = Array.from(
+      new Set([formattedPhone, `0${phoneDigits}`, `234${phoneDigits}`])
+    );
 
-    if (profile?.id) {
+    if (userId && typeof userId === "string") {
       await supabase
         .from("profiles")
-        .update({ phone_verified: true, phone_verified_at: now })
-        .eq("id", profile.id);
+        .update({
+          phone_number: formattedPhone,
+          phone_verified: true,
+          phone_verified_at: now,
+          pending_phone_number: null,
+          updated_at: now,
+        })
+        .eq("id", userId);
+    } else {
+      await supabase
+        .from("profiles")
+        .update({
+          phone_number: formattedPhone,
+          phone_verified: true,
+          phone_verified_at: now,
+          pending_phone_number: null,
+          updated_at: now,
+        })
+        .in("phone_number", phoneVariants);
     }
 
     return NextResponse.json({

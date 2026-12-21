@@ -412,9 +412,17 @@ export default function SignupPage() {
               <div className="flex items-start gap-2 rounded-[12px] border border-brand-100 bg-brand-50 px-3.5 py-2.5">
                 <Phone weight="bold" className="h-4 w-4 text-brand-700 shrink-0 mt-0.5" />
                 <p className="text-xs text-brand-800 font-medium">
-                  {otpSent
-                    ? `A 6-digit verification code has been sent to <strong>{otpPhone}</strong> via WhatsApp.`
-                    : `We will send a 6-digit verification code to <strong>{otpPhone}</strong> via WhatsApp.`}
+                  {otpSent ? (
+                    <>
+                      A 6-digit verification code has been sent to{" "}
+                      <strong className="font-mono font-semibold">{otpPhone}</strong> via WhatsApp.
+                    </>
+                  ) : (
+                    <>
+                      We will send a 6-digit verification code to{" "}
+                      <strong className="font-mono font-semibold">{otpPhone}</strong> via WhatsApp.
+                    </>
+                  )}
                 </p>
               </div>
 

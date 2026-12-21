@@ -355,6 +355,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         body: JSON.stringify({
           phone: params.phone,
           code: params.code,
+          userId: currentUser?.id,
         }),
       });
 
@@ -364,10 +365,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (currentUser) {
-        setCurrentUser({ ...currentUser, phone: params.phone, phoneVerified: true } as SeededAccount);
+        setCurrentUser({ ...currentUser, phone: data.phone || params.phone, phoneVerified: true } as SeededAccount);
       }
 
-      if (isSupabaseConfigured() && currentUser?.email) {
+      if (isSupabaseConfigured() && currentUser?.email && currentUser?.password && currentUser.password !== "●●●●●●●●") {
         try {
           const supabase = createClient();
           await supabase.auth.signInWithPassword({
@@ -378,6 +379,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           console.warn("Auto-signin following phone verification non-fatal notice:", signInErr);
         }
       }
+
+      await refreshProfile();
 
       return { success: true };
     } catch (err: any) {
