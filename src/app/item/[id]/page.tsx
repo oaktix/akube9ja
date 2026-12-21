@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
+import gsap from "gsap";
 import { 
   ShieldCheck, 
   MapPin, 
@@ -41,6 +42,23 @@ export default function ProductDetailPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const prevImageIndexRef = useRef<number>(0);
+  const heroImageRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const prev = prevImageIndexRef.current;
+    if (prev === selectedImageIndex || !heroImageRef.current) {
+      prevImageIndexRef.current = selectedImageIndex;
+      return;
+    }
+    const dir = selectedImageIndex > prev ? 1 : -1;
+    prevImageIndexRef.current = selectedImageIndex;
+    gsap.fromTo(
+      heroImageRef.current,
+      { opacity: 0.45, x: dir * 22, scale: 0.97 },
+      { opacity: 1, x: 0, scale: 1, duration: 0.34, ease: "power2.out" }
+    );
+  }, [selectedImageIndex]);
   const [isSaved, setIsSaved] = useState(false);
   const [isOfferOpen, setIsOfferOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -190,13 +208,13 @@ export default function ProductDetailPage() {
           {/* Left: Gallery Pedestal */}
           <div className="lg:col-span-7 space-y-4">
             <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[18px] bg-white border border-[#e0e0e0] flex items-center justify-center p-4">
-              <div className="relative h-full w-full">
+              <div ref={heroImageRef} className="relative h-full w-full">
                 <Image
                   src={listing.images[selectedImageIndex] || listing.images[0]}
                   alt={listing.title}
                   fill
                   priority
-                  className="object-contain drop-shadow-[3px_5px_30px_rgba(0,0,0,0.18)] transition-all duration-300"
+                  className="object-contain drop-shadow-[3px_5px_30px_rgba(0,0,0,0.18)]"
                   sizes="(max-width: 1024px) 100vw, 60vw"
                 />
               </div>

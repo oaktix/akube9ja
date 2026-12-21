@@ -1,6 +1,7 @@
-﻿"use client";
+"use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
+import gsap from "gsap";
 import { X, SlidersHorizontal, Check } from "@phosphor-icons/react";
 import { CATEGORIES, NIGERIAN_STATES } from "@/lib/data";
 
@@ -28,6 +29,22 @@ export function FilterDrawer({ isOpen, onClose, onApply }: FilterDrawerProps) {
   const [selectedCondition, setSelectedCondition] = useState("All");
   const [maxPrice, setMaxPrice] = useState(2000000);
   const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const drawerPanelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const backdropEl = backdropRef.current;
+    const panelEl = drawerPanelRef.current;
+    if (!backdropEl || !panelEl) return;
+
+    const ctx = gsap.context(() => {
+      gsap.fromTo(backdropEl, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out" });
+      gsap.fromTo(panelEl, { x: "100%" }, { x: "0%", duration: 0.36, ease: "power3.out" });
+    });
+
+    return () => ctx.revert();
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -60,9 +77,15 @@ export function FilterDrawer({ isOpen, onClose, onApply }: FilterDrawerProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-stone-900/40 backdrop-blur-sm animate-fadeIn">
+    <div
+      ref={backdropRef}
+      onClick={(e) => {
+        if (e.target === backdropRef.current) onClose();
+      }}
+      className="fixed inset-0 z-50 overflow-hidden bg-stone-900/40 backdrop-blur-sm"
+    >
       <div className="absolute inset-y-0 right-0 max-w-full flex pl-10">
-        <div className="w-screen max-w-md bg-white shadow-2xl flex flex-col">
+        <div ref={drawerPanelRef} className="w-screen max-w-md bg-white shadow-2xl flex flex-col">
           {/* Header (Figma 2:847 Navigation Bar/Headline) */}
           <div className="flex items-center justify-between border-b border-stone-200 px-6 py-4">
             <div className="flex items-center gap-2">

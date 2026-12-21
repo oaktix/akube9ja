@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import gsap from "gsap";
 import {
   Shield,
   Warning,
@@ -41,6 +42,34 @@ export function NINVerificationModal({
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState<"nin" | "confirm" | "verified">("nin");
   const [record, setRecord] = useState<NinRecordData | null>(null);
+  const modalCardRef = useRef<HTMLDivElement>(null);
+  const stepContentRef = useRef<HTMLDivElement>(null);
+  const prevStepRef = useRef<"nin" | "confirm" | "verified">("nin");
+
+  useEffect(() => {
+    if (isOpen && modalCardRef.current) {
+      gsap.fromTo(
+        modalCardRef.current,
+        { opacity: 0, scale: 0.94, y: 10 },
+        { opacity: 1, scale: 1, y: 0, duration: 0.28, ease: "back.out(1.4)" }
+      );
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !stepContentRef.current) return;
+    const order = { nin: 0, confirm: 1, verified: 2 };
+    const prevOrder = order[prevStepRef.current];
+    const nextOrder = order[step];
+    if (prevOrder === nextOrder) return;
+    const dir = nextOrder > prevOrder ? 1 : -1;
+    prevStepRef.current = step;
+    gsap.fromTo(
+      stepContentRef.current,
+      { opacity: 0, x: dir * 24 },
+      { opacity: 1, x: 0, duration: 0.3, ease: "power2.out" }
+    );
+  }, [step, isOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -157,7 +186,7 @@ export function NINVerificationModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
-      <div className="relative w-full max-w-md rounded-[22px] border border-stone-200 bg-white p-6 shadow-2xl animate-in fade-in zoom-in-95">
+      <div ref={modalCardRef} className="relative w-full max-w-md rounded-[22px] border border-stone-200 bg-white p-6 shadow-2xl overflow-hidden">
         <button
           type="button"
           onClick={onClose}
@@ -171,6 +200,7 @@ export function NINVerificationModal({
           <Shield className="h-6 w-6" />
         </div>
 
+        <div ref={stepContentRef}>
         {step === "verified" ? (
           <div className="flex flex-col items-center gap-3 text-center py-4">
             <div className="h-12 w-12 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600">
@@ -329,6 +359,7 @@ export function NINVerificationModal({
             </div>
           </>
         )}
+        </div>
       </div>
     </div>
   );

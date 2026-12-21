@@ -22,11 +22,15 @@ import {
   ShieldWarning,
   Plus,
   Sparkle,
+  Eye,
+  EyeSlash,
 } from "@phosphor-icons/react";
 import { NairaIcon } from "@/components/ui/NairaIcon";
+import { RollingNumber } from "@/components/ui/RollingNumber";
 import { Pagination } from "@/components/ui/Pagination";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
 import { useAuth } from "@/context/AuthContext";
+import { useBalanceVisibility } from "@/hooks/useBalanceVisibility";
 import { formatNaira } from "@/lib/utils";
 import { getLiveWallet, getLiveLedgerEntries, fundLiveWallet, LiveLedgerEntry, isSupabaseConfigured } from "@/lib/supabase/data";
 import { createClient } from "@/lib/supabase/client";
@@ -35,6 +39,7 @@ const PAGE_SIZE = 10;
 
 export default function WalletPage() {
   const { user, updateProfile } = useAuth();
+  const { isBalanceHidden, toggleBalanceVisibility } = useBalanceVisibility();
   const router = useRouter();
   const [copied, setCopied] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -221,7 +226,7 @@ export default function WalletPage() {
 
     const amountKobo = amount * 100;
     if (amountKobo > availableBalanceKobo) {
-      setWithdrawError(`Amount exceeds available cleared balance of ${formatNaira(availableBalanceKobo)}.`);
+      setWithdrawError(`Amount exceeds available cleared balance of ${isBalanceHidden ? "₦••••••" : formatNaira(availableBalanceKobo)}.`);
       return;
     }
 
@@ -320,6 +325,20 @@ export default function WalletPage() {
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Back to Dashboard</span>
         </Link>
+        <button
+          type="button"
+          onClick={toggleBalanceVisibility}
+          aria-label={isBalanceHidden ? "Show wallet balances" : "Hide wallet balances"}
+          title={isBalanceHidden ? "Show balances" : "Hide balances"}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 hover:text-[#1d1d1f] bg-white border border-[#e0e0e0] px-3.5 py-1.5 rounded-full active:scale-[0.95] transition-all"
+        >
+          {isBalanceHidden ? (
+            <EyeSlash weight="bold" className="h-3.5 w-3.5 text-stone-500" />
+          ) : (
+            <Eye weight="bold" className="h-3.5 w-3.5 text-stone-700" />
+          )}
+          <span>{isBalanceHidden ? "Show Balances" : "Hide Balances"}</span>
+        </button>
       </div>
 
       {/* Loading skeleton */}
@@ -346,7 +365,7 @@ export default function WalletPage() {
                 </div>
               </div>
               <div className="text-2xl sm:text-3xl font-semibold text-[#1d1d1f] tracking-tight">
-                {formatNaira(availableBalanceKobo)}
+                {isBalanceHidden ? <span className="font-mono tracking-wider">₦••••••</span> : <RollingNumber target={Math.round(availableBalanceKobo / 100)} prefix="₦" />}
               </div>
               <p className="text-[11px] text-stone-500">
                 Cleared from completed physical collections
@@ -362,7 +381,7 @@ export default function WalletPage() {
                 </div>
               </div>
               <div className="text-2xl sm:text-3xl font-semibold text-[#1d1d1f] tracking-tight">
-                {formatNaira(escrowLockedKobo)}
+                {isBalanceHidden ? <span className="font-mono tracking-wider">₦••••••</span> : <RollingNumber target={Math.round(escrowLockedKobo / 100)} prefix="₦" />}
               </div>
               <p className="text-[11px] text-stone-500">
                 Held in secure settlement pending OTP release
@@ -378,7 +397,7 @@ export default function WalletPage() {
                 </div>
               </div>
               <div className="text-2xl sm:text-3xl font-semibold text-[#1d1d1f] tracking-tight">
-                {formatNaira(lifetimeSettledKobo)}
+                {isBalanceHidden ? <span className="font-mono tracking-wider">₦••••••</span> : <RollingNumber target={Math.round(lifetimeSettledKobo / 100)} prefix="₦" />}
               </div>
               <p className="text-[11px] text-stone-500">
                 100% verified without disputes
@@ -560,7 +579,7 @@ export default function WalletPage() {
                     />
                   </div>
                   <span className="text-[11px] text-stone-400">
-                    Max available: {formatNaira(availableBalanceKobo)}
+                    Max available: {isBalanceHidden ? "₦••••••" : formatNaira(availableBalanceKobo)}
                   </span>
                 </div>
 

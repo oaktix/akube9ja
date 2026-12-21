@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import gsap from "gsap";
 import {
   TrendUp,
   Package,
@@ -53,6 +55,11 @@ interface DashboardLayoutProps {
   showRightRail?: boolean;
 }
 
+// Persist last active nav indices across page mounts so indicators
+// physically shift from the previous item to the newly selected item.
+let lastMobileNavIndex: number | null = null;
+let lastSidebarNavIndex: number | null = null;
+
 export function DashboardLayout({
   children,
   title,
@@ -63,6 +70,11 @@ export function DashboardLayout({
   const pathname = usePathname();
   const { user, logout, isPhoneVerified, isNinVerified } = useAuth();
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [showAvatarPopup, setShowAvatarPopup] = useState<boolean | null>(null);
@@ -76,6 +88,15 @@ export function DashboardLayout({
   const dropdownRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const prevNotifCountRef = useRef<number>(0);
+  const mobileNavRef = useRef<HTMLElement>(null);
+  const mobileIndicatorRef = useRef<HTMLDivElement>(null);
+  const mobileSlotRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const mobileIconRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const sidebarNavRef = useRef<HTMLElement>(null);
+  const sidebarIndicatorRef = useRef<HTMLDivElement>(null);
+  const sidebarItemRefs = useRef<(HTMLAnchorElement | null)[]>([]);
+  const notifPanelRef = useRef<HTMLDivElement>(null);
+  const accountPanelRef = useRef<HTMLDivElement>(null);
 
   // Close dropdowns when clicking outside
   useEffect(() => {
@@ -255,8 +276,206 @@ export function DashboardLayout({
     { label: "Wallet", href: "/dashboard/wallet", icon: Wallet },
   ];
 
+  const activeMobileIndex = mobilePillItems.findIndex(
+    (item) => item.href && pathname === item.href
+  );
+
+  // Fluid physical shift animation for the active mobile navbar orb & icons
+  useEffect(() => {
+    if (isAdmin || !mounted) return;
+    const navEl = mobileNavRef.current;
+    const indicatorEl = mobileIndicatorRef.current;
+    if (!navEl || !indicatorEl) return;
+
+    const getIndicatorCoords = (index: number) => {
+      const slotEl = mobileSlotRefs.current[index];
+      if (!slotEl) return null;
+      const navRect = navEl.getBoundingClientRect();
+      const slotRect = slotEl.getBoundingClientRect();
+      const orbSize = 40;
+      const x = slotRect.left - navRect.left + slotRect.width / 2 - orbSize / 2;
+      const y = slotRect.top - navRect.top + slotRect.height / 2 - orbSize / 2 - 4;
+      return { x, y };
+    };
+
+    if (activeMobileIndex === -1) {
+      gsap.set(indicatorEl, { opacity: 0 });
+      mobileIconRefs.current.forEach((iconEl) => {
+        if (iconEl) gsap.set(iconEl, { scale: 1, y: 0 });
+      });
+      return;
+    }
+
+    const toCoords = getIndicatorCoords(activeMobileIndex);
+    if (!toCoords) return;
+
+    const fromIndex =
+      lastMobileNavIndex !== null &&
+      lastMobileNavIndex !== activeMobileIndex &&
+      lastMobileNavIndex >= 0
+        ? lastMobileNavIndex
+        : null;
+
+    const fromCoords = fromIndex !== null ? getIndicatorCoords(fromIndex) : null;
+
+    const ctx = gsap.context(() => {
+      if (fromCoords && fromIndex !== null) {
+        const distance = Math.abs(toCoords.x - fromCoords.x);
+        const midX = (fromCoords.x + toCoords.x) / 2;
+        const stretchX = Math.min(1.35, 1 + distance / 320);
+
+        // Physical sliding & subtle mid-flight stretch of the active orb
+        gsap
+          .timeline()
+          .set(indicatorEl, {
+            x: fromCoords.x,
+            y: fromCoords.y,
+            scaleX: 1,
+            scaleY: 1,
+            opacity: 1,
+          })
+          .to(indicatorEl, {
+            x: midX,
+            y: toCoords.y - 2,
+            scaleX: stretchX,
+            scaleY: 0.88,
+            duration: 0.16,
+            ease: "power2.in",
+          })
+          .to(indicatorEl, {
+            x: toCoords.x,
+            y: toCoords.y,
+            scaleX: 1,
+            scaleY: 1,
+            duration: 0.32,
+            ease: "back.out(1.6)",
+          });
+
+        // Shrink & settle previous icon while lifting & enlarging newly selected icon
+        const prevIconEl = mobileIconRefs.current[fromIndex];
+        const nextIconEl = mobileIconRefs.current[activeMobileIndex];
+        if (prevIconEl) {
+          gsap.fromTo(
+            prevIconEl,
+            { scale: 1.25, y: -4 },
+            { scale: 1, y: 0, duration: 0.28, ease: "power2.out" }
+          );
+        }
+        if (nextIconEl) {
+          gsap.fromTo(
+            nextIconEl,
+            { scale: 1, y: 0 },
+            { scale: 1.25, y: -4, duration: 0.38, delay: 0.08, ease: "back.out(1.7)" }
+          );
+        }
+      } else {
+        gsap.set(indicatorEl, {
+          x: toCoords.x,
+          y: toCoords.y,
+          scaleX: 1,
+          scaleY: 1,
+          opacity: 1,
+        });
+        mobileIconRefs.current.forEach((iconEl, idx) => {
+          if (!iconEl) return;
+          if (idx === activeMobileIndex) {
+            gsap.set(iconEl, { scale: 1.25, y: -4 });
+          } else {
+            gsap.set(iconEl, { scale: 1, y: 0 });
+          }
+        });
+      }
+    }, navEl);
+
+    lastMobileNavIndex = activeMobileIndex;
+
+    const handleResize = () => {
+      const updated = getIndicatorCoords(activeMobileIndex);
+      if (updated && mobileIndicatorRef.current) {
+        gsap.set(mobileIndicatorRef.current, { x: updated.x, y: updated.y });
+      }
+    };
+    window.addEventListener("resize", handleResize);
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      ctx.revert();
+    };
+  }, [activeMobileIndex, isAdmin, mounted]);
+
+  const activeSidebarIndex = navItems.findIndex(
+    (item) => pathname === item.href.split("?")[0]
+  );
+
+  // Fluid vertical sliding indicator for Desktop Sidebar rail
+  useEffect(() => {
+    const navEl = sidebarNavRef.current;
+    const indicatorEl = sidebarIndicatorRef.current;
+    if (!navEl || !indicatorEl) return;
+
+    const getRowBox = (index: number) => {
+      const rowEl = sidebarItemRefs.current[index];
+      if (!rowEl) return null;
+      return {
+        y: rowEl.offsetTop,
+        height: rowEl.offsetHeight,
+      };
+    };
+
+    if (activeSidebarIndex === -1) {
+      gsap.set(indicatorEl, { opacity: 0 });
+      return;
+    }
+
+    const toBox = getRowBox(activeSidebarIndex);
+    if (!toBox) return;
+
+    const fromIndex =
+      lastSidebarNavIndex !== null &&
+      lastSidebarNavIndex !== activeSidebarIndex &&
+      lastSidebarNavIndex >= 0
+        ? lastSidebarNavIndex
+        : null;
+    const fromBox = fromIndex !== null ? getRowBox(fromIndex) : null;
+
+    const ctx = gsap.context(() => {
+      if (fromBox) {
+        gsap.fromTo(
+          indicatorEl,
+          { y: fromBox.y, height: fromBox.height, opacity: 1 },
+          { y: toBox.y, height: toBox.height, duration: 0.38, ease: "back.out(1.4)" }
+        );
+      } else {
+        gsap.set(indicatorEl, { y: toBox.y, height: toBox.height, opacity: 1 });
+      }
+    }, navEl);
+
+    lastSidebarNavIndex = activeSidebarIndex;
+    return () => ctx.revert();
+  }, [activeSidebarIndex]);
+
+  // Origin-aware spring reveal for Notification & Account dropdown panels
+  useEffect(() => {
+    if (isNotificationsOpen && notifPanelRef.current) {
+      gsap.fromTo(
+        notifPanelRef.current,
+        { opacity: 0, scale: 0.94, y: -6, transformOrigin: "top right" },
+        { opacity: 1, scale: 1, y: 0, duration: 0.24, ease: "back.out(1.5)" }
+      );
+    }
+  }, [isNotificationsOpen]);
+
+  useEffect(() => {
+    if (isAccountDropdownOpen && accountPanelRef.current) {
+      gsap.fromTo(
+        accountPanelRef.current,
+        { opacity: 0, scale: 0.94, y: -6, transformOrigin: "top right" },
+        { opacity: 1, scale: 1, y: 0, duration: 0.22, ease: "back.out(1.5)" }
+      );
+    }
+  }, [isAccountDropdownOpen]);
+
   return (
-    <div className="min-h-screen bg-[#f5f5f7] flex flex-col text-stone-900 pb-32 lg:pb-0">
+    <div className="min-h-screen bg-[#f5f5f7] flex flex-col text-stone-900 pb-24 sm:pb-28 lg:pb-0">
       <div className="flex-1 flex mx-auto w-full max-w-[1600px]">
         {/* DESKTOP SIDEBAR: Auto-collapsed icon rail, smoothly expands on hover */}
         {/* On Mobile: If isAdmin, acts as slide-out drawer. If regular user, hidden because of floating 5-icon bottom nav */}
@@ -288,24 +507,38 @@ export function DashboardLayout({
             </div>
 
             {/* Navigation links */}
-            <nav className="p-3 space-y-1.5">
+            <nav ref={sidebarNavRef} className="relative p-3 space-y-1.5">
               <div className="px-3 py-1 text-[9px] font-bold uppercase tracking-wider text-stone-400 opacity-0 group-hover/sidebar:opacity-100 transition-opacity duration-200 whitespace-nowrap">
                 Navigation
               </div>
-              {navItems.map((item) => {
+              {/* Sliding vertical active pill */}
+              <div
+                ref={sidebarIndicatorRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 right-3 top-0 rounded-xl bg-brand-50 shadow-xs opacity-0 z-0"
+              />
+              {navItems.map((item, idx) => {
                 const Icon = item.icon;
-                const isActive = pathname === item.href.split("?")[0];
+                const isActive = idx === activeSidebarIndex;
                 return (
                   <Link
                     key={item.label}
+                    ref={(el) => {
+                      sidebarItemRefs.current[idx] = el;
+                    }}
                     href={item.href}
-                    onClick={() => setIsMobileSidebarOpen(false)}
-                    className={`flex items-center gap-3.5 rounded-xl px-3 py-2.5 text-xs font-bold transition-all ${isActive
-                      ? "bg-brand-50 text-brand-800 font-black shadow-xs"
-                      : "text-stone-600 hover:bg-stone-50 hover:text-stone-900"
+                    onClick={() => {
+                      setIsMobileSidebarOpen(false);
+                      if (activeSidebarIndex !== -1) {
+                        lastSidebarNavIndex = activeSidebarIndex;
+                      }
+                    }}
+                    className={`relative z-10 flex items-center gap-3.5 rounded-xl px-3 py-2.5 text-xs font-bold transition-colors ${isActive
+                      ? "text-brand-800 font-black"
+                      : "text-stone-600 hover:bg-stone-50/80 hover:text-stone-900"
                       }`}
                   >
-                    <Icon className={`h-5 w-5 shrink-0 ${isActive ? "text-brand-700" : "text-stone-400"}`} />
+                    <Icon className={`h-5 w-5 shrink-0 transition-transform duration-200 ${isActive ? "text-brand-700 scale-105" : "text-stone-400"}`} />
                     <span className="opacity-0 group-hover/sidebar:opacity-100 transition-opacity duration-200 whitespace-nowrap truncate">
                       {item.label}
                     </span>
@@ -410,7 +643,7 @@ export function DashboardLayout({
 
                 {/* Notifications Dropdown Panel */}
                 {isNotificationsOpen && (
-                  <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-stone-200 bg-white shadow-xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2">
+                  <div ref={notifPanelRef} className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-stone-200 bg-white shadow-xl z-50 overflow-hidden">
                     <div className="flex items-center justify-between border-b border-stone-100 px-4 py-3 bg-[#fafafc]">
                       <div className="flex items-center gap-2">
                         <Bell weight="bold" className="h-4 w-4 text-brand-600" />
@@ -537,7 +770,7 @@ export function DashboardLayout({
 
                 {/* Account Menu Dropdown */}
                 {isAccountDropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-64 rounded-2xl border border-stone-200 bg-white py-2 shadow-xl z-50 animate-in fade-in slide-in-from-top-2">
+                  <div ref={accountPanelRef} className="absolute right-0 mt-2 w-64 rounded-2xl border border-stone-200 bg-white py-2 shadow-xl z-50">
                     {/* User Identity Info */}
                     <div className="px-4 py-2.5 border-b border-stone-100">
                       <div className="text-xs font-black text-stone-900 truncate">
@@ -759,59 +992,100 @@ export function DashboardLayout({
       )}
 
       {/* MOBILE FLOATING 5-ICON BOTTOM NAVBAR (FOR REGULAR USER ONLY) */}
-      {!isAdmin && (
-        <div className="fixed inset-x-0 bottom-0 z-[100] lg:hidden pointer-events-auto">
-          <div className="w-full px-4 sm:px-6 pb-4 sm:pb-6 env:pb-6">
-            <nav className="bg-[#1a1a1a]/90 backdrop-blur-[10px] border border-white/10 rounded-2xl px-5 py-3 shadow-2xl shadow-black/40 flex items-center gap-5 sm:gap-6 max-w-[640px] mx-auto">
-            {mobilePillItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = item.href ? pathname === item.href : false;
+      {/* Portaled to document.body so ancestor transforms/animations never trap position: fixed */}
+      {!isAdmin && mounted && createPortal(
+        <div className="fixed inset-x-0 bottom-0 z-[100] lg:hidden pointer-events-none">
+          <div className="w-full px-4 sm:px-6 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-6">
+            <nav
+              ref={mobileNavRef}
+              className="relative pointer-events-auto bg-[#1a1a1a]/90 backdrop-blur-[10px] border border-white/10 rounded-2xl px-5 py-3 shadow-2xl shadow-black/40 flex items-center justify-around gap-3 sm:gap-6 max-w-[640px] mx-auto"
+            >
+              {/* Sliding active orb that physically shifts between items */}
+              <div
+                ref={mobileIndicatorRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute left-0 top-0 h-10 w-10 rounded-full bg-brand-950/95 border border-brand-500/60 shadow-lg shadow-brand-900/50 opacity-0 z-0"
+              />
 
-              if (item.action) {
+              {mobilePillItems.map((item, idx) => {
+                const Icon = item.icon;
+                const isActive = idx === activeMobileIndex;
+
+                if (item.action) {
+                  return (
+                    <button
+                      key={item.label}
+                      onClick={item.action}
+                      className="relative z-10 flex flex-col items-center group focus:outline-none active:scale-95 transition-transform"
+                      title={item.label}
+                    >
+                      <div
+                        ref={(el) => {
+                          mobileSlotRefs.current[idx] = el;
+                        }}
+                        className="h-8 w-8 flex items-center justify-center"
+                      >
+                        <div
+                          ref={(el) => {
+                            mobileIconRefs.current[idx] = el;
+                          }}
+                          className="p-1.5 rounded-full text-stone-400 hover:text-white transition-colors"
+                        >
+                          <Icon className="h-5 w-5" />
+                        </div>
+                      </div>
+                      <span className="text-[9px] font-bold text-stone-400 leading-none">
+                        {item.label}
+                      </span>
+                    </button>
+                  );
+                }
+
                 return (
-                  <button
+                  <Link
                     key={item.label}
-                    onClick={item.action}
-                    className="flex flex-col items-center group focus:outline-none"
+                    href={item.href!}
+                    onClick={() => {
+                      if (activeMobileIndex !== -1) {
+                        lastMobileNavIndex = activeMobileIndex;
+                      }
+                    }}
+                    className="relative z-10 flex flex-col items-center focus:outline-none active:scale-95 transition-transform"
                     title={item.label}
                   >
-                    <div className="p-1.5 rounded-full text-stone-400 hover:text-white transition-colors">
-                      <Icon className="h-5 w-5" />
+                    <div
+                      ref={(el) => {
+                        mobileSlotRefs.current[idx] = el;
+                      }}
+                      className="h-8 w-8 flex items-center justify-center"
+                    >
+                      <div
+                        ref={(el) => {
+                          mobileIconRefs.current[idx] = el;
+                        }}
+                        className={`p-1.5 rounded-full transition-colors duration-200 ${
+                          isActive
+                            ? "text-brand-300"
+                            : "text-stone-400 hover:text-white"
+                        }`}
+                      >
+                        <Icon className="h-5 w-5" />
+                      </div>
                     </div>
-                    <span className="text-[9px] font-bold text-stone-400 leading-none">
+                    <span
+                      className={`text-[9px] font-bold mt-0.5 leading-none transition-colors duration-200 ${
+                        isActive ? "text-brand-400 font-black" : "text-stone-400"
+                      }`}
+                    >
                       {item.label}
                     </span>
-                  </button>
+                  </Link>
                 );
-              }
-
-              return (
-                <Link
-                  key={item.label}
-                  href={item.href!}
-                  className="flex flex-col items-center focus:outline-none"
-                  title={item.label}
-                >
-                  <div
-                    className={`p-1.5 rounded-full transition-all duration-200 ${isActive
-                      ? "text-brand-300 bg-brand-950/90 border border-brand-500/50 scale-125 -translate-y-1 shadow-md shadow-brand-900/50"
-                      : "text-stone-400 hover:text-white scale-100"
-                      }`}
-                  >
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <span
-                    className={`text-[9px] font-bold mt-0.5 leading-none transition-colors ${isActive ? "text-brand-400 font-black" : "text-stone-400"
-                      }`}
-                  >
-                    {item.label}
-                  </span>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-      </div>
+              })}
+            </nav>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );

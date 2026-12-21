@@ -23,10 +23,13 @@ import {
   Buildings,
   Phone,
   Shield,
+  Eye,
+  EyeSlash,
 } from "@phosphor-icons/react";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
 import { NINVerificationModal } from "@/components/auth/NINVerificationModal";
 import { useAuth } from "@/context/AuthContext";
+import { useBalanceVisibility } from "@/hooks/useBalanceVisibility";
 import { formatNaira } from "@/lib/utils";
 import { TransactionChatModal } from "@/components/dashboard/TransactionChatModal";
 import { Offer } from "@/lib/types";
@@ -37,6 +40,7 @@ import { ReviewPromptModal } from "@/components/dashboard/ReviewPromptModal";
 
 export default function DashboardHomePage() {
   const { user, isPhoneVerified, isNinVerified, isBvnVerified, refreshProfile } = useAuth();
+  const { isBalanceHidden, toggleBalanceVisibility } = useBalanceVisibility();
   const [offers, setOffers] = useState<Offer[]>([]);
   const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
   const [activeListingsCount, setActiveListingsCount] = useState<number | null>(null);
@@ -394,8 +398,23 @@ export default function DashboardHomePage() {
             </div>
 
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <div className="text-3xl sm:text-4xl font-semibold tracking-tight text-white">
-                {formatNaira(wallet?.availableBalanceKobo ?? 0)}
+              <div className="flex items-center gap-3">
+                <div className="text-3xl sm:text-4xl font-semibold tracking-tight text-white transition-all duration-200">
+                  {isBalanceHidden ? "₦••••••" : formatNaira(wallet?.availableBalanceKobo ?? 0)}
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleBalanceVisibility}
+                  aria-label={isBalanceHidden ? "Show wallet balance" : "Hide wallet balance"}
+                  title={isBalanceHidden ? "Show balance" : "Hide balance"}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-stone-300 hover:bg-white/20 hover:text-white active:scale-90 transition-all"
+                >
+                  {isBalanceHidden ? (
+                    <EyeSlash weight="bold" className="h-4 w-4" />
+                  ) : (
+                    <Eye weight="bold" className="h-4 w-4" />
+                  )}
+                </button>
               </div>
               <span className="text-xs text-stone-400 font-normal">
                 Available Cleared Funds
@@ -407,7 +426,7 @@ export default function DashboardHomePage() {
                 <Lock className="h-3.5 w-3.5 text-amber-400" />
                 <span>Locked in Escrow:</span>
                 <strong className="text-stone-200 font-semibold">
-                  {formatNaira(wallet?.escrowLockedKobo ?? 0)}
+                  {isBalanceHidden ? "₦••••••" : formatNaira(wallet?.escrowLockedKobo ?? 0)}
                 </strong>
               </div>
               <span className="text-stone-600 hidden sm:inline">•</span>

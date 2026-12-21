@@ -1,12 +1,14 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
+import gsap from "gsap";
 
 interface OtpInputProps {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
   autoFocus?: boolean;
+  error?: boolean;
   className?: string;
 }
 
@@ -15,8 +17,10 @@ export function OtpInput({
   onChange,
   disabled = false,
   autoFocus = false,
+  error = false,
   className = "",
 }: OtpInputProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const inputsRef = useRef<HTMLInputElement[]>([]);
   const [isFilled, setIsFilled] = useState<boolean[]>([false, false, false, false, false, false]);
 
@@ -24,6 +28,25 @@ export function OtpInput({
     const filled = value.split("").map((_, i) => i < value.length && value[i] !== "");
     setIsFilled(filled);
   }, [value]);
+
+  useEffect(() => {
+    if (error && containerRef.current) {
+      gsap.fromTo(
+        containerRef.current,
+        { x: 0 },
+        {
+          keyframes: [
+            { x: -6, duration: 0.06 },
+            { x: 6, duration: 0.06 },
+            { x: -4, duration: 0.06 },
+            { x: 4, duration: 0.06 },
+            { x: 0, duration: 0.06 },
+          ],
+          ease: "power2.out",
+        }
+      );
+    }
+  }, [error]);
 
   const handleInput = (e: React.ChangeEvent<HTMLInputElement>, index: number) => {
     const input = e.target;
@@ -37,6 +60,14 @@ export function OtpInput({
     const newValue = value.split("");
     newValue[index] = val;
     onChange(newValue.join(""));
+
+    if (val && inputsRef.current[index]) {
+      gsap.fromTo(
+        inputsRef.current[index],
+        { scale: 0.85 },
+        { scale: 1, duration: 0.25, ease: "back.out(2)" }
+      );
+    }
 
     // Auto-focus next input if a digit was entered
     if (val && index < 5) {
@@ -78,7 +109,7 @@ export function OtpInput({
   };
 
   return (
-    <div className={`flex items-center gap-2 ${className}`}>
+    <div ref={containerRef} className={`flex items-center gap-2 ${className}`}>
       {[0, 1, 2, 3, 4, 5].map((index) => {
         const digit = value[index] || "";
         return (
