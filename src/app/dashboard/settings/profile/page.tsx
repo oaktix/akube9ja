@@ -24,7 +24,7 @@ import { compressImageFile } from "@/lib/utils";
 import { formatPhoneToE164 } from "@/lib/phone";
 
 export default function ProfileSettingsPage() {
-  const { user, isNinVerified, isPhoneVerified, isAdmin, changePhone, verifyPhoneOtp, refreshProfile, deleteAccount } = useAuth();
+  const { user, isNinVerified, isPhoneVerified, changePhone, verifyPhoneOtp, refreshProfile, deleteAccount } = useAuth();
 
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
@@ -334,7 +334,7 @@ export default function ProfileSettingsPage() {
                 <ShieldCheck className="h-3 w-3 text-emerald-600" />
                 Locked to verified NIN record
               </span>
-            ) : !isAdmin && (
+            ) : (
               <span className="text-[10px] text-amber-600 font-medium">
                 Unverified (requires NIN on onboarding)
               </span>
@@ -406,7 +406,7 @@ export default function ProfileSettingsPage() {
                 onChange={(e) => setPhone(e.target.value)}
                 className="w-full rounded-[14px] border border-stone-300 bg-white px-3.5 py-2.5 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
               />
-              {!isAdmin && !isPhoneVerified && (
+              {!isPhoneVerified && (
                 <p className="text-[10px] text-amber-600">
                   Phone not yet verified — changing it will require re-verification.
                 </p>

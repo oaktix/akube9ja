@@ -162,11 +162,14 @@ export default function SecuritySettingsPage() {
           Security &amp; Credentials
         </h2>
         <p className="text-xs text-stone-500 mt-0.5">
-          Manage your account login credentials, transaction wallet PIN, and government identity verification
+          {isAdmin
+            ? "Manage your admin password"
+            : "Manage your account login credentials, transaction wallet PIN, and government identity verification"}
         </p>
       </div>
 
-      {/* 4-Digit Wallet PIN Form */}
+      {/* 4-Digit Wallet PIN Form (admins have no wallet) */}
+      {!isAdmin && (
       <section className="space-y-4">
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-50 text-brand-700">
@@ -233,6 +236,7 @@ export default function SecuritySettingsPage() {
           </div>
         </form>
       </section>
+      )}
 
       {/* Password Change Form */}
       <section className="space-y-4 pt-4 border-t border-stone-100">

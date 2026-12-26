@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendPushToUser } from "@/lib/pushServer";
-import { PUBLIC_PROFILE_COLUMNS, requireActiveUser, requireUser } from "@/lib/apiAuth";
+import { PUBLIC_PROFILE_COLUMNS, requireTrader, requireUser } from "@/lib/apiAuth";
 import { analyzeListingTextForContacts } from "@/lib/openrouter";
 
 const LISTING_SELECT = `*, seller:profiles!seller_id(${PUBLIC_PROFILE_COLUMNS})` as const;
@@ -67,7 +67,7 @@ export async function GET(request: NextRequest) {
 // POST /api/listings - Create listing with reliable server-side persistence
 export async function POST(request: NextRequest) {
   try {
-    const auth = await requireActiveUser();
+    const auth = await requireTrader();
     if (auth.response) return auth.response;
     const sellerId = auth.user.id;
     const body = await request.json();
@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
 
     const supabase = createAdminClient();
 
-    // Gate: seller must have verified NIN and phone before creating listings. Admins are exempt.
+    // Gate: seller must have verified NIN and phone before creating listings
     const { data: sellerProfile, error: sellerProfileErr } = await supabase
       .from("profiles")
       .select("is_nin_verified, phone_verified, full_name, city, state, area")
@@ -109,7 +109,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!auth.user.isAdmin && (!sellerProfile.is_nin_verified || !sellerProfile.phone_verified)) {
+    if (!sellerProfile.is_nin_verified || !sellerProfile.phone_verified) {
       return NextResponse.json(
         {
           success: false,
@@ -211,7 +211,7 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ success: true });
     }
 
-    const auth = await requireActiveUser();
+    const auth = await requireTrader();
     if (auth.response) return auth.response;
     const userId = auth.user.id;
 

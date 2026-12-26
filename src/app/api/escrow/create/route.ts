@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireActiveUser } from "@/lib/apiAuth";
+import { requireTrader } from "@/lib/apiAuth";
 import { sendPushToUser } from "@/lib/pushServer";
 import { sendWhatsAppEscrowFunded, sendWhatsAppItemSold } from "@/lib/numa";
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = await requireActiveUser();
+    const auth = await requireTrader();
     if (auth.response) return auth.response;
 
     const { listingId, sellerId, amountKobo, walletPin } = await request.json();

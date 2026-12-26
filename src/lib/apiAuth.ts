@@ -56,6 +56,15 @@ export async function requireActiveUser(): Promise<AuthResult> {
   return auth;
 }
 
+/** Requires an active member account. Admins run the platform and never buy, sell or hold a wallet. */
+export async function requireTrader(): Promise<AuthResult> {
+  const auth = await requireActiveUser();
+  if (auth.user?.isAdmin) {
+    return deny(403, "Admin accounts cannot buy, sell or use a wallet.", "ADMIN_CANNOT_TRADE");
+  }
+  return auth;
+}
+
 /** Requires a signed-in user whose database role is admin. */
 export async function requireAdmin(): Promise<AuthResult> {
   const auth = await requireUser();

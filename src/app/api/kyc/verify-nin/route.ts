@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireActiveUser } from "@/lib/apiAuth";
+import { requireTrader } from "@/lib/apiAuth";
 import { keyedHash, readSignedPayload, signPayload } from "@/lib/secureTokens";
 import { verifyNin, namesMatch } from "@/lib/zeeh";
 
@@ -34,7 +34,7 @@ const ninTaken = () =>
  */
 export async function POST(request: NextRequest) {
   try {
-    const auth = await requireActiveUser();
+    const auth = await requireTrader();
     if (auth.response) return auth.response;
     const userId = auth.user.id;
     const body = await request.json();

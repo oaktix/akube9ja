@@ -208,13 +208,13 @@ export function DashboardLayout({
     }
   };
 
+  // Admins do not trade, so they need no photo, phone or NIN check
+  const isExemptFromVerification = user?.role === "admin";
+
   // Show required profile picture popup when user has no avatar
   useEffect(() => {
-    setShowAvatarPopup(Boolean(user && !user.avatar));
-  }, [user]);
-
-  // Admins do not need to verify a phone number or NIN
-  const isExemptFromVerification = user?.role === "admin";
+    setShowAvatarPopup(Boolean(user && !isExemptFromVerification && !user.avatar));
+  }, [user, isExemptFromVerification]);
 
   // Show phone verification popup only after live DB sync confirms phone is not verified
   useEffect(() => {
@@ -488,7 +488,7 @@ export function DashboardLayout({
           <div>
             {/* Brand Header */}
             <div className="flex items-center justify-between p-3.5 border-b border-stone-100 h-16">
-              <Link href="/dashboard" className="flex items-center gap-2.5 overflow-hidden">
+              <Link href={isAdmin ? "/admin" : "/dashboard"} className="flex items-center gap-2.5 overflow-hidden">
                 <img src="/icons/icon-192.png" alt="Akube9ja" className="h-9 w-9 rounded-xl object-contain shrink-0 shadow-xs" />
                 <div className="opacity-0 group-hover/sidebar:opacity-100 transition-opacity duration-200 whitespace-nowrap">
                   <AkubeLogo variant="on-light" size="sm" href="" />
@@ -550,7 +550,7 @@ export function DashboardLayout({
           <div className="p-3 border-t border-stone-100 bg-stone-50/60">
             <div className="flex items-center justify-between">
               <Link
-                href="/dashboard/settings/profile"
+                href={isAdmin ? "/dashboard/settings/security" : "/dashboard/settings/profile"}
                 className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-80 transition-opacity"
               >
                 <div className="relative h-9 w-9 rounded-full overflow-hidden bg-brand-100 text-brand-800 font-bold text-xs flex items-center justify-center shrink-0 border border-brand-200">
@@ -565,7 +565,7 @@ export function DashboardLayout({
                     {user?.name || "Member"}
                   </div>
                   <div className="text-[10px] text-stone-400 truncate">
-                    Settings &amp; Profile
+                    {isAdmin ? "Settings" : "Settings & Profile"}
                   </div>
                 </div>
               </Link>
@@ -599,7 +599,7 @@ export function DashboardLayout({
 
               {/* Mobile-only logo */}
               <div className="lg:hidden flex items-center">
-                <AkubeLogo variant="on-light" size="sm" href="/dashboard" />
+                <AkubeLogo variant="on-light" size="sm" href={isAdmin ? "/admin" : "/dashboard"} />
               </div>
 
               {/* Desktop Titles: Apple SF Pro Display typography */}
@@ -727,6 +727,7 @@ export function DashboardLayout({
                       )}
                     </div>
 
+                    {!isAdmin && (
                     <div className="border-t border-stone-100 p-2 bg-[#fafafc] text-center">
                       <Link
                         href="/dashboard/buy"
@@ -736,6 +737,7 @@ export function DashboardLayout({
                         View all purchases &amp; offers →
                       </Link>
                     </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -784,6 +786,7 @@ export function DashboardLayout({
 
                     {/* Navigation Items */}
                     <div className="py-1">
+                      {!isAdmin && (
                       <Link
                         href="/dashboard/settings/profile"
                         onClick={() => setIsAccountDropdownOpen(false)}
@@ -792,6 +795,7 @@ export function DashboardLayout({
                         <User weight="bold" className="h-4 w-4 text-stone-400" />
                         <span>Account Management</span>
                       </Link>
+                      )}
 
                       <Link
                         href="/dashboard/settings/security"
@@ -799,7 +803,7 @@ export function DashboardLayout({
                         className="w-full flex items-center gap-3 px-4 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 hover:text-brand-800 transition-colors text-left"
                       >
                         <Key weight="bold" className="h-4 w-4 text-stone-400" />
-                        <span>Security &amp; PIN</span>
+                        <span>{isAdmin ? "Password" : "Security & PIN"}</span>
                       </Link>
 
                       <Link

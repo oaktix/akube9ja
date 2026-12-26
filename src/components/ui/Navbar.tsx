@@ -21,7 +21,8 @@ import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 
 export function Navbar() {
   const pathname = usePathname();
-  const { user, role } = useAuth();
+  const { user, role, isAdmin } = useAuth();
+  const homeHref = isAdmin ? "/admin" : "/dashboard";
   const { cartCount } = useCart();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -77,6 +78,7 @@ export function Navbar() {
           {/* Right Action Controls */}
           <div className="flex items-center gap-2.5 sm:gap-3">
             {/* Sell CTA button: Apple Pill */}
+            {!isAdmin && (
             <Link
               href="/dashboard/sell"
               className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 py-1.5 text-[13px] font-normal text-stone-800 hover:bg-stone-50 transition-all active:scale-[0.96]"
@@ -84,8 +86,10 @@ export function Navbar() {
               <Tag className="h-3.5 w-3.5 text-brand-600" />
               <span>Sell Pre-Loved</span>
             </Link>
+            )}
 
             {/* Bag Icon: Apple circular control chip */}
+            {!isAdmin && (
             <Link
               href="/checkout"
               className="relative flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-700 hover:bg-stone-50 active:scale-[0.96] transition-all"
@@ -98,6 +102,7 @@ export function Navbar() {
                 </span>
               )}
             </Link>
+            )}
 
             {/* Auth Sign In or Profile */}
             {role === "guest" || !user ? (
@@ -110,7 +115,7 @@ export function Navbar() {
               </Link>
             ) : (
               <Link
-                href="/dashboard"
+                href={homeHref}
                 className="flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-1 hover:bg-stone-50 transition-all active:scale-[0.96]"
               >
                 <div className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-100 text-brand-800 font-semibold text-xs overflow-hidden">
@@ -174,6 +179,7 @@ export function Navbar() {
                     <ArrowRight weight="bold" className="h-4 w-4 text-stone-400" />
                   </Link>
                 ))}
+                {!isAdmin && (
                 <Link
                   href="/dashboard/sell"
                   onClick={() => setIsMobileMenuOpen(false)}
@@ -185,6 +191,7 @@ export function Navbar() {
                   </span>
                   <ArrowRight weight="bold" className="h-4 w-4" />
                 </Link>
+                )}
               </nav>
             </div>
 
@@ -201,12 +208,12 @@ export function Navbar() {
                 </Link>
               ) : (
                 <Link
-                  href="/dashboard"
+                  href={homeHref}
                   onClick={() => setIsMobileMenuOpen(false)}
                   className="w-full flex items-center justify-center gap-2 rounded-xl bg-brand-700 py-3 text-xs font-bold text-white shadow-sm"
                 >
                   <SquaresFour weight="bold" className="h-4 w-4" />
-                  <span>My Dashboard</span>
+                  <span>{isAdmin ? "Admin Dashboard" : "My Dashboard"}</span>
                 </Link>
               )}
             </div>

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/delivrie";
 import { sendPushToUser } from "@/lib/pushServer";
-import { PUBLIC_PROFILE_COLUMNS, requireActiveUser, requireUser } from "@/lib/apiAuth";
+import { PUBLIC_PROFILE_COLUMNS, requireTrader, requireUser } from "@/lib/apiAuth";
 import { createLiveNotification } from "@/lib/supabase/data";
 import {
   sendWhatsAppOfferCreated,
@@ -29,7 +29,7 @@ const OFFER_SELECT = `
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = await requireActiveUser();
+    const auth = await requireTrader();
     if (auth.response) return auth.response;
 
     const body = await request.json();
@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Gate: buyer must have verified NIN and phone before making any offer. Admins are exempt.
+    // Gate: buyer must have verified NIN and phone before making any offer
     const { data: buyerProfile, error: buyerProfileErr } = await supabase
       .from("profiles")
       .select("is_nin_verified, phone_verified, full_name, city, state, area")
@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!auth.user.isAdmin && (!buyerProfile.is_nin_verified || !buyerProfile.phone_verified)) {
+    if (!buyerProfile.is_nin_verified || !buyerProfile.phone_verified) {
       return NextResponse.json(
         {
           success: false,
@@ -409,7 +409,7 @@ export async function GET(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
-    const auth = await requireActiveUser();
+    const auth = await requireTrader();
     if (auth.response) return auth.response;
 
     const userId = auth.user.id;

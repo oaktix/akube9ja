@@ -38,7 +38,7 @@ import { createClient } from "@/lib/supabase/client";
 const PAGE_SIZE = 10;
 
 export default function WalletPage() {
-  const { user, isAdmin, refreshProfile } = useAuth();
+  const { user, refreshProfile } = useAuth();
   const { isBalanceHidden, toggleBalanceVisibility } = useBalanceVisibility();
   const router = useRouter();
   const [copied, setCopied] = useState(false);
@@ -267,7 +267,7 @@ export default function WalletPage() {
     }
 
     // First withdrawal check: pop up final BVN verification check
-    if (!isAdmin && !isBvnVerifiedLocally) {
+    if (!isBvnVerifiedLocally) {
       setShowBvnModal(true);
       return;
     }
@@ -389,7 +389,7 @@ export default function WalletPage() {
           </div>
 
             {/* BVN Wallet Setup (Required before deposits/withdrawals) */}
-            {!isAdmin && !isBvnVerifiedLocally && (
+            {!isBvnVerifiedLocally && (
               <div className="rounded-[18px] border border-stone-200 bg-white p-6 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">

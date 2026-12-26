@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireActiveUser } from "@/lib/apiAuth";
+import { requireTrader } from "@/lib/apiAuth";
 import { keyedHash } from "@/lib/secureTokens";
 import { verifyBvnBasicIgree, namesMatch } from "@/lib/zeeh";
 
 /** POST { bvn } - checks the BVN against the user's NIN-verified name and saves the result. */
 export async function POST(request: NextRequest) {
   try {
-    const auth = await requireActiveUser();
+    const auth = await requireTrader();
     if (auth.response) return auth.response;
     const userId = auth.user.id;
 
