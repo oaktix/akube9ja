@@ -4,7 +4,7 @@ import { sendPushToUser } from "@/lib/pushServer";
 import { PUBLIC_PROFILE_COLUMNS, requireActiveUser, requireUser } from "@/lib/apiAuth";
 import { analyzeListingTextForContacts } from "@/lib/openrouter";
 
-const LISTING_SELECT = `*, seller:profiles(${PUBLIC_PROFILE_COLUMNS})` as const;
+const LISTING_SELECT = `*, seller:profiles!seller_id(${PUBLIC_PROFILE_COLUMNS})` as const;
 const ACTIVE_DEAL_STATUSES = ["accepted", "escrow_funded", "in_collection", "disputed"];
 const SELLER_SETTABLE_STATUSES = ["draft", "active", "sold", "removed"];
 

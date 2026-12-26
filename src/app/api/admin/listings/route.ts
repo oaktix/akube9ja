@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
         views,
         saves,
         created_at,
-        seller:profiles (
+        seller:profiles!seller_id (
           id,
           full_name,
           email,

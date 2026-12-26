@@ -100,7 +100,7 @@ export async function getLiveListings(includeUnavailable = false, sellerId?: str
       .from("listings")
       .select(`
         *,
-        seller:profiles(${PUBLIC_SELLER})
+        seller:profiles!seller_id(${PUBLIC_SELLER})
       `)
       .order("created_at", { ascending: false });
 
@@ -155,7 +155,7 @@ export async function getLiveListingById(id: string): Promise<Listing | null> {
     const supabase = createClient();
     const { data, error } = await supabase
       .from("listings")
-      .select(`*, seller:profiles(${PUBLIC_SELLER})`)
+      .select(`*, seller:profiles!seller_id(${PUBLIC_SELLER})`)
       .eq("id", id)
       .maybeSingle();
 
