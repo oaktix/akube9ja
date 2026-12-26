@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { UserAccount, UserAddress } from "@/lib/users";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/data";
@@ -35,6 +35,8 @@ export interface AuthContextType {
   updateProfile: (updates: ProfileUpdates) => void;
   deleteAccount: () => Promise<Result>;
   logout: () => Promise<void>;
+  /** Signs out without leaving the page. */
+  endSession: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -94,6 +96,7 @@ async function postJson(url: string, body: unknown): Promise<Result & Record<str
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
 
   // Cached for a fast first paint only. The server decides who the user really is.
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => {
@@ -200,8 +203,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    const loginPath = currentUser?.role === "admin" ? "/admin/login" : "/login";
     await endSession();
-    router.push("/login");
+    router.push(loginPath);
   };
 
   const deleteAccount = async () => {
@@ -213,16 +217,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return result;
   };
 
+  // An admin account has no member identity, so outside /admin it counts as signed out
+  const user = currentUser?.role === "admin" && !pathname?.startsWith("/admin") ? null : currentUser;
+
   return (
     <AuthContext.Provider
       value={{
-        user: currentUser,
-        role: currentUser?.role || "guest",
-        isAuthenticated: !!currentUser,
-        isNinVerified: currentUser?.isNinVerified || false,
-        isBvnVerified: currentUser?.isBvnVerified || false,
-        isPhoneVerified: currentUser?.phoneVerified || false,
-        isAdmin: currentUser?.role === "admin",
+        user,
+        role: user?.role || "guest",
+        isAuthenticated: !!user,
+        isNinVerified: user?.isNinVerified || false,
+        isBvnVerified: user?.isBvnVerified || false,
+        isPhoneVerified: user?.phoneVerified || false,
+        isAdmin: user?.role === "admin",
         isProfileSynced,
         refreshProfile,
         loginWithCredentials,
@@ -232,6 +239,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         updateProfile,
         deleteAccount,
         logout,
+        endSession,
       }}
     >
       {children}

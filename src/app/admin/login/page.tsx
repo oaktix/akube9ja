@@ -8,7 +8,7 @@ import { AkubeLogo } from "@/components/ui/AkubeLogo";
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const { loginWithCredentials, logout } = useAuth();
+  const { loginWithCredentials, endSession } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -28,7 +28,8 @@ export default function AdminLoginPage() {
       if (res.success && res.user?.role === "admin") {
         router.push("/admin");
       } else if (res.success) {
-        await logout();
+        await endSession();
+        setError("This is not an admin account. Use the user login below.");
       } else {
         setError("Invalid admin credentials. Access denied.");
       }

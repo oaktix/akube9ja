@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import gsap from "gsap";
-import { useAuth } from "@/context/AuthContext";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
 import { User, Key, Bell, ArrowLeft } from "@phosphor-icons/react";
 
@@ -29,13 +28,6 @@ const SETTINGS_NAV = [
   },
 ];
 
-// Admins have no profile to trade with and no wallet
-const ADMIN_SETTINGS_NAV = SETTINGS_NAV.slice(1).map((item) =>
-  item.href.endsWith("/security")
-    ? { ...item, label: "Password", description: "Change your admin password" }
-    : item
-);
-
 let lastSettingsTabIndex: number | null = null;
 
 export default function SettingsLayout({
@@ -44,13 +36,11 @@ export default function SettingsLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const { isAdmin } = useAuth();
-  const settingsNav = isAdmin ? ADMIN_SETTINGS_NAV : SETTINGS_NAV;
   const navRef = useRef<HTMLElement>(null);
   const indicatorRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLAnchorElement | null)[]>([]);
 
-  const activeIndex = settingsNav.findIndex((item) =>
+  const activeIndex = SETTINGS_NAV.findIndex((item) =>
     pathname.startsWith(item.href)
   );
 
@@ -137,15 +127,14 @@ export default function SettingsLayout({
   return (
     <DashboardLayout
       title="Account Settings"
-      subtitle={isAdmin ? "Manage your admin password and alerts" : "Manage your personal profile, transaction security, and communication alerts"}
-      isAdmin={isAdmin}
+      subtitle="Manage your personal profile, transaction security, and communication alerts"
       showRightRail={false}
     >
       <div className="mx-auto max-w-5xl space-y-6 pb-12">
         {/* Navigation Breadcrumb / Header */}
         <div className="flex items-center justify-between border-b border-stone-200 pb-4">
           <Link
-            href={isAdmin ? "/admin" : "/dashboard"}
+            href="/dashboard"
             className="inline-flex items-center gap-2 text-xs font-medium text-stone-600 hover:text-stone-900 transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -166,7 +155,7 @@ export default function SettingsLayout({
             className="pointer-events-none absolute left-0 top-0 rounded-2xl bg-brand-50/80 border border-brand-300 shadow-xs opacity-0 z-0"
           />
 
-          {settingsNav.map((item, idx) => {
+          {SETTINGS_NAV.map((item, idx) => {
             const Icon = item.icon;
             const isActive = idx === activeIndex;
             return (

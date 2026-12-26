@@ -37,7 +37,7 @@ export default function ProductDetailPage() {
   const params = useParams();
   const router = useRouter();
   const id = params?.id as string;
-  const { user, isAdmin } = useAuth();
+  const { user } = useAuth();
   const { addToCart, hasItem } = useCart();
   const savedItems = useSavedItems();
   const isSaved = savedItems.isSaved(id);
@@ -359,8 +359,7 @@ export default function ProductDetailPage() {
               </div>
             </div>
 
-            {/* Apple Action Pills (admins cannot trade) */}
-            {!isAdmin && (
+            {/* Apple Action Pills */}
             <div className="space-y-3 pt-1">
               <Link
                 href={`/checkout?item=${listing.id}`}
@@ -410,7 +409,6 @@ export default function ProductDetailPage() {
                 <span>Make an Offer</span>
               </button>
             </div>
-            )}
 
             {/* Item Details */}
             <div className="space-y-2 pt-4 border-t border-[#e0e0e0]">

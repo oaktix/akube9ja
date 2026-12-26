@@ -550,7 +550,7 @@ export function DashboardLayout({
           <div className="p-3 border-t border-stone-100 bg-stone-50/60">
             <div className="flex items-center justify-between">
               <Link
-                href={isAdmin ? "/dashboard/settings/security" : "/dashboard/settings/profile"}
+                href={isAdmin ? "/admin/settings" : "/dashboard/settings/profile"}
                 className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-80 transition-opacity"
               >
                 <div className="relative h-9 w-9 rounded-full overflow-hidden bg-brand-100 text-brand-800 font-bold text-xs flex items-center justify-center shrink-0 border border-brand-200">
@@ -798,7 +798,7 @@ export function DashboardLayout({
                       )}
 
                       <Link
-                        href="/dashboard/settings/security"
+                        href={isAdmin ? "/admin/settings" : "/dashboard/settings/security"}
                         onClick={() => setIsAccountDropdownOpen(false)}
                         className="w-full flex items-center gap-3 px-4 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 hover:text-brand-800 transition-colors text-left"
                       >
@@ -807,7 +807,7 @@ export function DashboardLayout({
                       </Link>
 
                       <Link
-                        href="/dashboard/settings/notifications"
+                        href={isAdmin ? "/admin/settings#alerts" : "/dashboard/settings/notifications"}
                         onClick={() => setIsAccountDropdownOpen(false)}
                         className="w-full flex items-center gap-3 px-4 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 hover:text-brand-800 transition-colors text-left"
                       >

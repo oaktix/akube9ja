@@ -23,7 +23,7 @@ function LoginForm() {
   const redirectUrl = /^\/(?![\/\\])/.test(redirectParam) ? redirectParam : "/dashboard";
   const errorMsg = searchParams.get("error");
 
-  const { loginWithCredentials } = useAuth();
+  const { loginWithCredentials, endSession } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -40,8 +40,11 @@ function LoginForm() {
       const res = await loginWithCredentials(email, password);
       setIsLoading(false);
 
-      if (res.success) {
-        router.push(res.user?.role === "admin" ? "/admin" : redirectUrl);
+      if (res.success && res.user?.role === "admin") {
+        await endSession();
+        setErrorMessage("Admin accounts cannot be used here. Sign in with a buyer or seller account, or use the Admin Portal below.");
+      } else if (res.success) {
+        router.push(redirectUrl);
       } else {
         setErrorMessage(res.error || "Invalid email or password.");
       }
@@ -68,9 +71,9 @@ function LoginForm() {
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-6 sm:px-10 rounded-[22px] border border-stone-200 space-y-5">
-          {errorMsg === "admin_required" && (
+          {errorMsg === "member_required" && (
             <div className="rounded-[12px] border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 font-medium">
-              Admin privileges required to access the Platform Command Center.
+              You are signed in as an admin. Sign in with a buyer or seller account to open this page. This will sign you out of admin.
             </div>
           )}
 
