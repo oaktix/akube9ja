@@ -1,3 +1,4 @@
+import { CATEGORIES } from "@/lib/data";
 // OpenRouter Multi-Agent Service for Akube9ja
 // Supports:
 // 1. Text Analysis Model (Detects hidden/obfuscated contact details in listings)
@@ -28,6 +29,8 @@ export interface NaturalSearchFilters {
   condition?: string;
   summaryExplanation: string;
 }
+
+const CATEGORY_IDS = new Set(CATEGORIES.map((c) => c.id).filter((id) => id !== "all"));
 
 const TEXT_API_KEY = process.env.OPENROUTER_TEXT_API_KEY || process.env.OPENROUTER_API_KEY || "";
 const VISION_API_KEY = process.env.OPENROUTER_VISION_API_KEY || process.env.OPENROUTER_API_KEY || "";
@@ -330,7 +333,7 @@ Buyers in Nigeria speak naturally: "Find an iPhone under 300k with good battery 
 
 Your task is to parse their prompt into structured search filters:
 - "query": Clean search keywords for item matching (e.g. "iPhone", "MacBook Pro", "PlayStation 5")
-- "category": (one of: "electronics", "phones", "computing", "gaming", "appliances", "fashion", "audio") or null
+- "category": (one of: "electronics" for phones, tablets, audio and gaming, "computers" for laptops and PCs, "fashion", "home", "appliances", "beauty", "sports") or null
 - "maxPriceKobo": Maximum budget in Kobo (e.g. 300,000 Naira = 30000000 Kobo). Null if unspecified.
 - "minPriceKobo": Minimum budget in Kobo. Null if unspecified.
 - "state": Target Nigerian state (e.g. "Lagos", "Abuja (FCT)", "Rivers", "Oyo") or null
@@ -363,7 +366,7 @@ Output strict JSON:
           const parsed = JSON.parse(content);
           return {
             query: parsed.query || userQuery,
-            category: parsed.category || undefined,
+            category: CATEGORY_IDS.has(parsed.category) ? parsed.category : undefined,
             maxPriceKobo: parsed.maxPriceKobo ? Number(parsed.maxPriceKobo) : undefined,
             minPriceKobo: parsed.minPriceKobo ? Number(parsed.minPriceKobo) : undefined,
             state: parsed.state || undefined,
@@ -416,13 +419,13 @@ function parseSearchQueryHeuristic(query: string): NaturalSearchFilters {
 
   // Category detection
   if (lower.includes("iphone") || lower.includes("samsung") || lower.includes("pixel") || lower.includes("phone")) {
-    category = "phones";
+    category = "electronics";
   } else if (lower.includes("macbook") || lower.includes("laptop") || lower.includes("thinkpad") || lower.includes("dell") || lower.includes("computer")) {
-    category = "computing";
+    category = "computers";
   } else if (lower.includes("ps5") || lower.includes("playstation") || lower.includes("xbox") || lower.includes("nintendo")) {
-    category = "gaming";
+    category = "electronics";
   } else if (lower.includes("sony") || lower.includes("airpods") || lower.includes("speaker") || lower.includes("headphones")) {
-    category = "audio";
+    category = "electronics";
   }
 
   // Clean query

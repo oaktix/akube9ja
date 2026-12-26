@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useState } from "react";
 import { 
   Heart, 
   Star, 
@@ -12,6 +11,7 @@ import {
 } from "@phosphor-icons/react";
 import { Listing } from "@/lib/types";
 import { formatNaira } from "@/lib/utils";
+import { useSavedItems } from "@/context/SavedItemsContext";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
 
 interface ProductCardProps {
@@ -20,7 +20,8 @@ interface ProductCardProps {
 }
 
 export function ProductCard({ listing, layout = "grid" }: ProductCardProps) {
-  const [isSaved, setIsSaved] = useState(false);
+  const savedItems = useSavedItems();
+  const isSaved = savedItems.isSaved(listing.id);
 
   const discountPercent = listing.originalPriceKobo
     ? Math.round(
@@ -64,8 +65,9 @@ export function ProductCard({ listing, layout = "grid" }: ProductCardProps) {
               <button
                 onClick={(e) => {
                   e.preventDefault();
-                  setIsSaved(!isSaved);
+                  savedItems.toggleSaved(listing.id);
                 }}
+                aria-pressed={isSaved}
                 className={`rounded-full p-2 transition-colors ${
                   isSaved
                     ? "bg-rose-50 text-rose-500"
@@ -154,8 +156,9 @@ export function ProductCard({ listing, layout = "grid" }: ProductCardProps) {
         <button
           onClick={(e) => {
             e.preventDefault();
-            setIsSaved(!isSaved);
+            savedItems.toggleSaved(listing.id);
           }}
+          aria-pressed={isSaved}
           className={`absolute top-2.5 right-2.5 z-10 rounded-full p-2 backdrop-blur-md shadow-xs transition-all ${
             isSaved
               ? "bg-white text-rose-500 scale-105"

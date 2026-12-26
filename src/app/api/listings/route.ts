@@ -1,8 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendPushToUser } from "@/lib/pushServer";
+import { PUBLIC_PROFILE_COLUMNS, requireActiveUser, requireUser } from "@/lib/apiAuth";
+import { analyzeListingTextForContacts } from "@/lib/openrouter";
 
-const ADMIN_FALLBACK_ID = "e0eebc99-9c0b-4ef8-bb6d-6bb9bd380e01";
+const LISTING_SELECT = `*, seller:profiles(${PUBLIC_PROFILE_COLUMNS})` as const;
+const ACTIVE_DEAL_STATUSES = ["accepted", "escrow_funded", "in_collection", "disputed"];
+const SELLER_SETTABLE_STATUSES = ["draft", "active", "sold", "removed"];
+
+/** Returns a 422 response if the text contains off-platform contact details. */
+async function rejectContactDetails(title: string, description: string) {
+  const check = await analyzeListingTextForContacts(title, description);
+  if (check.allowed) return null;
+  return NextResponse.json(
+    {
+      success: false,
+      error: check.instructions || "Remove phone numbers and social handles from your listing.",
+      code: "CONTACT_DETAILS",
+    },
+    { status: 422 }
+  );
+}
 
 // GET /api/listings - Fetch all listings
 export async function GET(request: NextRequest) {
@@ -15,7 +33,7 @@ export async function GET(request: NextRequest) {
 
     let query = supabase
       .from("listings")
-      .select("*, seller:profiles(*)")
+      .select(LISTING_SELECT)
       .order("created_at", { ascending: false });
 
     if (id) {
@@ -33,7 +51,7 @@ export async function GET(request: NextRequest) {
       query = query.eq("seller_id", sellerId);
     }
 
-    const { data, error } = await query;
+    const { data, error } = await query.neq("status", "removed");
     if (error) throw error;
 
     return NextResponse.json({ success: true, listings: data || [] });
@@ -49,6 +67,9 @@ export async function GET(request: NextRequest) {
 // POST /api/listings - Create listing with reliable server-side persistence
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireActiveUser();
+    if (auth.response) return auth.response;
+    const sellerId = auth.user.id;
     const body = await request.json();
     const {
       title,
@@ -62,104 +83,23 @@ export async function POST(request: NextRequest) {
       lga,
       neighborhood,
       images,
-      status,
-      sellerId,
-      seller_id,
-      seller,
-      userId,
     } = body;
 
     const finalPriceKobo = Number(priceKobo ?? price_kobo);
-    if (!title || !finalPriceKobo || finalPriceKobo <= 0) {
+    if (typeof title !== "string" || !title.trim() || !Number.isSafeInteger(finalPriceKobo) || finalPriceKobo <= 0) {
       return NextResponse.json(
         { success: false, error: "Title and a valid positive price are required." },
         { status: 400 }
       );
     }
 
-    // Require authenticated user ID — only the creator can own a listing
-    const actorUserId = userId || sellerId || seller_id || seller?.id;
-    if (!actorUserId) {
-      return NextResponse.json(
-        { success: false, error: "Authentication required: userId is needed to create a listing." },
-        { status: 401 }
-      );
-    }
-
     const supabase = createAdminClient();
-
-    // Resolve seller UUID from the authenticated actor only
-    let targetSellerId = actorUserId;
-
-    // Map legacy admin id if encountered
-    if (targetSellerId === "usr-admin-01" || targetSellerId === "admin") {
-      targetSellerId = ADMIN_FALLBACK_ID;
-    }
-
-    // UUID validator regex
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-    let validSellerUuid: string | null = null;
-
-    if (targetSellerId && isUuid.test(targetSellerId)) {
-      // Check if profile exists
-      const { data: existingProfile } = await supabase
-        .from("profiles")
-        .select("id")
-        .eq("id", targetSellerId)
-        .maybeSingle();
-
-      if (existingProfile?.id) {
-        validSellerUuid = existingProfile.id;
-      }
-    }
-
-    // If no existing profile found by UUID, try matching by email
-    if (!validSellerUuid && seller?.email) {
-      const { data: profileByEmail } = await supabase
-        .from("profiles")
-        .select("id")
-        .eq("email", seller.email.toLowerCase().trim())
-        .maybeSingle();
-
-      if (profileByEmail?.id) {
-        validSellerUuid = profileByEmail.id;
-      }
-    }
-
-    // If still no profile, create one for this seller
-    if (!validSellerUuid) {
-      const newSellerId = (targetSellerId && isUuid.test(targetSellerId)) ? targetSellerId : undefined;
-      const { data: newProfile, error: profileErr } = await supabase
-        .from("profiles")
-        .insert({
-          ...(newSellerId ? { id: newSellerId } : {}),
-          full_name: seller?.name || "Verified Seller",
-          email: seller?.email || `seller_${Date.now()}@akube9ja.com`,
-          phone_number: seller?.phone || "08012345678",
-          role: "buyer",
-          is_nin_verified: Boolean(seller?.isNinVerified),
-          avatar_url: seller?.avatar || null,
-          state: state || "Lagos",
-          city: lga || "Ikeja",
-          area: neighborhood || "Ikeja",
-        })
-        .select()
-        .single();
-
-      if (profileErr) {
-        console.warn("Could not create seller profile, falling back to admin profile:", profileErr.message);
-        validSellerUuid = ADMIN_FALLBACK_ID;
-      } else {
-        validSellerUuid = newProfile.id;
-      }
-    }
 
     // Gate: seller must have verified NIN and phone before creating listings
     const { data: sellerProfile, error: sellerProfileErr } = await supabase
       .from("profiles")
       .select("is_nin_verified, phone_verified, full_name, city, state, area")
-      .eq("id", validSellerUuid)
+      .eq("id", sellerId)
       .maybeSingle();
 
     if (sellerProfileErr || !sellerProfile) {
@@ -204,8 +144,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const rejected = await rejectContactDetails(title, String(description || ""));
+    if (rejected) return rejected;
+
     const payload = {
-      seller_id: validSellerUuid,
+      seller_id: sellerId,
       title: title.trim(),
       description: description ? description.trim() : "Verified authentic pre-loved item.",
       price_kobo: finalPriceKobo,
@@ -217,15 +160,15 @@ export async function POST(request: NextRequest) {
       lga: lga || "Ikeja",
       neighborhood: neighborhood || "Ikeja",
       images: Array.isArray(images) ? images : [],
-      status: status || "active",
-      views: 1,
+      status: "active",
+      views: 0,
       saves: 0,
     };
 
     const { data: listingData, error: listingErr } = await supabase
       .from("listings")
       .insert(payload)
-      .select("*, seller:profiles(*)")
+      .select(LISTING_SELECT)
       .single();
 
     if (listingErr) {
@@ -253,22 +196,29 @@ export async function POST(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     const body = await request.json();
-    const { id, userId } = body;
+    const { id } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, error: "Listing ID is required" }, { status: 400 });
     }
 
-    if (!userId) {
-      return NextResponse.json({ success: false, error: "Authentication required: userId is needed to update a listing." }, { status: 401 });
+    const supabase = createAdminClient();
+
+    // Item page visits: anyone may add one view, and nothing else
+    if (body.incrementView === true) {
+      const { data: viewed } = await supabase.from("listings").select("views").eq("id", id).maybeSingle();
+      if (viewed) await supabase.from("listings").update({ views: (viewed.views || 0) + 1 }).eq("id", id);
+      return NextResponse.json({ success: true });
     }
 
-    const supabase = createAdminClient();
+    const auth = await requireActiveUser();
+    if (auth.response) return auth.response;
+    const userId = auth.user.id;
 
     // Verify the listing exists and belongs to the authenticated actor
     const { data: existingListing, error: fetchErr } = await supabase
       .from("listings")
-      .select("id, seller_id, status, title")
+      .select("id, seller_id, status, title, description")
       .eq("id", id)
       .maybeSingle();
 
@@ -283,9 +233,37 @@ export async function PUT(request: NextRequest) {
     // Fetch current status before updating to detect "back to market" transitions
     let previousStatus: string | null = existingListing.status || null;
 
+    if (body.title !== undefined && !String(body.title).trim()) {
+      return NextResponse.json({ success: false, error: "Title cannot be empty." }, { status: 400 });
+    }
+    const newPrice = body.priceKobo ?? body.price_kobo;
+    if (newPrice !== undefined && (!Number.isSafeInteger(Number(newPrice)) || Number(newPrice) <= 0)) {
+      return NextResponse.json({ success: false, error: "Enter a valid positive price." }, { status: 400 });
+    }
+
+    const nextTitle = body.title !== undefined ? String(body.title).trim() : existingListing.title;
+    const nextDescription =
+      body.description !== undefined ? String(body.description).trim() : existingListing.description;
+    if (nextTitle !== existingListing.title || nextDescription !== existingListing.description) {
+      const rejected = await rejectContactDetails(nextTitle, nextDescription);
+      if (rejected) return rejected;
+    }
+
+    // A deal in progress controls the listing status, not the seller
+    let statusChange: string | undefined;
+    if (body.status !== undefined && body.status !== existingListing.status) {
+      if (!SELLER_SETTABLE_STATUSES.includes(body.status)) {
+        return NextResponse.json({ success: false, error: "Invalid listing status." }, { status: 400 });
+      }
+      const { data: deals, error: dealsErr } = await supabase
+        .from("offers").select("id").eq("listing_id", id).in("status", ACTIVE_DEAL_STATUSES).limit(1);
+      if (dealsErr) throw dealsErr;
+      if (!deals?.length) statusChange = body.status;
+    }
+
     const updatePayload: Record<string, any> = {};
-    if (body.title !== undefined) updatePayload.title = body.title.trim();
-    if (body.description !== undefined) updatePayload.description = body.description.trim();
+    if (body.title !== undefined) updatePayload.title = nextTitle;
+    if (body.description !== undefined) updatePayload.description = nextDescription;
     if (body.priceKobo !== undefined || body.price_kobo !== undefined) {
       updatePayload.price_kobo = Number(body.priceKobo ?? body.price_kobo);
     }
@@ -296,17 +274,14 @@ export async function PUT(request: NextRequest) {
     if (body.state !== undefined) updatePayload.state = body.state;
     if (body.lga !== undefined) updatePayload.lga = body.lga;
     if (body.neighborhood !== undefined) updatePayload.neighborhood = body.neighborhood;
-    if (body.status !== undefined) updatePayload.status = body.status;
-    if (body.views !== undefined) updatePayload.views = Number(body.views);
-    if (body.saves !== undefined) updatePayload.saves = Number(body.saves);
-    if (body.deletion_reason !== undefined) updatePayload.deletion_reason = body.deletion_reason;
+    if (statusChange) updatePayload.status = statusChange;
     updatePayload.updated_at = new Date().toISOString();
 
     const { data, error } = await supabase
       .from("listings")
       .update(updatePayload)
       .eq("id", id)
-      .select("*, seller:profiles(*)")
+      .select(LISTING_SELECT)
       .single();
 
     if (error) throw error;
@@ -314,18 +289,16 @@ export async function PUT(request: NextRequest) {
     // Back-to-market notification: when a sold/reserved listing returns to active,
     // notify buyers who previously made offers on it
     if (
-      body.status !== undefined &&
+      statusChange === "active" &&
       previousStatus &&
-      previousStatus !== body.status &&
-      ["sold", "reserved"].includes(previousStatus) &&
-      body.status === "active"
+      ["sold", "reserved"].includes(previousStatus)
     ) {
       try {
         const { data: pastOffers } = await supabase
           .from("offers")
-          .select("id, buyer_id, buyer:profiles(full_name)")
+          .select("id, buyer_id")
           .eq("listing_id", id)
-          .in("status", ["pending", "countered", "accepted", "rejected"]);
+          .in("status", ["pending", "countered", "cancelled"]);
 
         if (pastOffers && pastOffers.length > 0) {
           const uniqueBuyerIds = [...new Set(pastOffers.map((o) => o.buyer_id))];
@@ -363,93 +336,55 @@ export async function PUT(request: NextRequest) {
 // DELETE /api/listings - Remove a listing
 export async function DELETE(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get("id");
-    const reason = searchParams.get("reason");
-    const userId = searchParams.get("userId");
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
 
+    const id = request.nextUrl.searchParams.get("id");
     if (!id) {
       return NextResponse.json({ success: false, error: "ID is required" }, { status: 400 });
     }
 
-    if (!userId) {
-      return NextResponse.json({ success: false, error: "Authentication required: userId is needed to delete a listing." }, { status: 401 });
-    }
-
     const supabase = createAdminClient();
-
-    // Verify the listing exists and belongs to the authenticated actor
-    const { data: existingListing, error: fetchErr } = await supabase
-      .from("listings")
-      .select("id, seller_id")
-      .eq("id", id)
-      .maybeSingle();
-
-    if (fetchErr || !existingListing) {
+    const { data: listing, error: fetchErr } = await supabase
+      .from("listings").select("id, seller_id").eq("id", id).maybeSingle();
+    if (fetchErr) throw fetchErr;
+    if (!listing) {
       return NextResponse.json({ success: false, error: "Listing not found." }, { status: 404 });
     }
-
-    if (existingListing.seller_id !== userId) {
+    if (listing.seller_id !== auth.user.id && !auth.user.isAdmin) {
       return NextResponse.json({ success: false, error: "Forbidden: you do not own this listing." }, { status: 403 });
     }
 
-    // 1. Fetch any offers associated with this listing
-    const { data: offers } = await supabase
-      .from("offers")
-      .select("id")
-      .eq("listing_id", id);
+    const { data: offers, error: offersErr } = await supabase
+      .from("offers").select("id, status").eq("listing_id", id);
+    if (offersErr) throw offersErr;
 
-    if (offers && offers.length > 0) {
-      const offerIds = offers.map((o) => o.id);
-
-      // 2. Unlink foreign key in ledger_transactions to preserve accounting audit records without constraint blocks
-      const { error: unlinkErr } = await supabase
-        .from("ledger_transactions")
-        .update({ offer_id: null })
-        .in("offer_id", offerIds);
-
-      if (unlinkErr) {
-        console.warn("Ledger transaction unlink notice, purging reference:", unlinkErr.message);
-        await supabase
-          .from("ledger_transactions")
-          .delete()
-          .in("offer_id", offerIds);
-      }
-
-      // 3. Purge conversation logs for these offers
-      await supabase
-        .from("offer_messages")
-        .delete()
-        .in("offer_id", offerIds);
-
-      // 4. Purge disputes tied to these offers if any
-      await supabase
-        .from("disputes")
-        .delete()
-        .in("offer_id", offerIds);
-
-      // 5. Delete the offers themselves
-      const { error: offErr } = await supabase
-        .from("offers")
-        .delete()
-        .in("id", offerIds);
-
-      if (offErr) {
-        console.error("Failed to delete offers:", offErr);
-        throw offErr;
-      }
+    if (offers?.some((o) => ACTIVE_DEAL_STATUSES.includes(o.status))) {
+      return NextResponse.json(
+        { success: false, error: "This listing has an active order. Complete or cancel it first." },
+        { status: 409 }
+      );
     }
 
-    // 6. Delete the listing
-    const { error } = await supabase.from("listings").delete().eq("id", id);
-    if (error) throw error;
+    if (!offers?.length) {
+      const { error } = await supabase.from("listings").delete().eq("id", id);
+      if (error) throw error;
+      return NextResponse.json({ success: true });
+    }
 
+    // Keep the row so past orders, chats and ledger entries stay intact
+    const { error: cancelErr } = await supabase
+      .from("offers")
+      .update({ status: "cancelled", cancellation_reason: "Listing removed by seller" })
+      .eq("listing_id", id)
+      .in("status", ["pending", "countered"]);
+    if (cancelErr) throw cancelErr;
+
+    const { error } = await supabase.from("listings").update({ status: "removed" }).eq("id", id);
+    if (error) throw error;
     return NextResponse.json({ success: true });
   } catch (err: any) {
     console.error("DELETE /api/listings error:", err);
-    return NextResponse.json(
-      { success: false, error: err?.message || "Failed to delete listing" },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, error: "Failed to delete listing" }, { status: 500 });
   }
 }

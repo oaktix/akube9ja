@@ -38,7 +38,7 @@ import { createClient } from "@/lib/supabase/client";
 const PAGE_SIZE = 10;
 
 export default function WalletPage() {
-  const { user, updateProfile } = useAuth();
+  const { user, refreshProfile } = useAuth();
   const { isBalanceHidden, toggleBalanceVisibility } = useBalanceVisibility();
   const router = useRouter();
   const [copied, setCopied] = useState(false);
@@ -66,6 +66,37 @@ export default function WalletPage() {
   const [showBvnModal, setShowBvnModal] = useState(false);
   const [bvnInput, setBvnInput] = useState("");
   const [bvnError, setBvnError] = useState("");
+
+  useEffect(() => {
+    setIsBvnVerifiedLocally(user?.isBvnVerified ?? false);
+  }, [user?.isBvnVerified]);
+
+  // Checks and saves the BVN on the server. Returns true once verified.
+  const verifyBvn = async (): Promise<boolean> => {
+    setBvnError("");
+    if (!/^\d{11}$/.test(bvnInput.trim())) {
+      setBvnError("BVN must be exactly 11 digits.");
+      return false;
+    }
+    try {
+      const res = await fetch("/api/kyc/verify-bvn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bvn: bvnInput.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setBvnError(data.error || "BVN verification failed. Please check your BVN.");
+        return false;
+      }
+      setIsBvnVerifiedLocally(true);
+      await refreshProfile();
+      return true;
+    } catch {
+      setBvnError("BVN verification service error. Please try again.");
+      return false;
+    }
+  };
   const [bvnSetupStep, setBvnSetupStep] = useState<"input" | "verified">("input");
 
   useEffect(() => {
@@ -111,7 +142,7 @@ export default function WalletPage() {
 
     loadWallet();
 
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured()) return;
 
     const supabase = createClient();
 
@@ -245,17 +276,9 @@ export default function WalletPage() {
     executePayout(amountKobo);
   };
 
-  const handleVerifyBvnAndPayout = (e: React.FormEvent) => {
+  const handleVerifyBvnAndPayout = async (e: React.FormEvent) => {
     e.preventDefault();
-    setBvnError("");
-
-    if (bvnInput.trim().length !== 11) {
-      setBvnError("BVN must be exactly 11 digits.");
-      return;
-    }
-
-    // Verify BVN, record completion, and execute payout
-    setIsBvnVerifiedLocally(true);
+    if (!(await verifyBvn())) return;
     setShowBvnModal(false);
 
     const amount = parseInt(withdrawAmount.replace(/[^0-9]/g, ""), 10);
@@ -264,47 +287,7 @@ export default function WalletPage() {
 
   const handleVerifyBvnSetup = async (e: React.FormEvent) => {
     e.preventDefault();
-    setBvnError("");
-
-    if (bvnInput.trim().length !== 11) {
-      setBvnError("BVN must be exactly 11 digits.");
-      return;
-    }
-
-    try {
-      const res = await fetch("/api/kyc/verify-bvn", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bvn: bvnInput.trim(), name: user?.name || "", userId: user?.id }),
-      });
-      const data = await res.json();
-
-      if (!res.ok || !data.success || !data.verified) {
-        setBvnError(data.error || "BVN verification failed. Please check your BVN.");
-        return;
-      }
-
-      if (user?.id) {
-        try {
-          const profileRes = await fetch("/api/profile/update", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              isBvnVerified: true,
-            }),
-          });
-          await profileRes.json();
-        } catch (err) {
-          console.warn("Failed to sync BVN verification to profile:", err);
-        }
-      }
-      updateProfile({ isBvnVerified: true });
-      setIsBvnVerifiedLocally(true);
-      setBvnSetupStep("verified");
-    } catch (err) {
-      setBvnError("BVN verification service error. Please try again.");
-      console.error("BVN setup error:", err);
-    }
+    if (await verifyBvn()) setBvnSetupStep("verified");
   };
 
   const totalLedgerPages = Math.ceil(ledgerEntries.length / PAGE_SIZE) || 1;

@@ -1,14 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { requireActiveUser } from "@/lib/apiAuth";
 
 export async function POST(request: NextRequest) {
+  // TEST ONLY: credits the caller's own wallet with simulated money. Remove before launch.
   try {
-    const body = await request.json();
-    const { userId, amountKobo } = body;
+    const auth = await requireActiveUser();
+    if (auth.response) return auth.response;
 
-    if (!userId || !amountKobo || amountKobo <= 0) {
+    const userId = auth.user.id;
+    const { amountKobo } = await request.json();
+
+    if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) {
       return NextResponse.json(
-        { success: false, error: "Valid userId and positive amountKobo are required." },
+        { success: false, error: "A positive amount is required." },
         { status: 400 }
       );
     }

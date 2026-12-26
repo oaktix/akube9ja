@@ -20,7 +20,7 @@ export async function POST(request: Request) {
       });
     }
 
-    const filters = await parseNaturalLanguageSearch(prompt.trim());
+    const filters = await parseNaturalLanguageSearch(prompt.trim().slice(0, 300));
 
     // Filter live listings according to AI extracted parameters
     const results: Listing[] = liveListings.filter((item) => {

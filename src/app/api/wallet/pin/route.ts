@@ -1,14 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { requireUser } from "@/lib/apiAuth";
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { userId, pin } = body;
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
 
-    if (!userId || !pin || String(pin).trim().length !== 4) {
+    const userId = auth.user.id;
+    const { pin } = await request.json();
+
+    if (!/^\d{4}$/.test(String(pin ?? "").trim())) {
       return NextResponse.json(
-        { success: false, error: "Valid userId and 4-digit PIN are required." },
+        { success: false, error: "PIN must be exactly 4 digits." },
         { status: 400 }
       );
     }

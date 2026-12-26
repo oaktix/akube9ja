@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import gsap from "gsap";
 import { Phone, Warning, ArrowRight, ArrowLeft, X, CheckCircle, PencilSimple } from "@phosphor-icons/react";
 import { useAuth } from "@/context/AuthContext";
-import { formatPhoneToE164 } from "@/lib/rimbra";
+import { formatPhoneToE164 } from "@/lib/phone";
 import { OtpInput } from "@/components/ui/OtpInput";
 
 interface PhoneVerificationModalProps {
@@ -202,7 +202,7 @@ export function PhoneVerificationModal({
               Update Phone Number
             </h3>
             <p className="text-xs text-stone-500 text-center mb-5">
-              Enter the correct WhatsApp phone number below. We&apos;ll update your profile and send a fresh 6-digit code.
+              Enter the correct WhatsApp phone number below. We&apos;ll send a fresh 6-digit code and update your profile once you confirm it.
             </p>
 
             {error && (

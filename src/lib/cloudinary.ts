@@ -41,23 +41,16 @@ export async function uploadImageToCloudinary(
         publicId: response.public_id,
       };
     } catch (err: any) {
-      console.error("Cloudinary upload failed, falling back to local handler:", err);
+      console.error("Cloudinary upload failed, error:", err);
       return {
         success: false,
-        url: fileBase64OrUrl,
-        error: err?.message || "Cloudinary upload error",
+        url: "",
+        error: "Photo upload failed. Please try again.",
       };
     }
   }
 
-  // Graceful fallback when user is still setting up their credentials
-  // Returns clean image reference or provided base64
-  return {
-    success: true,
-    url: fileBase64OrUrl.startsWith("data:")
-      ? fileBase64OrUrl // Keep base64 or fallback
-      : fileBase64OrUrl,
-  };
+  return { success: false, url: "", error: "Photo uploads are not configured." };
 }
 
 export default cloudinary;

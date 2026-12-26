@@ -57,21 +57,6 @@ export default function SecuritySettingsPage() {
         setBvnVerified(syncedUser.isBvnVerified === true);
         setVerifiedName(syncedUser.name || "");
         setVerifiedDob(syncedUser.dateOfBirth || "");
-      } else {
-        // Fallback direct admin-backed fetch if context refresh didn't return row
-        const res = await fetch(
-          `/api/profile/update?userId=${encodeURIComponent(user.id)}&t=${Date.now()}`,
-          { cache: "no-store" }
-        );
-        if (res.ok) {
-          const data = await res.json();
-          if (data.success && data.profile) {
-            setNinVerified(data.profile.is_nin_verified === true);
-            setBvnVerified(data.profile.is_bvn_verified === true);
-            setVerifiedName(data.profile.full_name || "");
-            setVerifiedDob(data.profile.date_of_birth || "");
-          }
-        }
       }
     } catch {
       // keep fallback state
@@ -100,8 +85,8 @@ export default function SecuritySettingsPage() {
       setPasswordError("Please enter your current account password.");
       return;
     }
-    if (newPassword.length < 6) {
-      setPasswordError("New password must be at least 6 characters.");
+    if (newPassword.length < 8) {
+      setPasswordError("New password must be at least 8 characters.");
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -113,6 +98,12 @@ export default function SecuritySettingsPage() {
 
     try {
       const client = createClient();
+      const { error: currentError } = await client.auth.signInWithPassword({
+        email: user?.email || "",
+        password: currentPassword,
+      });
+      if (currentError) throw new Error("Your current password is incorrect.");
+
       const { error } = await client.auth.updateUser({
         password: newPassword,
       });

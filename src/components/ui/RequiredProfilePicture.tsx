@@ -61,11 +61,13 @@ export function RequiredProfilePicture({ onComplete }: RequiredProfilePicturePro
     setIsUploading(true);
     try {
       if (user?.id) {
-        await fetch("/api/profile/update", {
+        const res = await fetch("/api/profile/update", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userId: user.id, avatar: avatarPreview }),
+          body: JSON.stringify({ avatar: avatarPreview }),
         });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || "Failed to save profile photo.");
       }
       updateProfile({ avatar: avatarPreview });
       onComplete();

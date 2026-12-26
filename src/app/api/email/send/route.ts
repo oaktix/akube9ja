@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/apiAuth";
 import { sendEmail, isDelivrieConfigured } from "@/lib/delivrie";
 
 export async function POST(req: Request) {
   try {
-    const { to, subject, html, text, from, tags } = await req.json();
+    const auth = await requireAdmin();
+    if (auth.response) return auth.response;
+
+    const { to, subject, html, text, tags } = await req.json();
 
     if (!to || !subject) {
       return NextResponse.json(
@@ -17,7 +21,6 @@ export async function POST(req: Request) {
       subject,
       html,
       text,
-      from,
       tags,
     });
 

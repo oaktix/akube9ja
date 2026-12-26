@@ -19,12 +19,12 @@ import {
   Check,
   X
 } from "@phosphor-icons/react";
-import { Listing } from "@/lib/types";
+import { Listing, Offer } from "@/lib/types";
 import { formatNaira } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import {
-  getLiveListings,
+  getLiveOfferById,
   getLiveListingById,
   getLiveWallet,
   createLiveEscrowPayment,
@@ -35,9 +35,12 @@ import {
 function CheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const itemId = searchParams?.get("item") || "";
-  const { user, role, switchRole } = useAuth();
-  const { clearCart } = useCart();
+  const { user, role } = useAuth();
+  const { clearCart, cartItem, isHydrated } = useCart();
+
+  // Kept once chosen, because paying empties the bag while this page is still in use
+  const [itemId, setItemId] = useState(searchParams?.get("item") || "");
+  const [handoverAddress, setHandoverAddress] = useState<Offer["sellerAddress"]>();
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [wallet, setWallet] = useState<WalletData | null>(null);
@@ -52,6 +55,8 @@ function CheckoutContent() {
   const [confirmedOtp, setConfirmedOtp] = useState<string | null>(null);
   const [isSatisfactionConfirmed, setIsSatisfactionConfirmed] = useState(false);
   const [isGeneratingOtp, setIsGeneratingOtp] = useState(false);
+  const [inspection, setInspection] = useState({ inspected: false, tested: false, matches: false });
+  const inspectionDone = Object.values(inspection).every(Boolean);
 
   // Fund Wallet Modal State
   const [showFundModal, setShowFundModal] = useState(false);
@@ -60,10 +65,15 @@ function CheckoutContent() {
   const [isCopied, setIsCopied] = useState(false);
 
   useEffect(() => {
+    if (cartItem) setItemId((prev) => prev || cartItem.listingId);
+  }, [cartItem]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
     async function loadData() {
       setIsLoading(true);
       try {
-        const itemPromise = itemId ? getLiveListingById(itemId) : getLiveListings().then(all => all?.[0] || null);
+        const itemPromise = itemId ? getLiveListingById(itemId) : Promise.resolve(null);
         const walletPromise = user?.id ? getLiveWallet(user.id) : Promise.resolve(null);
 
         const [itemData, walletData] = await Promise.all([itemPromise, walletPromise]);
@@ -76,7 +86,7 @@ function CheckoutContent() {
       }
     }
     loadData();
-  }, [itemId, user?.id]);
+  }, [itemId, user?.id, isHydrated]);
 
   useEffect(() => {
     if (paymentStep === "confirmed") {
@@ -103,17 +113,11 @@ function CheckoutContent() {
 
           <div className="pt-2 space-y-3">
             <Link
-              href="/login?redirect=/checkout"
+              href={`/login?redirect=${encodeURIComponent(itemId ? `/checkout?item=${itemId}` : "/checkout")}`}
               className="w-full inline-block rounded-full bg-brand-600 py-3.5 text-[15px] font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all"
             >
               Sign In to Your Account
             </Link>
-            <button
-              onClick={() => switchRole("verified_user")}
-              className="w-full rounded-full border border-[#d2d2d7] bg-white py-3 text-[14px] font-medium text-[#1d1d1f] hover:border-stone-400 active:scale-[0.95] transition-all"
-            >
-              Quick Test: Sign In as Verified Buyer
-            </button>
           </div>
         </div>
       </div>
@@ -222,6 +226,7 @@ function CheckoutContent() {
       }
 
       setConfirmedOfferId(res.offerId || null);
+      if (res.offerId) setHandoverAddress((await getLiveOfferById(res.offerId))?.sellerAddress);
       setPaymentStep("satisfaction");
       clearCart();
 
@@ -247,13 +252,12 @@ function CheckoutContent() {
         body: JSON.stringify({
           id: confirmedOfferId,
           status: "in_collection",
-          userId: user.id,
           generateOtp: true,
         }),
       });
       const data = await res.json();
-      if (res.ok && data.success && data.otp_code) {
-        setConfirmedOtp(data.otp_code);
+      if (res.ok && data.success && data.offer?.otp_code) {
+        setConfirmedOtp(data.offer.otp_code);
         setIsSatisfactionConfirmed(true);
         setPaymentStep("otp_ready");
       } else {
@@ -496,13 +500,13 @@ function CheckoutContent() {
 
                   <div className="bg-white rounded-[14px] border border-amber-200/80 p-4 space-y-1">
                     <div className="text-sm font-semibold text-[#1d1d1f]">
-                      {listing.seller.address?.houseNumber || "Block 4, Flat B"}
+                      {handoverAddress?.houseNumber || "The seller has not added a house number yet."}
                     </div>
                     <div className="text-xs text-stone-600">
-                      {listing.seller.address?.landmark ? `Landmark: ${listing.seller.address.landmark}` : "Behind Slot Tech Hub"}
+                      {handoverAddress?.landmark ? `Landmark: ${handoverAddress.landmark}` : "Ask the seller for a landmark in the order chat."}
                     </div>
                     <div className="text-xs font-medium text-stone-800">
-                      {listing.seller.location}, {listing.seller.state}
+                      {[handoverAddress?.area, handoverAddress?.city, handoverAddress?.state].filter(Boolean).join(", ") || listing.seller.location}
                     </div>
                   </div>
 
@@ -522,6 +526,8 @@ function CheckoutContent() {
                       <input
                         type="checkbox"
                         id="item-inspected"
+                        checked={inspection.inspected}
+                        onChange={(e) => setInspection((p) => ({ ...p, inspected: e.target.checked }))}
                         className="rounded border-brand-700 text-brand-700 focus:ring-brand-500"
                       />
                       <label htmlFor="item-inspected" className="text-sm text-stone-700">
@@ -532,6 +538,8 @@ function CheckoutContent() {
                       <input
                         type="checkbox"
                         id="item-tested"
+                        checked={inspection.tested}
+                        onChange={(e) => setInspection((p) => ({ ...p, tested: e.target.checked }))}
                         className="rounded border-brand-700 text-brand-700 focus:ring-brand-500"
                       />
                       <label htmlFor="item-tested" className="text-sm text-stone-700">
@@ -542,6 +550,8 @@ function CheckoutContent() {
                       <input
                         type="checkbox"
                         id="item-satisfactory"
+                        checked={inspection.matches}
+                        onChange={(e) => setInspection((p) => ({ ...p, matches: e.target.checked }))}
                         className="rounded border-brand-700 text-brand-700 focus:ring-brand-500"
                       />
                       <label htmlFor="item-satisfactory" className="text-sm text-stone-700">
@@ -550,12 +560,14 @@ function CheckoutContent() {
                     </div>
                   </div>
                   <p className="text-[11px] text-stone-500 text-center">
-                    All checks must be completed before OTP is issued to the seller.
+                    All checks must be completed before your OTP is issued.
                   </p>
+
+                  {pinError && <p className="text-xs text-rose-700 font-medium text-center">{pinError}</p>}
 
                   <button
                     onClick={handleConfirmSatisfaction}
-                    disabled={isGeneratingOtp}
+                    disabled={isGeneratingOtp || !inspectionDone}
                     className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-600 py-3.5 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-40 transition-all active:scale-[0.95]"
                   >
                     {isGeneratingOtp ? (

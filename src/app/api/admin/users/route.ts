@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/apiAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireAdmin();
+    if (auth.response) return auth.response;
+
     const supabase = createAdminClient();
     const { searchParams } = new URL(request.url);
     const role = searchParams.get("role");
@@ -18,7 +22,7 @@ export async function GET(request: NextRequest) {
         email,
         full_name,
         role,
-        phone,
+        phone_number,
         is_nin_verified,
         is_bvn_verified,
         avatar_url,
@@ -28,7 +32,7 @@ export async function GET(request: NextRequest) {
           escrow_locked_kobo,
           lifetime_settled_kobo
         )
-      `)
+      `, { count: "exact" })
       .order("created_at", { ascending: false })
       .range(offset, offset + limit - 1);
 
@@ -37,7 +41,9 @@ export async function GET(request: NextRequest) {
     }
 
     if (search) {
-      query = query.ilike("full_name", `%${search}%`).or(`email.ilike.%${search}%,full_name.ilike.%${search}%`);
+      // Strip characters that have meaning in PostgREST filters
+      const term = search.replace(/[%,()"\\]/g, " ").trim();
+      if (term) query = query.or(`email.ilike.%${term}%,full_name.ilike.%${term}%`);
     }
 
     const { data, error, count } = await query;
@@ -45,13 +51,13 @@ export async function GET(request: NextRequest) {
     if (error) throw error;
 
     const users = (data || []).map((p: any) => {
-      const wallet = p.wallets?.[0] || {};
+      const wallet = (Array.isArray(p.wallets) ? p.wallets[0] : p.wallets) || {};
       return {
         id: p.id,
         email: p.email,
         name: p.full_name || "Unknown",
         role: p.role,
-        phone: p.phone,
+        phone: p.phone_number,
         isNinVerified: p.is_nin_verified,
         isBvnVerified: p.is_bvn_verified,
         avatar: p.avatar_url,

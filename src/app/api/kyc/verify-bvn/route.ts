@@ -1,57 +1,46 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { verifyBvnBasicIgree, namesMatch, isZeehConfigured } from "@/lib/zeeh";
+import { requireActiveUser } from "@/lib/apiAuth";
+import { keyedHash } from "@/lib/secureTokens";
+import { verifyBvnBasicIgree, namesMatch } from "@/lib/zeeh";
 
+/** POST { bvn } - checks the BVN against the user's NIN-verified name and saves the result. */
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { bvn, name, dateOfBirth: submittedDob } = body;
-    const userId = body.userId;
+    const auth = await requireActiveUser();
+    if (auth.response) return auth.response;
+    const userId = auth.user.id;
 
-    if (!bvn || typeof bvn !== "string") {
+    const bvn = String((await request.json()).bvn ?? "").trim();
+    if (!/^\d{11}$/.test(bvn)) {
+      return NextResponse.json({ success: false, error: "BVN must be exactly 11 digits." }, { status: 400 });
+    }
+
+    const supabase = createAdminClient();
+    const { data: profile, error: profileErr } = await supabase
+      .from("profiles")
+      .select("full_name, date_of_birth, is_nin_verified, is_bvn_verified")
+      .eq("id", userId)
+      .maybeSingle();
+    if (profileErr) throw profileErr;
+
+    if (profile?.is_bvn_verified) return NextResponse.json({ success: true, verified: true });
+    if (!profile?.is_nin_verified || !profile.date_of_birth) {
       return NextResponse.json(
-        { success: false, error: "BVN is required." },
+        { success: false, error: "Please verify your NIN before your BVN.", code: "NIN_REQUIRED" },
         { status: 400 }
       );
     }
 
-    if (!name || typeof name !== "string") {
-      return NextResponse.json(
-        { success: false, error: "Full name is required for identity matching." },
-        { status: 400 }
-      );
-    }
+    const taken = () =>
+      NextResponse.json({ success: false, error: "This BVN is already linked to another account." }, { status: 409 });
+    const bvnHash = keyedHash("bvn", bvn);
+    const { data: other, error: otherErr } = await supabase
+      .from("profiles").select("id").eq("bvn", bvnHash).neq("id", userId).limit(1);
+    if (otherErr) throw otherErr;
+    if (other?.length) return taken();
 
-    // Validate BVN format: exactly 11 digits
-    if (!/^\d{11}$/.test(bvn.trim())) {
-      return NextResponse.json(
-        { success: false, error: "BVN must be exactly 11 digits." },
-        { status: 400 }
-      );
-    }
-
-    // Resolve date of birth: use submitted value, or fetch from profile (set during NIN verification)
-    let dateOfBirth = submittedDob ? submittedDob.trim() : "";
-    if (!dateOfBirth && userId) {
-      const supabase = createAdminClient();
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("date_of_birth")
-        .eq("id", userId)
-        .maybeSingle();
-      dateOfBirth = profile?.date_of_birth || "";
-    }
-
-    if (!dateOfBirth) {
-      return NextResponse.json(
-        { success: false, error: "Date of birth is required for BVN verification. Please verify your NIN first." },
-        { status: 400 }
-      );
-    }
-
-    // Use BVN Basic IGREE (with DOB) for stricter identity matching
-    const result = await verifyBvnBasicIgree(bvn.trim(), dateOfBirth);
-
+    const result = await verifyBvnBasicIgree(bvn, profile.date_of_birth);
     if (!result.success || !result.verified || !result.data) {
       return NextResponse.json(
         { success: false, error: result.error || "BVN verification failed." },
@@ -59,44 +48,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const data = result.data as any;
-
-    // Match submitted name against Zeeh-returned name parts (any order allowed)
-    const nameMatches = namesMatch(
-      name.trim(),
-      data.firstName,
-      data.lastName,
-      data.middleName,
-    );
-
-    if (!nameMatches) {
+    const d = result.data as any;
+    if (!result.mocked && !namesMatch(profile.full_name, d.firstName, d.lastName, d.middleName)) {
       return NextResponse.json(
-        {
-          success: false,
-          error:
-            "The name on your BVN record does not match the name you provided. Please ensure your full name matches your BVN record exactly.",
-        },
+        { success: false, error: "The name on this BVN does not match your verified name." },
         { status: 400 }
       );
     }
 
-    return NextResponse.json({
-      success: true,
-      verified: true,
-      mocked: isZeehConfigured() ? false : true,
-      data: {
-        firstName: data.firstName,
-        lastName: data.lastName,
-        middleName: data.middleName,
-        dateOfBirth: data.dateOfBirth,
-        phoneNumber: data.phoneNumber || data.phoneNumber1,
-      },
-    });
-  } catch (err: any) {
+    const { error } = await supabase
+      .from("profiles")
+      .update({ is_bvn_verified: true, bvn: bvnHash, updated_at: new Date().toISOString() })
+      .eq("id", userId);
+    if (error?.code === "23505") return taken();
+    if (error) throw error;
+
+    return NextResponse.json({ success: true, verified: true, mocked: result.mocked || undefined });
+  } catch (err) {
     console.error("POST /api/kyc/verify-bvn error:", err);
-    return NextResponse.json(
-      { success: false, error: err?.message || "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, error: "Something went wrong. Please try again." }, { status: 500 });
   }
 }

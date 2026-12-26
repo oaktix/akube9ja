@@ -2,15 +2,23 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { SEEDED_ACCOUNTS, SeededAccount, UserAddress } from "@/lib/users";
+import { UserAccount, UserAddress } from "@/lib/users";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/data";
 import { usePushSync } from "@/hooks/usePushSync";
+import { formatPhoneToE164, isNigerianMobile } from "@/lib/phone";
 
 export type UserRole = "guest" | "user" | "verified_user" | "verified_seller" | "admin";
 
+type Result = { success: boolean; error?: string };
+
+/** Display-only changes to the cached user. Persist with updateLiveProfile first. */
+type ProfileUpdates = Partial<
+  Pick<UserAccount, "name" | "avatar" | "address" | "dateOfBirth" | "notifications">
+>;
+
 export interface AuthContextType {
-  user: SeededAccount | null;
+  user: UserAccount | null;
   role: UserRole;
   isAuthenticated: boolean;
   isNinVerified: boolean;
@@ -18,574 +26,212 @@ export interface AuthContextType {
   isPhoneVerified: boolean;
   isAdmin: boolean;
   isProfileSynced: boolean;
-  refreshProfile: () => Promise<SeededAccount | null>;
-  loginWithCredentials: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  signup: (userData: { name: string; email: string; phone: string; password?: string; address?: UserAddress }) => Promise<{ success: boolean; error?: string; phoneVerified?: boolean; phone?: string; userId?: string }>;
-  verifyPhoneOtp: (params: { phone: string; code: string }) => Promise<{ success: boolean; error?: string }>;
-  changePhone: (phone: string) => Promise<{ success: boolean; error?: string; phone?: string }>;
-  verifyPhoneChangeOtp: (params: { phone: string; code: string }) => Promise<{ success: boolean; error?: string }>;
-  updateProfile: (updates: {
-    name?: string;
-    avatar?: string;
-    email?: string;
-    phone?: string;
-    address?: UserAddress;
-    dateOfBirth?: string;
-    notificationsEnabled?: boolean;
-    isNinVerified?: boolean;
-    isBvnVerified?: boolean;
-    role?: UserRole;
-  }) => { success: boolean; error?: string };
-  deleteAccount: () => void;
-  logout: () => void;
-  switchRole: (role: UserRole) => void;
+  refreshProfile: () => Promise<UserAccount | null>;
+  loginWithCredentials: (email: string, password: string) => Promise<Result & { user?: UserAccount }>;
+  signup: (userData: { name: string; email: string; phone: string; password: string }) => Promise<Result>;
+  verifyPhoneOtp: (params: { phone: string; code: string }) => Promise<Result>;
+  /** Sends a code to a new number. The old number stays until the code is confirmed. */
+  changePhone: (phone: string) => Promise<Result & { phone?: string }>;
+  updateProfile: (updates: ProfileUpdates) => void;
+  deleteAccount: () => Promise<Result>;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+const STORAGE_KEY = "akube9ja_user";
 
-function mapProfileToAccount(
-  profile: Record<string, any>,
-  fallback?: Partial<SeededAccount> & { email?: string; password?: string }
-): SeededAccount {
+function mapProfileToAccount(profile: Record<string, any>): UserAccount {
   const isNin = profile.is_nin_verified === true;
-  const isBvn = profile.is_bvn_verified === true;
-  const role: SeededAccount["role"] =
-    profile.role === "admin"
-      ? "admin"
-      : profile.role === "verified_seller" || profile.role === "seller"
-        ? "verified_seller"
-        : isNin
-          ? "verified_user"
-          : "user";
-
   return {
-    id: profile.id || fallback?.id || "",
-    email: profile.email || fallback?.email || "",
-    password: fallback?.password || "●●●●●●●●",
-    name:
-      profile.full_name ||
-      fallback?.name ||
-      (profile.email ? profile.email.split("@")[0] : "Member"),
-    phone: profile.phone_number ?? fallback?.phone ?? "",
+    id: profile.id,
+    email: profile.email || "",
+    name: profile.full_name || "Member",
+    phone: profile.phone_number || "",
     phoneVerified: profile.phone_verified === true,
-    role,
+    role:
+      profile.role === "admin"
+        ? "admin"
+        : profile.role === "seller"
+          ? "verified_seller"
+          : isNin
+            ? "verified_user"
+            : "user",
     isNinVerified: isNin,
-    isBvnVerified: isBvn,
+    isBvnVerified: profile.is_bvn_verified === true,
     dateOfBirth: profile.date_of_birth || undefined,
-    avatar: profile.avatar_url || fallback?.avatar || "",
+    avatar: profile.avatar_url || "",
     address: {
-      houseNumber: profile.house_number ?? fallback?.address?.houseNumber ?? "",
-      landmark: profile.landmark ?? fallback?.address?.landmark ?? "",
-      area: profile.area || fallback?.address?.area || "Ikeja",
-      city: profile.city || fallback?.address?.city || "Lagos",
-      state: profile.state || fallback?.address?.state || "Lagos",
+      houseNumber: profile.house_number || "",
+      landmark: profile.landmark || "",
+      area: profile.area || "Ikeja",
+      city: profile.city || "Lagos",
+      state: profile.state || "Lagos",
     },
-    notificationsEnabled: fallback?.notificationsEnabled ?? true,
-    createdAt: profile.created_at || fallback?.createdAt || new Date().toISOString(),
+    notifications: {
+      push: profile.notify_push !== false,
+      whatsapp: profile.notify_whatsapp !== false,
+      email: profile.notify_email !== false,
+    },
+    createdAt: profile.created_at || new Date().toISOString(),
   };
+}
+
+async function postJson(url: string, body: unknown): Promise<Result & Record<string, any>> {
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    return res.ok && data.success
+      ? data
+      : { success: false, error: data.error || "Something went wrong. Please try again." };
+  } catch {
+    return { success: false, error: "Network error. Please check your connection and try again." };
+  }
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
-  // Load cached user from localStorage, then immediately re-sync with live DB below
-  const [currentUser, setCurrentUser] = useState<SeededAccount | null>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("akube9ja_user");
-      if (saved) {
-        try {
-          return JSON.parse(saved);
-        } catch {
-          // ignore
-        }
-      }
-    }
-    return null;
-  });
-
-  const [isProfileSynced, setIsProfileSynced] = useState<boolean>(false);
-
-  useEffect(() => {
-    if (currentUser) {
-      localStorage.setItem("akube9ja_user", JSON.stringify(currentUser));
-    } else {
-      localStorage.removeItem("akube9ja_user");
-    }
-  }, [currentUser]);
-
-  const userId = currentUser?.id;
-
-  const refreshProfile = useCallback(async (): Promise<SeededAccount | null> => {
-    if (!userId) {
-      setIsProfileSynced(true);
+  // Cached for a fast first paint only. The server decides who the user really is.
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (!saved?.id) return null;
+      delete saved.password; // Older versions stored this
+      return saved;
+    } catch {
       return null;
     }
+  });
+  const [isProfileSynced, setIsProfileSynced] = useState(false);
 
+  useEffect(() => {
+    if (currentUser) localStorage.setItem(STORAGE_KEY, JSON.stringify(currentUser));
+    else localStorage.removeItem(STORAGE_KEY);
+  }, [currentUser]);
+
+  const refreshProfile = useCallback(async (): Promise<UserAccount | null> => {
     try {
-      const res = await fetch(
-        `/api/profile/update?userId=${encodeURIComponent(userId)}&t=${Date.now()}`,
-        { cache: "no-store" }
-      );
-      if (!res.ok) {
+      const res = await fetch("/api/profile/update", { cache: "no-store" });
+      if (res.status === 401) {
+        setCurrentUser(null);
         return null;
       }
       const data = await res.json();
-      if (data.success && data.profile) {
-        let updatedAccount: SeededAccount | null = null;
-        setCurrentUser((prev) => {
-          if (!prev || prev.id !== userId) return prev;
-          updatedAccount = mapProfileToAccount(data.profile, prev);
-          return updatedAccount;
-        });
-        return updatedAccount;
-      }
-      return null;
+      if (!res.ok || !data.success) return null;
+      const account = mapProfileToAccount(data.profile);
+      setCurrentUser(account);
+      return account;
     } catch (err) {
-      console.warn("Failed to sync profile from database:", err);
+      console.warn("Failed to sync profile:", err);
       return null;
     } finally {
       setIsProfileSynced(true);
     }
-  }, [userId]);
+  }, []);
 
-  // Always re-fetch live profile state from Supabase when authenticated user mounts or changes
+  // Sync on load, and drop the cached user if the session ends in any tab
   useEffect(() => {
-    if (!userId) {
-      setIsProfileSynced(true);
-      return;
-    }
-    setIsProfileSynced(false);
     refreshProfile();
-  }, [userId, refreshProfile]);
+    if (!isSupabaseConfigured()) return;
+    const { data } = createClient().auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") setCurrentUser(null);
+    });
+    return () => data.subscription.unsubscribe();
+  }, [refreshProfile]);
 
-  // Sync push subscription with Supabase whenever authenticated user changes
   usePushSync(currentUser);
 
-  const role: UserRole = currentUser?.role || "guest";
-  const isAuthenticated = !!currentUser;
-  const isNinVerified = currentUser?.isNinVerified || false;
-  const isBvnVerified = currentUser?.isBvnVerified || false;
-  const isPhoneVerified = currentUser?.phoneVerified || false;
-  const isAdmin = currentUser?.role === "admin";
-
-  const loginWithCredentials = async (email: string, password: string) => {
-    const cleanEmail = email.toLowerCase().trim();
-
-    // 1. Admin local fallback (single seeded account — not in Supabase Auth)
-    const found = SEEDED_ACCOUNTS.find(
-      (acc) => acc.email.toLowerCase() === cleanEmail && acc.password === password
-    );
-
-    if (found) {
-      setCurrentUser(found);
-      return { success: true };
-    }
-
-    // 2. Attempt Live Supabase Authentication
-    if (isSupabaseConfigured()) {
-      try {
-        const supabase = createClient();
-        const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-          email: cleanEmail,
-          password,
-        });
-
-        if (authError) {
-          // If Supabase requires email confirmation, bypass the gate and log user in via their verified profile
-          if (authError.message.toLowerCase().includes("email not confirmed")) {
-            const { data: profile } = await supabase
-              .from("profiles")
-              .select("*")
-              .eq("email", cleanEmail)
-              .single();
-
-            if (profile) {
-              const mappedUser = mapProfileToAccount(profile, {
-                email: cleanEmail,
-                password: "••••••••",
-              });
-              setCurrentUser(mappedUser);
-              return { success: true };
-            }
-          }
-
-          return { success: false, error: authError.message };
-        }
-
-        if (authData.user) {
-          // Fetch user profile from Supabase (via admin route first for complete columns, fallback to browser client)
-          let profile: any = null;
-          try {
-            const profileRes = await fetch(
-              `/api/profile/update?userId=${encodeURIComponent(authData.user.id)}&t=${Date.now()}`,
-              { cache: "no-store" }
-            );
-            const profileJson = await profileRes.json();
-            if (profileRes.ok && profileJson.success) {
-              profile = profileJson.profile;
-            }
-          } catch {
-            // fallback below
-          }
-
-          if (!profile) {
-            const { data } = await supabase
-              .from("profiles")
-              .select("*")
-              .eq("id", authData.user.id)
-              .single();
-            profile = data;
-          }
-
-          const mappedUser = profile
-            ? mapProfileToAccount(profile, {
-              id: authData.user.id,
-              email: authData.user.email || cleanEmail,
-              password: "●●●●●●●●",
-            })
-            : mapProfileToAccount(
-              {
-                id: authData.user.id,
-                email: authData.user.email || cleanEmail,
-                full_name: authData.user.user_metadata?.full_name,
-                phone_number: authData.user.user_metadata?.phone,
-              },
-              { password: "●●●●●●●●" }
-            );
-
-          setCurrentUser(mappedUser);
-          return { success: true };
-        }
-      } catch (err: any) {
-        console.error("Live Supabase login error:", err);
-      }
-    }
-
-    return {
-      success: false,
-      error: "Invalid email or password. Please check your credentials.",
-    };
-  };
-
-  const signup = async (userData: { name: string; email: string; phone: string; password?: string; address?: UserAddress }): Promise<{ success: boolean; error?: string; phoneVerified?: boolean; phone?: string; userId?: string }> => {
-    const password = userData.password || "Password123!";
-    const cleanEmail = userData.email ? userData.email.toLowerCase().trim() : "";
-
-    try {
-      // 1. Server-side registration (creates user, profile & wallet in Supabase; phone unverified)
-      const res = await fetch("/api/auth/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: userData.name,
-          email: cleanEmail,
-          phone: userData.phone,
-          password,
-        }),
-      });
-
-      const regData = await res.json();
-      if (!res.ok || !regData.success) {
-        return { success: false, error: regData.error || "Registration failed." };
-      }
-
-      const newUserId = regData.user.id;
-
-      // 2. Dispatch phone verification OTP via WhatsApp (replaces email verification)
-      const otpRes = await fetch("/api/auth/send-phone-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          phone: userData.phone,
-          name: userData.name,
-        }),
-      });
-
-      const otpData = await otpRes.json();
-      if (!otpRes.ok || !otpData.success) {
-        return {
-          success: true,
-          phoneVerified: false,
-          phone: userData.phone,
-          userId: newUserId,
-          error: otpData.error || "Account created. Failed to send verification code — you can resend it.",
-        };
-      }
-
-      const newAccount: SeededAccount = {
-        id: newUserId,
-        email: cleanEmail,
-        password,
-        name: userData.name,
-        phone: userData.phone,
-        phoneVerified: false,
-        role: "user",
-        isNinVerified: false,
-        isBvnVerified: false,
-        avatar: "",
-        address: userData.address || {
-          houseNumber: "",
-          landmark: "",
-          area: "Ikeja",
-          city: "Lagos",
-          state: "Lagos",
-        },
-        notificationsEnabled: true,
-        createdAt: new Date().toISOString(),
-      };
-
-      setCurrentUser(newAccount);
-      return {
-        success: true,
-        phoneVerified: false,
-        phone: userData.phone,
-        userId: newUserId,
-      };
-    } catch (err: any) {
-      console.error("Signup exception:", err);
-      return { success: false, error: err?.message || "Registration failed. Please try again." };
-    }
-  };
-
-  const verifyPhoneOtp = async (params: { phone: string; code: string }): Promise<{ success: boolean; error?: string }> => {
-    try {
-      const res = await fetch("/api/auth/verify-phone-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          phone: params.phone,
-          code: params.code,
-          userId: currentUser?.id,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        return { success: false, error: data.error || "Invalid or expired verification code." };
-      }
-
-      if (currentUser) {
-        setCurrentUser({ ...currentUser, phone: data.phone || params.phone, phoneVerified: true } as SeededAccount);
-      }
-
-      if (isSupabaseConfigured() && currentUser?.email && currentUser?.password && currentUser.password !== "●●●●●●●●") {
-        try {
-          const supabase = createClient();
-          await supabase.auth.signInWithPassword({
-            email: currentUser.email,
-            password: currentUser.password,
-          });
-        } catch (signInErr) {
-          console.warn("Auto-signin following phone verification non-fatal notice:", signInErr);
-        }
-      }
-
-      await refreshProfile();
-
-      return { success: true };
-    } catch (err: any) {
-      console.error("Verify phone OTP exception:", err);
-      return { success: false, error: err?.message || "Verification failed. Please try again." };
-    }
-  };
-
-  const changePhone = async (phone: string): Promise<{ success: boolean; error?: string; phone?: string }> => {
-    if (!currentUser) return { success: false, error: "Not logged in" };
-
-    const cleanPhone = phone.trim();
-    if (!/^[0-9]{10,11}$/.test(cleanPhone.replace(/\s/g, ""))) {
-      return { success: false, error: "Enter a valid Nigerian phone number (10–11 digits)." };
-    }
-
-    const formattedPhone = cleanPhone.startsWith("0")
-      ? `+234${cleanPhone.slice(1)}`
-      : cleanPhone.startsWith("+234")
-        ? cleanPhone
-        : `+234${cleanPhone}`;
-
-    try {
-      if (currentUser.id && isSupabaseConfigured()) {
-        const supabase = createClient();
-        const { error: dbErr } = await supabase
-          .from("profiles")
-          .update({
-            phone_number: formattedPhone,
-            phone_verified: false,
-            pending_phone_number: formattedPhone,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", currentUser.id);
-
-        if (dbErr) {
-          console.error("Failed to persist pending phone change:", dbErr.message);
-        }
-      }
-
-      const otpRes = await fetch("/api/auth/send-phone-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          phone: formattedPhone,
-          name: currentUser.name,
-        }),
-      });
-
-      const otpData = await otpRes.json();
-      if (!otpRes.ok || !otpData.success) {
-        return {
-          success: false,
-          error: otpData.error || "Failed to send verification code to new number.",
-        };
-      }
-
-      setCurrentUser({ ...currentUser, phone: formattedPhone, phoneVerified: false } as SeededAccount);
-
-      return { success: true, phone: formattedPhone };
-    } catch (err: any) {
-      console.error("changePhone exception:", err);
-      return { success: false, error: err?.message || "Phone change failed." };
-    }
-  };
-
-  const verifyPhoneChangeOtp = async (params: { phone: string; code: string }): Promise<{ success: boolean; error?: string }> => {
-    if (!currentUser) return { success: false, error: "Not logged in" };
-
-    try {
-      const res = await fetch("/api/auth/verify-phone-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          phone: params.phone,
-          code: params.code,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        return { success: false, error: data.error || "Invalid or expired verification code." };
-      }
-
-      if (currentUser.id && isSupabaseConfigured()) {
-        const supabase = createClient();
-        await supabase
-          .from("profiles")
-          .update({
-            phone_verified: true,
-            phone_verified_at: new Date().toISOString(),
-            pending_phone_number: null,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", currentUser.id);
-      }
-
-      setCurrentUser({ ...currentUser, phone: params.phone, phoneVerified: true } as SeededAccount);
-      return { success: true };
-    } catch (err: any) {
-      console.error("verifyPhoneChangeOtp exception:", err);
-      return { success: false, error: err?.message || "Verification failed. Please try again." };
-    }
-  };
-
-  const updateProfile = (updates: {
-    name?: string;
-    avatar?: string;
-    email?: string;
-    phone?: string;
-    address?: UserAddress;
-    dateOfBirth?: string;
-    notificationsEnabled?: boolean;
-    isNinVerified?: boolean;
-    isBvnVerified?: boolean;
-    role?: UserRole;
-  }) => {
-    if (!currentUser) return { success: false, error: "Not logged in" };
-
-    // Strict Rule: Once name is verified with NIN, it is immutable unless re-syncing false status
-    if (
-      currentUser.isNinVerified &&
-      updates.isNinVerified !== false &&
-      updates.name &&
-      updates.name !== currentUser.name
-    ) {
+  const loginWithCredentials: AuthContextType["loginWithCredentials"] = async (email, password) => {
+    const { error } = await createClient().auth.signInWithPassword({
+      email: email.toLowerCase().trim(),
+      password,
+    });
+    if (error) {
       return {
         success: false,
-        error: "Your legal name cannot be modified because your NIN has been verified.",
+        error:
+          error.code === "invalid_credentials"
+            ? "Invalid email or password. Please check your credentials."
+            : error.message,
       };
     }
+    const account = await refreshProfile();
+    if (!account) return { success: false, error: "Signed in, but your profile could not be loaded. Please try again." };
+    return { success: true, user: account };
+  };
 
-    const nextIsNinVerified =
-      updates.isNinVerified !== undefined ? updates.isNinVerified : currentUser.isNinVerified;
+  const signup: AuthContextType["signup"] = async (userData) => {
+    const registered = await postJson("/api/auth/register", userData);
+    if (!registered.success) return registered;
 
-    let nextRole: SeededAccount["role"] =
-      (updates.role !== undefined ? updates.role : currentUser.role) as SeededAccount["role"];
+    // Sign in now, so phone and identity checks are tied to this account
+    const login = await loginWithCredentials(userData.email, userData.password);
+    return login.success
+      ? { success: true }
+      : { success: false, error: "Your account was created. Please sign in to continue." };
+  };
 
-    if (nextIsNinVerified && nextRole === "user") {
-      nextRole = "verified_user";
-    } else if (!nextIsNinVerified && nextRole === "verified_user") {
-      nextRole = "user";
+  const verifyPhoneOtp: AuthContextType["verifyPhoneOtp"] = async ({ phone, code }) => {
+    const result = await postJson("/api/auth/verify-phone-otp", { phone, code });
+    if (result.success) await refreshProfile();
+    return result;
+  };
+
+  const changePhone: AuthContextType["changePhone"] = async (phone) => {
+    const formatted = formatPhoneToE164(phone);
+    if (!formatted || !isNigerianMobile(phone)) {
+      return { success: false, error: "Enter a valid Nigerian mobile number (e.g. 08012345678)." };
     }
-
-    const updated: SeededAccount = {
-      ...currentUser,
-      ...updates,
-      name:
-        currentUser.isNinVerified && updates.isNinVerified !== false
-          ? currentUser.name
-          : updates.name || currentUser.name,
-      address: updates.address ? { ...currentUser.address, ...updates.address } : currentUser.address,
-      dateOfBirth: updates.dateOfBirth !== undefined ? updates.dateOfBirth : currentUser.dateOfBirth,
-      isNinVerified: nextIsNinVerified,
-      isBvnVerified: updates.isBvnVerified !== undefined ? updates.isBvnVerified : currentUser.isBvnVerified,
-      phoneVerified: updates.phone !== undefined ? false : currentUser.phoneVerified,
-      role: nextRole,
-    };
-
-    setCurrentUser(updated);
-    return { success: true };
+    const result = await postJson("/api/auth/send-phone-otp", { phone: formatted });
+    return result.success ? { success: true, phone: formatted } : result;
   };
 
-  const deleteAccount = () => {
+  const updateProfile = (updates: ProfileUpdates) =>
+    setCurrentUser((prev) => (prev ? { ...prev, ...updates } : prev));
+
+  const endSession = async () => {
+    await createClient().auth.signOut({ scope: "local" }).catch(() => undefined);
     setCurrentUser(null);
-    router.push("/");
   };
 
-  const logout = () => {
-    setCurrentUser(null);
+  const logout = async () => {
+    await endSession();
     router.push("/login");
   };
 
-  const switchRole = (newRole: UserRole) => {
-    if (newRole === "guest") {
-      setCurrentUser(null);
-      return;
+  const deleteAccount = async () => {
+    const result = await postJson("/api/auth/delete-account", {});
+    if (result.success) {
+      await endSession();
+      router.push("/");
     }
-    const found = SEEDED_ACCOUNTS.find((acc) => acc.role === newRole);
-    if (found) {
-      setCurrentUser(found);
-    }
+    return result;
   };
 
   return (
     <AuthContext.Provider
       value={{
         user: currentUser,
-        role,
-        isAuthenticated,
-        isNinVerified,
-        isBvnVerified,
-        isPhoneVerified,
-        isAdmin,
+        role: currentUser?.role || "guest",
+        isAuthenticated: !!currentUser,
+        isNinVerified: currentUser?.isNinVerified || false,
+        isBvnVerified: currentUser?.isBvnVerified || false,
+        isPhoneVerified: currentUser?.phoneVerified || false,
+        isAdmin: currentUser?.role === "admin",
         isProfileSynced,
         refreshProfile,
         loginWithCredentials,
         signup,
         verifyPhoneOtp,
         changePhone,
-        verifyPhoneChangeOtp,
         updateProfile,
         deleteAccount,
         logout,
-        switchRole,
       }}
     >
       {children}

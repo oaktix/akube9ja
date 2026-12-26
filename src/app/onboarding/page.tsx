@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -26,7 +26,7 @@ import { AkubeLogo } from "@/components/ui/AkubeLogo";
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const { user, updateProfile, switchRole } = useAuth();
+  const { user, refreshProfile } = useAuth();
 
   // 4 Streamlined Steps (Address moved to offer/listing flow)
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
@@ -39,6 +39,20 @@ export default function OnboardingPage() {
     role: "both" as "buy" | "sell" | "both",
   });
   const [step1Error, setStep1Error] = useState("");
+  const [isSavingInfo, setIsSavingInfo] = useState(false);
+
+  // The profile can finish loading after this page opens
+  useEffect(() => {
+    if (!user) return;
+    setFormData((prev) => ({
+      ...prev,
+      name: prev.name || user.name,
+      email: user.email,
+      phone: user.phone,
+    }));
+    setAvatarPreview((prev) => prev || user.avatar || null);
+    if (user.isNinVerified) setNinVerified(true);
+  }, [user]);
 
   // Step 2: Picture Upload & NIN
   const [avatarPreview, setAvatarPreview] = useState(
@@ -57,7 +71,7 @@ export default function OnboardingPage() {
   const [isSavingPin, setIsSavingPin] = useState(false);
 
   // Advance from Step 1 directly to Step 2 (Photo & NIN)
-  const handleProceedToStep2 = (e: React.FormEvent) => {
+  const handleProceedToStep2 = async (e: React.FormEvent) => {
     e.preventDefault();
     setStep1Error("");
 
@@ -65,12 +79,20 @@ export default function OnboardingPage() {
       setStep1Error("Please enter your full legal name (first and last name).");
       return;
     }
-    if (!formData.email.trim() || !formData.email.includes("@")) {
-      setStep1Error("Please enter a valid email address.");
+
+    if (!user?.id) {
+      setStep1Error("Please sign in to continue.");
       return;
     }
-    if (!/^[0-9]{10,11}$/.test(formData.phone.replace(/\s/g, ""))) {
-      setStep1Error("Please enter a valid 10-11 digit Nigerian phone number.");
+
+    setIsSavingInfo(true);
+    const saved = await updateLiveProfile(user.id, {
+      ...(user.isNinVerified ? {} : { name: formData.name.trim() }),
+      role: formData.role === "sell" ? "seller" : "buyer",
+    });
+    setIsSavingInfo(false);
+    if (!saved.success) {
+      setStep1Error(saved.error || "We could not save your details. Please try again.");
       return;
     }
 
@@ -135,27 +157,29 @@ export default function OnboardingPage() {
         return;
       }
 
-      // NIN verified — persist to profile (date of birth from NIN record, never the NIN number itself)
-      setNinVerified(true);
-      const dateOfBirth = data.data?.dateOfBirth || "";
-      if (user?.id) {
-        try {
-          await updateLiveProfile(user.id, {
-            avatar: avatarPreview ?? undefined,
-            dateOfBirth,
-            is_nin_verified: true,
-            role: formData.role === "sell" ? "seller" : "buyer",
-          });
-        } catch (err) {
-          console.warn("Failed to sync NIN & avatar to profile:", err);
-        }
+      // Save the photo, then have the server save the identity it just looked up
+      if (!user?.id) {
+        setStep2Error("Please sign in to continue.");
+        return;
       }
-      updateProfile({
-        avatar: avatarPreview ?? undefined,
-        isNinVerified: true,
-        dateOfBirth,
+      const photo = await updateLiveProfile(user.id, { avatar: avatarPreview });
+      if (!photo.success) {
+        setStep2Error(photo.error || "We could not save your photo. Please try again.");
+        return;
+      }
+      const saveRes = await fetch("/api/kyc/verify-nin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmToken: data.confirmToken }),
       });
-      switchRole(formData.role === "sell" ? "verified_seller" : "verified_user");
+      const saved = await saveRes.json();
+      if (!saveRes.ok || !saved.success) {
+        setStep2Error(saved.error || "We could not save your verification. Please try again.");
+        return;
+      }
+      setFormData((prev) => ({ ...prev, name: data.data.fullName }));
+      setNinVerified(true);
+      await refreshProfile();
     } catch (err) {
       setStep2Error("NIN verification service error. Please try again.");
       console.error("NIN verification error:", err);
@@ -180,9 +204,9 @@ export default function OnboardingPage() {
 
     setIsSavingPin(true);
     try {
-      if (user?.id) {
-        await setLiveWalletPin(user.id, newPin.trim());
-      }
+      if (!user?.id) throw new Error("Please sign in to continue.");
+      const saved = await setLiveWalletPin(user.id, newPin.trim());
+      if (!saved.success) throw new Error(saved.error || "Failed to set PIN");
       setStep(4);
     } catch (err: any) {
       setWalletPinError(err.message || "Failed to set PIN");
@@ -264,7 +288,7 @@ export default function OnboardingPage() {
                     type="email"
                     required
                     value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    readOnly
                     placeholder="name@example.com"
                     className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-3 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none transition-colors"
                   />
@@ -278,7 +302,7 @@ export default function OnboardingPage() {
                     type="tel"
                     required
                     value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                    readOnly
                     placeholder="08012345678"
                     className="w-full rounded-[14px] border border-stone-200 bg-stone-50 p-3 text-xs font-normal text-stone-900 focus:border-brand-700 focus:outline-none transition-colors"
                   />
@@ -320,9 +344,10 @@ export default function OnboardingPage() {
 
             <button
               type="submit"
-              className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-700 py-3.5 text-xs font-medium text-white hover:bg-brand-800 transition-all active:scale-[0.95]"
+              disabled={isSavingInfo}
+              className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-700 py-3.5 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-40 transition-all active:scale-[0.95]"
             >
-              <span>Continue to Photo &amp; NIN Verification</span>
+              <span>{isSavingInfo ? "Saving..." : "Continue to Photo & NIN Verification"}</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
@@ -540,77 +565,6 @@ export default function OnboardingPage() {
         )}
 
         {/* STEP 4: WELCOME & FIRST VALUE */}
-        {step === 4 && (
-          <form onSubmit={handleSaveWalletPin} className="space-y-6">
-            <div className="text-center max-w-md mx-auto space-y-2">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-brand-100 text-brand-700">
-                <Key weight="bold" className="h-7 w-7" />
-              </div>
-              <h2 className="text-2xl font-semibold text-stone-900 tracking-tight">
-                Set Your 4-Digit Wallet PIN
-              </h2>
-              <p className="text-xs text-stone-500 max-w-sm mx-auto">
-                This security PIN is required to authorize escrow payments, sign transactions, and withdraw earnings.
-              </p>
-            </div>
-
-            <div className="max-w-xs mx-auto space-y-4">
-              <div>
-                <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block text-center mb-1">
-                  Create 4-Digit PIN <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="password"
-                  maxLength={4}
-                  required
-                  autoFocus
-                  placeholder="••••"
-                  value={newPin}
-                  onChange={(e) => {
-                    setNewPin(e.target.value.replace(/\D/g, ""));
-                    setWalletPinError("");
-                  }}
-                  className="w-full text-center text-3xl font-mono font-semibold tracking-widest rounded-[14px] border border-stone-300 py-2.5 text-stone-900 focus:border-brand-700 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-medium uppercase tracking-wider text-stone-500 block text-center mb-1">
-                  Confirm 4-Digit PIN <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="password"
-                  maxLength={4}
-                  required
-                  placeholder="••••"
-                  value={confirmPin}
-                  onChange={(e) => {
-                    setConfirmPin(e.target.value.replace(/\D/g, ""));
-                    setWalletPinError("");
-                  }}
-                  className="w-full text-center text-3xl font-mono font-semibold tracking-widest rounded-[14px] border border-stone-300 py-2.5 text-stone-900 focus:border-brand-700 focus:outline-none"
-                />
-              </div>
-
-              {walletPinError && (
-                <div className="rounded-[14px] bg-rose-50 border border-rose-200 p-2.5 text-xs text-rose-700 font-bold text-center">
-                  {walletPinError}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={newPin.length !== 4 || confirmPin.length !== 4 || isSavingPin}
-                className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-700 py-3.5 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-40 transition-all active:scale-[0.95]"
-              >
-                <span>{isSavingPin ? "Saving Wallet PIN..." : "Save Wallet PIN & Finish Setup"}</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          </form>
-        )}
-
-        {/* STEP 5: WELCOME & FIRST VALUE */}
         {step === 4 && (
           <div className="text-center space-y-6">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-100 text-brand-700">

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/apiAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -6,7 +7,8 @@ export const dynamic = "force-dynamic";
 function toCsv(rows: any[], headers: string[]) {
   const escape = (val: any) => {
     if (val === null || val === undefined) return "";
-    const s = String(val);
+    // A leading apostrophe stops spreadsheets running user text as a formula
+    const s = /^[=+\-@\t\r]/.test(String(val)) && typeof val !== "number" ? `'${val}` : String(val);
     if (s.includes(",") || s.includes('"') || s.includes("\n")) {
       return `"${s.replace(/"/g, '""')}"`;
     }
@@ -19,6 +21,9 @@ function toCsv(rows: any[], headers: string[]) {
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireAdmin();
+    if (auth.response) return auth.response;
+
     const supabase = createAdminClient();
     const { searchParams } = new URL(request.url);
     const report = searchParams.get("report") || "revenue"; // revenue, users, marketplace, operations, compliance

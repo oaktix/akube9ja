@@ -1,13 +1,10 @@
 // Server-side Web Push Notification Manager
 import * as webpush from "web-push";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getOptedOutUserIds, wantsNotification } from "@/lib/notificationPrefs";
 
-const vapidPublicKey =
-  process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ||
-  "BPmrIDovopDG3hcwNmIHn_Qa9P0AGCrDGWCCBvjYrIw7s-OPio4osnRAMeyxVsmW4nsNyXB0UHKm5nE1vVzuUSo";
-const vapidPrivateKey =
-  process.env.VAPID_PRIVATE_KEY ||
-  "jLp8W7NjrB2xisuUrTD98sKQHaz8oo0pPfwZGn2rfVk";
+const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "";
+const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY || "";
 const vapidSubject = process.env.VAPID_SUBJECT || "mailto:support@akube9ja.com";
 
 // Initialize VAPID details once
@@ -193,6 +190,8 @@ export async function sendPushToUser(
     badge?: string;
   }
 ) {
+  if (!(await wantsNotification(userId, "push"))) return { total: 0, sent: 0, failed: 0 };
+
   const userSubs = await getSubscriptionsByUserId(userId);
   if (!userSubs || userSubs.length === 0) {
     console.info(`[PushServer] No active push subscription found for user: ${userId}`);
@@ -232,7 +231,8 @@ export async function broadcastPushNotification(payload: {
     userId?: string;
   };
 }) {
-  const subscriptions = await getAllSubscriptions();
+  const optedOut = await getOptedOutUserIds("push");
+  const subscriptions = (await getAllSubscriptions()).filter((s) => !s.userId || !optedOut.has(s.userId));
 
   let targets = subscriptions;
 

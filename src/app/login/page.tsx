@@ -18,7 +18,9 @@ import { ForgotPasswordModal } from "@/components/auth/ForgotPasswordModal";
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectUrl = searchParams.get("redirect") || "/dashboard";
+  // Only follow links inside this app
+  const redirectParam = searchParams.get("redirect") || "";
+  const redirectUrl = /^\/(?![\/\\])/.test(redirectParam) ? redirectParam : "/dashboard";
   const errorMsg = searchParams.get("error");
 
   const { loginWithCredentials } = useAuth();
@@ -34,22 +36,12 @@ function LoginForm() {
     setIsLoading(true);
     setErrorMessage("");
 
-    // If an administrator attempts to sign in via the user portal, redirect to dedicated admin portal
-    if (email.toLowerCase().trim() === "admin@akube9ja.com") {
-      setIsLoading(false);
-      setErrorMessage("Administrator sign-in has moved to the dedicated Admin Portal.");
-      setTimeout(() => {
-        router.push("/admin/login");
-      }, 1200);
-      return;
-    }
-
     try {
       const res = await loginWithCredentials(email, password);
       setIsLoading(false);
 
       if (res.success) {
-        router.push(redirectUrl);
+        router.push(res.user?.role === "admin" ? "/admin" : redirectUrl);
       } else {
         setErrorMessage(res.error || "Invalid email or password.");
       }

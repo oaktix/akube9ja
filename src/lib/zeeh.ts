@@ -164,11 +164,10 @@ async function zeehRequest<T>(
 export async function verifyNin(nin: string, useSandbox?: boolean): Promise<ZeehVerifyResult> {
   // ─── MOCK MODE (When keys are not yet provided) ───────────────────────────
   if (!isZeehConfigured()) {
-    console.log("------------------------------------------------------------");
-    console.log("🆔 [ZEEH KYC - MOCK MODE] NIN Verification");
-    console.log(`NIN: ${nin}`);
-    console.log("Status: Mock verified (Supply ZEEH_SECRET_KEY in .env.local for live dispatch)");
-    console.log("------------------------------------------------------------");
+    if (process.env.NODE_ENV === "production") {
+      return { success: false, verified: false, error: "Identity verification is not configured." };
+    }
+    console.log("[Zeeh mock] ZEEH_SECRET_KEY is not set; approving a test identity.");
 
     return {
       success: true,
@@ -228,11 +227,10 @@ export async function verifyNin(nin: string, useSandbox?: boolean): Promise<Zeeh
 export async function verifyBvn(bvn: string, useSandbox?: boolean): Promise<ZeehVerifyResult> {
   // ─── MOCK MODE ────────────────────────────────────────────────────────────
   if (!isZeehConfigured()) {
-    console.log("------------------------------------------------------------");
-    console.log("🏦 [ZEEH KYC - MOCK MODE] BVN Verification");
-    console.log(`BVN: ${bvn}`);
-    console.log("Status: Mock verified (Supply ZEEH_SECRET_KEY in .env.local for live dispatch)");
-    console.log("------------------------------------------------------------");
+    if (process.env.NODE_ENV === "production") {
+      return { success: false, verified: false, error: "Identity verification is not configured." };
+    }
+    console.log("[Zeeh mock] ZEEH_SECRET_KEY is not set; approving a test identity.");
 
     return {
       success: true,
@@ -296,11 +294,10 @@ export async function verifyBvnBasicIgree(
 ): Promise<ZeehVerifyResult> {
   // ─── MOCK MODE ────────────────────────────────────────────────────────────
   if (!isZeehConfigured()) {
-    console.log("------------------------------------------------------------");
-    console.log("🏦 [ZEEH KYC - MOCK MODE] BVN Basic IGREE Verification");
-    console.log(`BVN: ${bvn}, DOB: ${dateOfBirth}`);
-    console.log("Status: Mock verified (Supply ZEEH_SECRET_KEY in .env.local for live dispatch)");
-    console.log("------------------------------------------------------------");
+    if (process.env.NODE_ENV === "production") {
+      return { success: false, verified: false, error: "Identity verification is not configured." };
+    }
+    console.log("[Zeeh mock] ZEEH_SECRET_KEY is not set; approving a test identity.");
 
     return {
       success: true,
@@ -353,33 +350,32 @@ export async function verifyBvnBasicIgree(
 }
 
 /**
- * Compares a user-submitted full name against Zeeh-returned name parts,
- * allowing any word order (e.g. "LastName FirstName" matches "FirstName LastName").
- * Returns true if every significant Zeeh name token appears in the submitted name.
+ * Compares a submitted name with the official record, in any word order.
+ * Every submitted word must appear in the record, including the surname and at least
+ * one given name. Middle names may be omitted.
  */
 export function namesMatch(
   submittedName: string,
-  zeehFirstName?: string,
-  zeehLastName?: string,
-  zeehMiddleName?: string,
+  firstName?: string,
+  lastName?: string,
+  middleName?: string
 ): boolean {
-  if (!submittedName || !zeehFirstName || !zeehLastName) return false;
+  const words = (value?: string) =>
+    (value || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f'’.]/g, "")
+      .toLowerCase()
+      .split(/[\s-]+/)
+      .filter(Boolean);
 
-  const normalize = (s: string) => s.toLowerCase().trim().replace(/\s+/g, " ");
+  const submitted = words(submittedName);
+  const surname = words(lastName);
+  const given = [...words(firstName), ...words(middleName)];
+  if (submitted.length < 2 || !surname.length || !given.length) return false;
 
-  const submittedWords = normalize(submittedName).split(" ").filter(Boolean);
-
-  const zeehTokens = [zeehFirstName, zeehLastName]
-    .filter(Boolean)
-    .map(normalize);
-  if (zeehMiddleName) zeehTokens.push(normalize(zeehMiddleName));
-
-  // Every name the user supplied must match at least one name on the NIN/BVN
-  // record, so a middle name on the record does not block a user who supplies
-  // only their first and last name (or vice versa).
-  return submittedWords.every((word) => {
-    const w = normalize(word);
-    return zeehTokens.some((token) => w.includes(token) || token.includes(w));
-  });
+  return (
+    submitted.every((word) => surname.includes(word) || given.includes(word)) &&
+    submitted.some((word) => surname.includes(word)) &&
+    submitted.some((word) => given.includes(word))
+  );
 }
-

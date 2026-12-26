@@ -39,26 +39,8 @@ export function AdminCommunicationsCenter() {
   const [isSending, setIsSending] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const [history, setHistory] = useState<SentBroadcast[]>([
-    {
-      id: "bc-101",
-      title: "Escrow Handshake Protocol Activated",
-      body: "All physical collections must now be authorized via the buyer's 6-digit release OTP.",
-      target: "All Users",
-      channels: ["Web Push", "Email"],
-      sentAt: "10 minutes ago",
-      status: "Delivered",
-    },
-    {
-      id: "bc-102",
-      title: "Weekend Computer Village Meetup Advisory",
-      body: "Security teams are stationed at Slot Hub and Ikeja Medical Centre for safe buyer inspection.",
-      target: "Verified Sellers",
-      channels: ["Web Push"],
-      sentAt: "2 hours ago",
-      status: "Delivered",
-    },
-  ]);
+  // This session only; broadcasts are not stored
+  const [history, setHistory] = useState<SentBroadcast[]>([]);
 
   // Test sound locally
   const handleTestChime = () => {
@@ -89,7 +71,7 @@ export function AdminCommunicationsCenter() {
       }
 
       // Also call server push broadcast
-      await fetch("/api/push/send", {
+      const res = await fetch("/api/push/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -98,6 +80,7 @@ export function AdminCommunicationsCenter() {
           url: "/admin",
         }),
       });
+      if (!res.ok) throw new Error("The server could not send the test notification.");
 
       setFeedback({
         type: "success",
@@ -141,7 +124,8 @@ export function AdminCommunicationsCenter() {
           url: url.trim() || "/dashboard",
           target,
           targetUserEmail: target === "user" ? targetEmail.trim() : undefined,
-          sendEmail: enableEmail,
+          sendEmail: enableEmail && target === "user",
+          sendPush: enablePush,
         }),
       });
 
@@ -150,7 +134,7 @@ export function AdminCommunicationsCenter() {
       if (data.success) {
         const channels: string[] = [];
         if (enablePush) channels.push("Web Push");
-        if (enableEmail) channels.push("Email");
+        if (data.emailSent) channels.push("Email");
 
         const targetLabel =
           target === "all"
@@ -176,7 +160,7 @@ export function AdminCommunicationsCenter() {
 
         setFeedback({
           type: "success",
-          message: `Broadcast dispatched successfully! Push notifications and emails sent with chime sound.`,
+          message: `Push delivered to ${data.pushResult?.sent ?? 0} of ${data.pushResult?.total ?? 0} devices. ${data.emailSent ? "Email sent." : "No email sent (email goes to a single user only, and needs DELIVRIE_API_KEY)."}`,
         });
 
         setTitle("");

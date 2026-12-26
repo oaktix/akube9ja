@@ -1,50 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { requireUser } from "@/lib/apiAuth";
 
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+/** PATCH { read } - marks one of the signed-in user's notifications. */
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const { id } = await params;
-    const body = await request.json();
-    const { read, userId } = body;
-
-    if (!id) {
-      return NextResponse.json(
-        { success: false, error: "Notification ID is required" },
-        { status: 400 }
-      );
-    }
-
-    if (read === undefined && userId === undefined) {
-      return NextResponse.json(
-        { success: false, error: "No fields to update" },
-        { status: 400 }
-      );
-    }
-
-    const updatePayload: Record<string, any> = {
-      updated_at: new Date().toISOString(),
-    };
-    if (read !== undefined) updatePayload.read = read;
-
-    const supabase = createAdminClient();
-    let query = supabase.from("notifications").update(updatePayload).eq("id", id);
-    if (userId) {
-      query = query.eq("user_id", userId);
-    }
-
-    const { error } = await query;
-
+    const { read = true } = await request.json();
+    const { error } = await createAdminClient()
+      .from("notifications")
+      .update({ read: Boolean(read) })
+      .eq("id", id)
+      .eq("user_id", auth.user.id);
     if (error) throw error;
-
     return NextResponse.json({ success: true });
-  } catch (err: any) {
+  } catch (err) {
     console.error("PATCH /api/notifications/[id] error:", err);
-    return NextResponse.json(
-      { success: false, error: err?.message || "Failed to update notification" },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, error: "Something went wrong. Please try again." }, { status: 500 });
   }
 }

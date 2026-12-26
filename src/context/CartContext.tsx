@@ -14,6 +14,8 @@ interface CartItem {
 interface CartContextType {
   cartItem: CartItem | null;
   cartCount: number;
+  /** False until the saved bag has been read from this device. */
+  isHydrated: boolean;
   addToCart: (item: CartItem) => void;
   clearCart: () => void;
   hasItem: (listingId: string) => boolean;
@@ -24,6 +26,7 @@ const STORAGE_KEY = "akube_cart_item";
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [cartItem, setCartItem] = useState<CartItem | null>(null);
+  const [isHydrated, setIsHydrated] = useState(false);
 
   // Hydrate from localStorage on mount
   useEffect(() => {
@@ -35,6 +38,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     } catch {
       localStorage.removeItem(STORAGE_KEY);
     }
+    setIsHydrated(true);
   }, []);
 
   const addToCart = useCallback((item: CartItem) => {
@@ -61,6 +65,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       value={{
         cartItem,
         cartCount: cartItem ? 1 : 0,
+        isHydrated,
         addToCart,
         clearCart,
         hasItem,

@@ -4,6 +4,7 @@ import "./globals.css";
 import { SmoothScrollProvider } from "@/components/ui/SmoothScrollProvider";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
+import { SavedItemsProvider } from "@/context/SavedItemsContext";
 import { AppLayoutWrapper } from "@/components/layout/AppLayoutWrapper";
 import { CookieConsent } from "@/components/ui/CookieConsent";
 import { PwaController } from "@/components/pwa/PwaController";
@@ -67,11 +68,13 @@ export default function RootLayout({
       <body className="min-h-screen flex flex-col bg-surface text-stone-900 antialiased selection:bg-brand-500 selection:text-white">
         <AuthProvider>
           <CartProvider>
-            <SmoothScrollProvider>
-              <PwaController />
-              <AppLayoutWrapper>{children}</AppLayoutWrapper>
-              <CookieConsent />
-            </SmoothScrollProvider>
+            <SavedItemsProvider>
+              <SmoothScrollProvider>
+                <PwaController />
+                <AppLayoutWrapper>{children}</AppLayoutWrapper>
+                <CookieConsent />
+              </SmoothScrollProvider>
+            </SavedItemsProvider>
           </CartProvider>
         </AuthProvider>
       </body>

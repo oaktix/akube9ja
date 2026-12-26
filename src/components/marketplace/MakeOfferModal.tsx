@@ -84,7 +84,7 @@ export function MakeOfferModal({
             </div>
             <div className="flex flex-col gap-2">
               <Link
-                href="/login?redirect=/item/{listing.id}"
+                href={`/login?redirect=/item/${listing.id}`}
                 className="w-full inline-block rounded-full bg-brand-600 py-3.5 text-[15px] font-medium text-white hover:bg-brand-700 active:scale-[0.95] transition-all"
               >
                 <ArrowRight className="h-4 w-4 ml-2" />

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/apiAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,9 @@ function parseRange(searchParams: URLSearchParams) {
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireAdmin();
+    if (auth.response) return auth.response;
+
     const supabase = createAdminClient();
     const { searchParams } = new URL(request.url);
     const { start, end, days, range } = parseRange(searchParams);

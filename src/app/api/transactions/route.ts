@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { requireUser } from "@/lib/apiAuth";
 
 const STATUS_MAP: Record<string, string> = {
   pending: "OFFER_ACCEPTED",
@@ -8,6 +9,8 @@ const STATUS_MAP: Record<string, string> = {
   rejected: "CANCELLED",
   withdrawn: "CANCELLED",
   expired: "CANCELLED",
+  cancelled: "CANCELLED",
+  disputed: "DISPUTED",
   escrow_funded: "PAYMENT_CONFIRMED",
   in_collection: "AWAITING_COLLECTION",
   completed: "COMPLETED",
@@ -15,9 +18,12 @@ const STATUS_MAP: Record<string, string> = {
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const supabase = createAdminClient();
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("userId");
+    const { id: userId, isAdmin } = auth.user;
     const role = searchParams.get("role") || "all";
     const id = searchParams.get("id");
 
@@ -26,8 +32,8 @@ export async function GET(request: NextRequest) {
       .select(`
         *,
         listing:listings(*),
-        buyer:profiles!buyer_id(*),
-        seller:profiles!seller_id(*)
+        buyer:profiles!buyer_id(full_name),
+        seller:profiles!seller_id(full_name, area, state)
       `)
       .order("created_at", { ascending: false });
 
@@ -40,29 +46,22 @@ export async function GET(request: NextRequest) {
         .select(`
           *,
           listing:listings(*),
-          buyer:profiles!buyer_id(*),
-          seller:profiles!seller_id(*)
+          buyer:profiles!buyer_id(full_name),
+          seller:profiles!seller_id(full_name, area, state)
         `)
         .eq("id", id)
         .maybeSingle();
       if (error) throw error;
-      if (!data) return NextResponse.json({ success: true, transaction: null });
+      if (!data || (!isAdmin && data.buyer_id !== userId && data.seller_id !== userId)) return NextResponse.json({ success: true, transaction: null });
       return NextResponse.json({ success: true, transaction: mapOfferToTransaction(data) });
     }
 
-    if (userId) {
-      const { data: userProfile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
-      const isAdmin = userProfile?.role === "admin" || userId === "e0eebc99-9c0b-4ef8-bb6d-6bb9bd380e01";
-
-      if (!isAdmin) {
-        if (role === "buyer") {
-          query = query.eq("buyer_id", userId);
-        } else if (role === "seller") {
-          query = query.eq("seller_id", userId);
-        } else {
-          query = query.or(`buyer_id.eq.${userId},seller_id.eq.${userId}`);
-        }
-      }
+    if (role === "buyer") {
+      query = query.eq("buyer_id", userId);
+    } else if (role === "seller") {
+      query = query.eq("seller_id", userId);
+    } else if (!isAdmin) {
+      query = query.or(`buyer_id.eq.${userId},seller_id.eq.${userId}`);
     }
 
     const { data, error } = await query;
@@ -101,12 +100,9 @@ function mapOfferToTransaction(offer: any): any {
     commissionKobo,
     sellerPayoutKobo,
     status: STATUS_MAP[offer.status] || "COMPLETED",
-    collectionLocation: offer.seller_address
-      ? `${offer.seller_address.area || ""}, ${offer.seller_address.state || ""}`.trim() || ""
-      : "",
+    collectionLocation: [seller.area, seller.state].filter(Boolean).join(", "),
     collectionSlot: undefined,
-    otpCodeHash: offer.otp_code,
-    isOtpVerified: Boolean(offer.is_otp_verified),
+    isOtpVerified: Boolean(offer.otp_verified_at),
     createdAt: offer.created_at,
     updatedAt: offer.updated_at,
   };

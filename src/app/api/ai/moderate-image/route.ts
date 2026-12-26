@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
+import { requireUser } from "@/lib/apiAuth";
 import { analyzeImageForWatermarks } from "@/lib/openrouter";
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const body = await request.json();
     const { image } = body;
 
@@ -22,7 +26,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       allowed: true,
       watermarkDetected: false,
-      reason: "Image verified clean.",
+      reason: "The automatic photo check is unavailable right now.",
       cta: "",
     });
   }

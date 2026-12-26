@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
+import { requireUser } from "@/lib/apiAuth";
 import { analyzeListingTextForContacts } from "@/lib/openrouter";
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const body = await request.json();
     const { title = "", description = "" } = body;
 
@@ -21,7 +25,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       allowed: true,
       reasons: [],
-      instructions: "Verification passed with fallback check.",
+      instructions: "The automatic text check is unavailable right now.",
     });
   }
 }

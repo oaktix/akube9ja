@@ -109,6 +109,8 @@ export interface Offer {
   amountKobo: number;
   originalPriceKobo?: number;
   counterAmountKobo?: number;
+  /** Highest competing bid, set only on the buyer's own open offers when it beats theirs. */
+  higherBidKobo?: number;
   status: OfferStatus;
   message?: string;
   createdAt: string;

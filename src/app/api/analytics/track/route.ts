@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { requireUser } from "@/lib/apiAuth";
 import { recordAnalyticsEvent } from "@/lib/analytics";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const body = await request.json();
-    const { eventType, entityType, entityId, userId, metadata } = body;
+    const { eventType, entityType, entityId, metadata } = body;
 
     if (!eventType || !entityType) {
       return NextResponse.json(
@@ -16,7 +19,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await recordAnalyticsEvent({ eventType, entityType, entityId, userId, metadata });
+    await recordAnalyticsEvent({ eventType, entityType, entityId, userId: auth.user.id, metadata });
 
     return NextResponse.json({ success: true });
   } catch (err: any) {

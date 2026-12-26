@@ -21,10 +21,10 @@ import { NIGERIAN_STATES } from "@/lib/data";
 import { UserAddress } from "@/lib/users";
 import { updateLiveProfile, getLiveProfile } from "@/lib/supabase/data";
 import { compressImageFile } from "@/lib/utils";
-import { formatPhoneToE164 } from "@/lib/rimbra";
+import { formatPhoneToE164 } from "@/lib/phone";
 
 export default function ProfileSettingsPage() {
-  const { user, isNinVerified, isPhoneVerified, updateProfile, changePhone, verifyPhoneChangeOtp, deleteAccount } = useAuth();
+  const { user, isNinVerified, isPhoneVerified, changePhone, verifyPhoneOtp, refreshProfile, deleteAccount } = useAuth();
 
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
@@ -76,7 +76,7 @@ export default function ProfileSettingsPage() {
         return;
       }
       try {
-        const live = await getLiveProfile(user.id);
+        const live = await getLiveProfile();
         if (live) {
           if (live.full_name) setName(live.full_name);
           if (live.email) setEmail(live.email);
@@ -98,7 +98,9 @@ export default function ProfileSettingsPage() {
     }
 
     loadLive();
-  }, [user]);
+    // Reload only for a different user, so a background sync does not wipe unsaved edits
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   // Resend countdown timer for phone change OTP
   useEffect(() => {
@@ -140,11 +142,12 @@ export default function ProfileSettingsPage() {
       });
 
       const data = await res.json();
-      if (data.url) {
-        setAvatar(data.url);
-      }
-    } catch (err) {
-      console.error("Avatar upload failed:", err);
+      if (!res.ok || !data.url) throw new Error(data.error || "Photo upload failed.");
+      setAvatar(data.url);
+      setErrorMessage("");
+    } catch (err: any) {
+      setAvatar(user?.avatar || "");
+      setErrorMessage(err?.message || "Photo upload failed. Please try again.");
     } finally {
       setIsUploadingAvatar(false);
     }
@@ -156,16 +159,27 @@ export default function ProfileSettingsPage() {
     setErrorMessage("");
 
     const updatedProfilePayload = {
-      name: isNinVerified ? user?.name : name,
-      avatar,
-      email,
-      phone,
+      ...(isNinVerified ? {} : { name }),
+      ...(avatar ? { avatar } : {}),
       address,
     };
 
-    // If phone changed and user is not in OTP flow, initiate phone change + OTP
-    if (phone && phone !== user?.phone && phoneChangeStep === "idle") {
-      const formattedPhone = formatPhoneToE164(phone) || phone;
+    if (!user?.id) {
+      setSaveStatus("error");
+      setErrorMessage("Please sign in again to save your profile.");
+      return;
+    }
+    const saved = await updateLiveProfile(user.id, updatedProfilePayload);
+    if (!saved.success) {
+      setSaveStatus("error");
+      setErrorMessage(saved.error || "Failed to update profile.");
+      return;
+    }
+    await refreshProfile();
+
+    // A new phone number is saved only after its WhatsApp code is confirmed
+    const formattedPhone = formatPhoneToE164(phone) || phone;
+    if (phone && formattedPhone !== (formatPhoneToE164(user.phone) || user.phone) && phoneChangeStep !== "otp") {
       const res = await changePhone(formattedPhone);
       setSaveStatus("idle");
       if (!res.success) {
@@ -179,25 +193,8 @@ export default function ProfileSettingsPage() {
       return;
     }
 
-    // 1. Update Auth Context
-    const res = updateProfile(updatedProfilePayload);
-
-    // 2. Persist profile updates
-    if (user?.id) {
-      try {
-        await updateLiveProfile(user.id, updatedProfilePayload);
-      } catch (err) {
-        console.error("Failed to sync profile update:", err);
-      }
-    }
-
-    if (res.success) {
-      setSaveStatus("saved");
-      setTimeout(() => setSaveStatus("idle"), 2500);
-    } else {
-      setSaveStatus("error");
-      setErrorMessage(res.error || "Failed to update profile.");
-    }
+    setSaveStatus("saved");
+    setTimeout(() => setSaveStatus("idle"), 2500);
   };
 
   const handleResendPhoneOtp = async () => {
@@ -223,8 +220,7 @@ export default function ProfileSettingsPage() {
     }
   };
 
-  const handleVerifyPhoneOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleVerifyPhoneOtp = async () => {
     setOtpError("");
 
     if (!/^\d{6}$/.test(otpCode.trim())) {
@@ -234,7 +230,7 @@ export default function ProfileSettingsPage() {
 
     setOtpLoading(true);
     try {
-      const res = await verifyPhoneChangeOtp({
+      const res = await verifyPhoneOtp({
         phone: pendingPhone,
         code: otpCode.trim(),
       });
@@ -375,9 +371,10 @@ export default function ProfileSettingsPage() {
             <input
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-[14px] border border-stone-300 bg-white px-3.5 py-2.5 text-xs text-stone-900 focus:border-brand-700 focus:outline-none"
+              readOnly
+              className="w-full rounded-[14px] border border-stone-200 bg-stone-100 px-3.5 py-2.5 text-xs text-stone-500 focus:outline-none"
             />
+            <p className="text-[10px] text-stone-400">This is your sign-in email. Contact support to change it.</p>
           </div>
 
           {phoneChangeStep === "otp" ? (
@@ -402,7 +399,7 @@ export default function ProfileSettingsPage() {
             </div>
           ) : (
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-stone-700">Phone Number (SMS OTP)</label>
+              <label className="text-xs font-medium text-stone-700">Phone Number (WhatsApp OTP)</label>
               <input
                 type="tel"
                 value={phone}
@@ -434,30 +431,36 @@ export default function ProfileSettingsPage() {
               </div>
             )}
 
-            <form onSubmit={handleVerifyPhoneOtp} className="space-y-3">
+            <div className="space-y-3">
               <div className="relative">
                 <Lock weight="bold" className="absolute left-3.5 h-4 w-4 text-stone-400" />
                 <input
                   type="tel"
-                  required
                   maxLength={6}
                   autoComplete="one-time-code"
                   placeholder="000000"
                   value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value)}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleVerifyPhoneOtp();
+                    }
+                  }}
                   className="w-full rounded-full border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-4 text-xs text-stone-900 focus:border-brand-700 focus:bg-white focus:outline-none transition-colors"
                 />
               </div>
 
               <button
-                type="submit"
+                type="button"
+                onClick={handleVerifyPhoneOtp}
                 disabled={otpLoading}
                 className="w-full flex items-center justify-center gap-2 rounded-full bg-brand-500 hover:bg-brand-600 py-3 text-xs font-medium text-white shadow-xs disabled:opacity-50 active:scale-[0.96] transition-all"
               >
                 <span>{otpLoading ? "Verifying..." : "Verify & Confirm Change"}</span>
                 <ArrowRight weight="bold" className="h-4 w-4" />
               </button>
-            </form>
+            </div>
 
             <div className="flex items-center justify-between text-[11px] text-stone-500">
               {!resendEnabled && (
@@ -610,7 +613,7 @@ export default function ProfileSettingsPage() {
 
           <button
             type="submit"
-            disabled={saveStatus === "saving" || otpLoading}
+            disabled={saveStatus === "saving" || otpLoading || isUploadingAvatar}
             className="flex items-center gap-2 rounded-full bg-brand-500 hover:bg-brand-600 px-6 py-2.5 text-xs font-medium text-white shadow-xs disabled:opacity-50 transition-all active:scale-[0.96]"
           >
             <FloppyDisk className="h-4 w-4" />
@@ -632,7 +635,7 @@ export default function ProfileSettingsPage() {
                 Permanently Delete Account?
               </h3>
               <p className="text-xs text-stone-500 mt-1 leading-relaxed">
-                This will delete your verified identity, active listings, order receipts, and wallet history. This action cannot be undone.
+                This will delete your login, contact details and verified identity, and take down your listings. Past orders stay on record without your name. This cannot be undone.
               </p>
             </div>
             <div className="flex items-center gap-2 pt-2">
@@ -645,7 +648,14 @@ export default function ProfileSettingsPage() {
               </button>
               <button
                 type="button"
-                onClick={deleteAccount}
+                onClick={async () => {
+                  const result = await deleteAccount();
+                  if (!result.success) {
+                    setShowDeleteConfirm(false);
+                    setSaveStatus("error");
+                    setErrorMessage(result.error || "Could not delete your account.");
+                  }
+                }}
                 className="flex-1 rounded-xl bg-red-600 py-2 text-xs font-medium text-white hover:bg-red-700 shadow-xs"
               >
                 Yes, Delete

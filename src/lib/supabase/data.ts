@@ -2,6 +2,10 @@ import { createClient } from "./client";
 import { createAdminClient } from "./admin";
 import { Listing, Offer, TransactionAuditMessage, Notification } from "@/lib/types";
 
+// Columns anyone may read; the database blocks the rest
+const PUBLIC_SELLER =
+  "id, full_name, avatar_url, role, area, city, state, is_nin_verified, is_bvn_verified, rating, review_count, completed_deals, response_rate, created_at";
+
 // Helper: Check if Supabase credentials are configured
 export function isSupabaseConfigured(): boolean {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -96,7 +100,7 @@ export async function getLiveListings(includeUnavailable = false, sellerId?: str
       .from("listings")
       .select(`
         *,
-        seller:profiles(*)
+        seller:profiles(${PUBLIC_SELLER})
       `)
       .order("created_at", { ascending: false });
 
@@ -151,7 +155,7 @@ export async function getLiveListingById(id: string): Promise<Listing | null> {
     const supabase = createClient();
     const { data, error } = await supabase
       .from("listings")
-      .select("*, seller:profiles(*)")
+      .select(`*, seller:profiles(${PUBLIC_SELLER})`)
       .eq("id", id)
       .maybeSingle();
 
@@ -214,10 +218,22 @@ export function mapDbOfferToType(item: any): Offer {
     amountKobo: amount,
     counterAmountKobo: counterAmount !== undefined ? Number(counterAmount) : undefined,
     originalPriceKobo: originalPrice,
+    higherBidKobo: item.higher_bid_kobo ? Number(item.higher_bid_kobo) : undefined,
     status: item.status,
     createdAt: item.created_at || item.createdAt,
     updatedAt: item.updated_at || item.updatedAt,
     otpCode: item.otp_code || item.otpCode,
+    isOtpVerified: Boolean(item.otp_verified_at),
+    // The server includes house number and landmark only once the order is funded
+    sellerAddress: item.seller
+      ? {
+          houseNumber: item.seller.house_number || "",
+          landmark: item.seller.landmark || "",
+          area: item.seller.area || "",
+          city: item.seller.city || "",
+          state: item.seller.state || "",
+        }
+      : undefined,
     messages: (item.messages || []).map((m: any) => ({
       id: m.id,
       sender: m.sender_type || m.sender,
@@ -230,106 +246,31 @@ export function mapDbOfferToType(item: any): Offer {
   };
 }
 
-export async function getLiveOffers(userId?: string, role?: "buyer" | "seller" | "all"): Promise<Offer[]> {
-  // Try server-side API route first in browser environment (bypasses RLS restrictions)
-  if (typeof window !== "undefined") {
-    try {
-      const params = new URLSearchParams();
-      if (userId) params.set("userId", userId);
-      if (role) params.set("role", role);
-      const url = `/api/offers${params.toString() ? `?${params.toString()}` : ""}`;
-      const res = await fetch(url);
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && Array.isArray(json.offers)) {
-          return json.offers.map(mapDbOfferToType);
-        }
-      }
-    } catch (e) {
-      console.warn("Client fetch from /api/offers failed, falling back to direct Supabase query:", e);
-    }
-  }
-
-  if (!isSupabaseConfigured()) {
-    console.warn("Supabase is not configured. Returning empty offers to prevent showing mock data.");
-    return [];
-  }
-
-  try {
-    const supabase = createClient();
-    let query = supabase
-      .from("offers")
-      .select(`
-        *,
-        listing:listings(*),
-        buyer:profiles!buyer_id(*),
-        seller:profiles!seller_id(*)
-      `)
-      .order("created_at", { ascending: false });
-
-    // Filter by user role when provided
-    if (userId && role === "buyer") {
-      query = query.eq("buyer_id", userId);
-    } else if (userId && role === "seller") {
-      query = query.eq("seller_id", userId);
-    } else if (userId && role === "all") {
-      query = query.or(`buyer_id.eq.${userId},seller_id.eq.${userId}`);
-    } else if (userId) {
-      query = query.or(`buyer_id.eq.${userId},seller_id.eq.${userId}`);
-    }
-
-    const { data, error } = await query;
-
-    if (error) {
-      console.error("Supabase error querying offers:", error.message);
-      return [];
-    }
-
-    if (!data || data.length === 0) {
-      return [];
-    }
-
-    return data.map(mapDbOfferToType);
-  } catch (err: any) {
-    console.error("Error connecting to Supabase for offers:", err?.message || err);
-    return [];
-  }
+/** The signed-in user's own offers. The server identifies the user from their session. */
+export async function getLiveOffers(userId?: string, role: "buyer" | "seller" | "all" = "all"): Promise<Offer[]> {
+  if (!userId) return [];
+  const res = await fetch(`/api/offers?role=${role}`, { cache: "no-store" });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json.success) throw new Error(json.error || "Failed to load offers.");
+  return json.offers.map(mapDbOfferToType);
 }
 
-export async function updateLiveOfferStatus(offerId: string, status: string, extraData?: any, userId?: string) {
-  // Use server API route first in browser environment
-  if (typeof window !== "undefined") {
-    try {
-      const res = await fetch("/api/offers", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: offerId, status, userId, ...extraData }),
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        return { success: true, offer: data.offer };
-      }
-    } catch (e) {
-      console.warn("Client PATCH /api/offers failed, falling back to direct Supabase query:", e);
-    }
-  }
-
-  if (!isSupabaseConfigured()) {
-    return { success: false, error: "Database not connected." };
-  }
-
+export async function updateLiveOfferStatus(
+  offerId: string,
+  status: string,
+  extraData?: Record<string, any>
+): Promise<{ success: boolean; offer?: any; otpSent?: boolean; error?: string }> {
   try {
-    const supabase = createClient();
-    const { error } = await supabase
-      .from("offers")
-      .update({ status, ...extraData, updated_at: new Date().toISOString() })
-      .eq("id", offerId);
-
-    if (error) throw error;
-    return { success: true };
-  } catch (err: any) {
-    console.error("Error updating offer in Supabase:", err);
-    return { success: false, error: err?.message };
+    const res = await fetch("/api/offers", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...extraData, id: offerId, status }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) return { success: false, error: data.error || "Failed to update offer." };
+    return { success: true, offer: data.offer, otpSent: data.otpSent };
+  } catch {
+    return { success: false, error: "Network error. Please try again." };
   }
 }
 
@@ -482,160 +423,46 @@ export interface LiveLedgerEntry {
   reference: string;
 }
 
+const mapLedgerRow = (row: any): LiveLedgerEntry => ({
+  id: row.id,
+  transactionId: row.transaction_ref,
+  timestamp: row.created_at,
+  account: row.account,
+  debitKobo: row.debit_kobo ?? 0,
+  creditKobo: row.credit_kobo ?? 0,
+  reference: row.reference,
+});
+
 export async function getLiveLedgerEntries(userId: string): Promise<LiveLedgerEntry[]> {
   if (!isSupabaseConfigured()) return [];
-
-  try {
-    const supabase = createClient();
-    // Fetch ledger entries for offers the user is a participant in
-    const { data, error } = await supabase
-      .from("ledger_transactions")
-      .select("*, offers!inner(buyer_id, seller_id)")
-      .or(`offers.buyer_id.eq.${userId},offers.seller_id.eq.${userId}`)
-      .order("created_at", { ascending: false })
-      .limit(50);
-
-    if (error) {
-      console.error("Error fetching ledger entries:", error);
-      return [];
-    }
-
-    return (data ?? []).map((row: any) => ({
-      id: row.id,
-      transactionId: row.transaction_ref,
-      timestamp: row.created_at,
-      account: row.account,
-      debitKobo: row.debit_kobo ?? 0,
-      creditKobo: row.credit_kobo ?? 0,
-      reference: row.reference,
-    }));
-  } catch (err: any) {
-    console.error("Error fetching ledger entries:", err);
+  const { data, error } = await createClient()
+    .from("ledger_transactions")
+    .select("id, transaction_ref, account, debit_kobo, credit_kobo, reference, created_at")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) {
+    console.error("Error fetching ledger entries:", error.message);
     return [];
   }
+  return (data ?? []).map(mapLedgerRow);
 }
 
-export async function getLiveOfferById(offerId: string): Promise<import("@/lib/types").Offer | null> {
+/** Platform-wide ledger. Admin session required. */
+export async function getAdminLedgerEntries(): Promise<LiveLedgerEntry[]> {
+  const res = await fetch("/api/admin/ledger", { cache: "no-store" });
+  const json = await res.json();
+  if (!res.ok || !json.success) throw new Error(json.error || "Failed to load ledger.");
+  return json.entries.map(mapLedgerRow);
+}
+
+export async function getLiveOfferById(offerId: string): Promise<Offer | null> {
   if (!offerId) return null;
-
-  // Try server API route first in browser environment (bypasses RLS restrictions)
-  if (typeof window !== "undefined") {
-    try {
-      const res = await fetch(`/api/offers?id=${encodeURIComponent(offerId)}`);
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && json.offer) {
-          const data = json.offer;
-          const isEscrowLocked =
-            data.status === "in_collection" || data.status === "completed" || data.status === "escrow_funded";
-          const sellerAddress = isEscrowLocked
-            ? {
-              houseNumber: data.seller?.house_number || "",
-              landmark: data.seller?.landmark || "",
-              area: data.seller?.area || "Ikeja",
-              city: data.seller?.city || "Lagos",
-              state: data.seller?.state || "Lagos",
-            }
-            : {
-              area: data.seller?.area || "Ikeja",
-              city: data.seller?.city || "Lagos",
-              state: data.seller?.state || "Lagos",
-            };
-
-          return {
-            id: data.id,
-            listingId: data.listing_id,
-            listingTitle: data.listing?.title ?? "Item",
-            listingImage: data.listing?.images?.[0] ?? "",
-            sellerId: data.seller_id,
-            sellerName: data.seller?.full_name ?? "Seller",
-            sellerAddress,
-            buyerId: data.buyer_id,
-            buyerName: data.buyer?.full_name ?? "Buyer",
-            amountKobo: data.amount_kobo,
-            status: data.status,
-            otpCode: data.otp_code,
-            isOtpVerified: !!data.otp_verified_at,
-            createdAt: data.created_at,
-            updatedAt: data.updated_at,
-            messages: (data.messages ?? []).map((m: any) => ({
-              id: m.id,
-              sender: m.sender_type,
-              senderName: m.sender_name,
-              text: m.text,
-              timestamp: m.created_at,
-              type: m.message_type,
-              data: m.data,
-            })),
-          };
-        }
-      }
-    } catch (e) {
-      console.warn("Client fetch from /api/offers?id failed, falling back to direct Supabase query:", e);
-    }
-  }
-
-  if (!isSupabaseConfigured()) return null;
-
   try {
-    const supabase = createClient();
-    const { data, error } = await supabase
-      .from("offers")
-      .select(`
-        *,
-        listing:listings(id, title, images, price_kobo),
-        buyer:profiles!offers_buyer_id_fkey(id, full_name),
-        seller:profiles!offers_seller_id_fkey(id, full_name, phone_number, house_number, area, landmark, city, state),
-        messages:offer_messages(id, sender_type, sender_name, text, message_type, data, created_at)
-      `)
-      .eq("id", offerId)
-      .single();
-
-    if (error || !data) return null;
-
-    // Reveal seller exact location ONLY after paying into escrow (in_collection or completed)
-    const isEscrowLocked = data.status === "in_collection" || data.status === "completed" || data.status === "escrow_funded";
-    const sellerAddress = isEscrowLocked
-      ? {
-        houseNumber: data.seller?.house_number || "",
-        landmark: data.seller?.landmark || "",
-        area: data.seller?.area || "Ikeja",
-        city: data.seller?.city || "Lagos",
-        state: data.seller?.state || "Lagos",
-      }
-      : {
-        area: data.seller?.area || "Ikeja",
-        city: data.seller?.city || "Lagos",
-        state: data.seller?.state || "Lagos",
-      };
-
-    return {
-      id: data.id,
-      listingId: data.listing_id,
-      listingTitle: data.listing?.title ?? "Item",
-      listingImage: data.listing?.images?.[0] ?? "",
-      sellerId: data.seller_id,
-      sellerName: data.seller?.full_name ?? "Seller",
-      sellerAddress,
-      buyerId: data.buyer_id,
-      buyerName: data.buyer?.full_name ?? "Buyer",
-      amountKobo: data.amount_kobo,
-      status: data.status,
-      otpCode: data.otp_code,
-      isOtpVerified: !!data.otp_verified_at,
-      createdAt: data.created_at,
-      updatedAt: data.updated_at,
-      messages: (data.messages ?? []).map((m: any) => ({
-        id: m.id,
-        sender: m.sender_type,
-        senderName: m.sender_name,
-        text: m.text,
-        timestamp: m.created_at,
-        type: m.message_type,
-        data: m.data,
-      })),
-    };
-  } catch (err: any) {
+    const res = await fetch(`/api/offers?id=${encodeURIComponent(offerId)}`, { cache: "no-store" });
+    const json = await res.json();
+    return res.ok && json.success ? mapDbOfferToType(json.offer) : null;
+  } catch (err) {
     console.error("Error fetching offer by id:", err);
     return null;
   }
@@ -645,20 +472,14 @@ export async function getLiveOfferById(offerId: string): Promise<import("@/lib/t
 // 4. USER PROFILE SERVICE (Strict Live Supabase Source of Truth)
 // ============================================================================
 
-export async function getLiveProfile(userId: string): Promise<any | null> {
-  if (!isSupabaseConfigured() || !userId) return null;
+/** The signed-in user's own full profile. */
+export async function getLiveProfile(): Promise<any | null> {
   try {
-    const supabase = createClient();
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", userId)
-      .maybeSingle();
-
-    if (error || !data) return null;
-    return data;
-  } catch (err: any) {
-    console.error("Error fetching live profile from Supabase:", err);
+    const res = await fetch("/api/profile/update", { cache: "no-store" });
+    const json = await res.json();
+    return res.ok && json.success ? json.profile : null;
+  } catch (err) {
+    console.error("Error fetching live profile:", err);
     return null;
   }
 }
@@ -668,7 +489,7 @@ export async function updateLiveProfile(userId: string, profileData: any) {
     const res = await fetch("/api/profile/update", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId, ...profileData }),
+      body: JSON.stringify(profileData),
     });
 
     const data = await res.json();
@@ -700,6 +521,7 @@ function mapDbNotificationToType(item: any): Notification {
   };
 }
 
+/** Server only: notifications cannot be created from the browser. */
 export async function createLiveNotification(params: {
   userId: string;
   type: Notification["type"];
@@ -707,27 +529,6 @@ export async function createLiveNotification(params: {
   body: string;
   data?: Record<string, any>;
 }): Promise<{ success: boolean; notification?: Notification; error?: string }> {
-  // Use server API route first in browser environment
-  if (typeof window !== "undefined") {
-    try {
-      const res = await fetch("/api/notifications", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(params),
-      });
-      const data = await res.json();
-      if (res.ok && data.success && data.notification) {
-        return { success: true, notification: data.notification };
-      }
-    } catch (e) {
-      console.warn("Client POST /api/notifications failed, falling back to direct Supabase insert:", e);
-    }
-  }
-
-  if (!isSupabaseConfigured()) {
-    return { success: false, error: "Database not connected." };
-  }
-
   try {
     const supabase = createAdminClient();
     const { data, error } = await supabase

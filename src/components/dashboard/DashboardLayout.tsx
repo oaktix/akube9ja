@@ -247,12 +247,11 @@ export function DashboardLayout({
   // Admin Navigation Items (> 5 items, keeps side menu on mobile)
   const adminNav = [
     { label: "Executive Overview", href: "/admin", icon: TrendUp },
-    { label: "Live Escrow Orders", href: "/admin?tab=overview", icon: Lock },
     { label: "NIN Verification Queue", href: "/admin?tab=compliance", icon: ShieldCheck },
     { label: "Double-Entry Ledger", href: "/admin?tab=ledger", icon: BookOpen },
     { label: "Dispute Desk", href: "/admin?tab=disputes", icon: Warning },
     { label: "Analytics & Trends", href: "/admin?tab=analytics", icon: TrendUp },
-    { label: "Violations & Bans", href: "/admin?tab=violations", icon: Stack },
+    { label: "Users", href: "/admin?tab=users", icon: Stack },
   ];
 
   // User Navigation Items (Home, Marketplace, Listings, Offers, Wallet)

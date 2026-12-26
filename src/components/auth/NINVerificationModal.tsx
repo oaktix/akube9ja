@@ -27,8 +27,7 @@ interface NinRecordData {
   lastName: string;
   fullName: string;
   dateOfBirth: string;
-  gender?: string;
-  telephoneNo?: string;
+  confirmToken: string;
 }
 
 export function NINVerificationModal({
@@ -36,7 +35,7 @@ export function NINVerificationModal({
   onClose,
   onVerified,
 }: NINVerificationModalProps) {
-  const { user, updateProfile, refreshProfile } = useAuth();
+  const { user, refreshProfile } = useAuth();
   const [nin, setNin] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -100,7 +99,6 @@ export function NINVerificationModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nin: cleanNin,
-          pullFromRecord: true,
         }),
       });
       const data = await res.json();
@@ -126,8 +124,7 @@ export function NINVerificationModal({
         lastName: d.lastName || "",
         fullName: resolvedFullName,
         dateOfBirth: d.dateOfBirth || "",
-        gender: d.gender || "",
-        telephoneNo: d.telephoneNo || "",
+        confirmToken: data.confirmToken,
       });
       setStep("confirm");
     } catch {
@@ -149,16 +146,10 @@ export function NINVerificationModal({
 
     setLoading(true);
     try {
-      const profileRes = await fetch("/api/profile/update", {
+      const profileRes = await fetch("/api/kyc/verify-nin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: user.id,
-          name: record.fullName,
-          dateOfBirth: record.dateOfBirth,
-          isNinVerified: true,
-          fromNinVerification: true,
-        }),
+        body: JSON.stringify({ confirmToken: record.confirmToken }),
       });
       const profileData = await profileRes.json();
 
@@ -166,12 +157,6 @@ export function NINVerificationModal({
         setError(profileData.error || "Failed to save NIN verification to your profile.");
         return;
       }
-
-      updateProfile({
-        name: record.fullName,
-        dateOfBirth: record.dateOfBirth,
-        isNinVerified: true,
-      });
 
       await refreshProfile();
       onVerified?.();

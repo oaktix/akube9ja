@@ -1,22 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isRimbraConfigured, sendWhatsAppMessage, sendWhatsAppToUser } from "@/lib/rimbra";
+import { requireAdmin } from "@/lib/apiAuth";
+import { isNumaConfigured, sendWhatsAppMessage, sendWhatsAppToUser } from "@/lib/numa";
 
 /**
  * GET /api/whatsapp/send
- * Returns service status and whether live Rimbra credentials are configured.
+ * Returns whether live Numa credentials are configured. Admin only.
  */
 export async function GET() {
+  const auth = await requireAdmin();
+  if (auth.response) return auth.response;
+
   return NextResponse.json({
     status: "ok",
-    service: "Rimbra WhatsApp API",
-    isConfigured: isRimbraConfigured(),
-    mockMode: !isRimbraConfigured(),
+    service: "Numa WhatsApp API",
+    isConfigured: isNumaConfigured(),
   });
 }
 
 /**
  * POST /api/whatsapp/send
- * Dispatches a WhatsApp notification to a phone number or Supabase user ID.
+ * Dispatches a WhatsApp notification to a phone number or Supabase user ID. Admin only.
  *
  * Body:
  * {
@@ -29,6 +32,9 @@ export async function GET() {
  */
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireAdmin();
+    if (auth.response) return auth.response;
+
     const body = await request.json();
     const { to, userId, text, mediaUrl, mediaType } = body;
 
@@ -54,7 +60,7 @@ export async function POST(request: NextRequest) {
       });
     } else {
       result = await sendWhatsAppMessage({
-        to: to.trim(),
+        to: String(to),
         text: text.trim(),
         mediaUrl,
         mediaType,

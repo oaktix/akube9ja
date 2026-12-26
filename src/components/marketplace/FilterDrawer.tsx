@@ -20,6 +20,9 @@ export interface FilterState {
   brand: string[];
 }
 
+/** At the top of the slider, price is not limited. */
+export const MAX_PRICE_FILTER = 2000000;
+
 const BRANDS = ["Apple", "Sony", "Samsung", "Herman Miller", "DJI", "Nike", "Dell", "HP"];
 const CONDITIONS = ["All", "Brand new", "Like new", "Good", "Fair"];
 
@@ -27,7 +30,7 @@ export function FilterDrawer({ isOpen, onClose, onApply }: FilterDrawerProps) {
   const [selectedState, setSelectedState] = useState("All");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedCondition, setSelectedCondition] = useState("All");
-  const [maxPrice, setMaxPrice] = useState(2000000);
+  const [maxPrice, setMaxPrice] = useState(MAX_PRICE_FILTER);
   const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
   const backdropRef = useRef<HTMLDivElement>(null);
   const drawerPanelRef = useRef<HTMLDivElement>(null);

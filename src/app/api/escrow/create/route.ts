@@ -1,20 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { requireActiveUser } from "@/lib/apiAuth";
 import { sendPushToUser } from "@/lib/pushServer";
-import { sendWhatsAppEscrowFunded, sendWhatsAppItemSold } from "@/lib/rimbra";
+import { sendWhatsAppEscrowFunded, sendWhatsAppItemSold } from "@/lib/numa";
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    let { listingId, buyerId, sellerId, amountKobo, walletPin } = body;
+    const auth = await requireActiveUser();
+    if (auth.response) return auth.response;
 
-    // Only authenticated users can create escrow — no anonymous fallback
-    if (!buyerId || buyerId === "usr-admin-01" || buyerId === "admin") {
-      return NextResponse.json(
-        { success: false, error: "Authentication required: you must be signed in to complete checkout." },
-        { status: 401 }
-      );
-    }
+    const { listingId, sellerId, amountKobo, walletPin } = await request.json();
+    const buyerId = auth.user.id;
 
     if (!listingId || !buyerId || !sellerId || !amountKobo || !walletPin) {
       return NextResponse.json(
@@ -205,7 +201,7 @@ export async function POST(request: NextRequest) {
     try {
       const { data: otherOffers } = await supabase
         .from("offers")
-        .select("id, buyer_id, buyer:profiles(full_name)")
+        .select("id, buyer_id, buyer:profiles!buyer_id(full_name)")
         .eq("listing_id", listingId)
         .neq("id", offerData.id)
         .in("status", ["pending", "countered"]);

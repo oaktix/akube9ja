@@ -44,6 +44,48 @@ function CollectionOtpInner() {
   const [isVerifying, setIsVerifying] = useState(false);
   const [verificationResult, setVerificationResult] = useState<"idle" | "success" | "error">("idle");
   const [attemptsRemaining, setAttemptsRemaining] = useState(5);
+  const [isSendingOtp, setIsSendingOtp] = useState(false);
+  const [otpDelivered, setOtpDelivered] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [disputeReason, setDisputeReason] = useState("");
+  const [showDispute, setShowDispute] = useState(false);
+  const [disputeOpened, setDisputeOpened] = useState(false);
+
+  const handleSendOtp = async () => {
+    if (!offer) return;
+    setIsSendingOtp(true);
+    setActionError("");
+    const res = await updateLiveOfferStatus(offer.id, "in_collection", { generateOtp: true });
+    setIsSendingOtp(false);
+    if (!res.success) {
+      setActionError(res.error || "Could not create your OTP. Please try again.");
+      return;
+    }
+    setOffer((prev) => (prev ? { ...prev, otpCode: res.offer?.otp_code } : prev));
+    setOtpDelivered(Boolean(res.otpSent));
+    setIsOtpRevealed(true);
+  };
+
+  const handleOpenDispute = async () => {
+    if (!offer) return;
+    setActionError("");
+    try {
+      const res = await fetch("/api/disputes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ offerId: offer.id, reason: disputeReason }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setActionError(data.error || "Could not open the dispute. Please try again.");
+        return;
+      }
+      setDisputeOpened(true);
+      setShowDispute(false);
+    } catch {
+      setActionError("Network error. Please try again.");
+    }
+  };
 
   const userId = user?.id || "";
   const isOfferBuyer = offer?.buyerId === userId;
@@ -132,9 +174,12 @@ function CollectionOtpInner() {
     if (offer?.otpCode && sellerInputCode.trim() === offer.otpCode) {
       try {
         if (offer.id) {
-          await updateLiveOfferStatus(offer.id, "completed", {
-            otp_verified_at: new Date().toISOString(),
-          }, userId);
+          const res = await updateLiveOfferStatus(offer.id, "completed");
+          if (!res.success) {
+            setActionError(res.error || "Could not complete this order. Please try again.");
+            setIsVerifying(false);
+            return;
+          }
           setOffer((prev) =>
             prev ? { ...prev, status: "completed", isOtpVerified: true } : null
           );
@@ -229,6 +274,44 @@ function CollectionOtpInner() {
   // ── Main page ────────────────────────────────────────────────────────────────
   const commissionKobo = Math.round(offer.amountKobo * 0.1);
   const sellerPayoutKobo = offer.amountKobo - commissionKobo;
+
+  const disputePanel = (
+    <div className="rounded-[14px] border border-stone-200 bg-stone-50 p-4 space-y-3 text-xs">
+      {disputeOpened ? (
+        <p className="text-emerald-800 font-medium">Your dispute is open. Our team will review it and notify you.</p>
+      ) : showDispute ? (
+        <>
+          <label htmlFor="dispute-reason" className="block font-medium text-stone-700">What went wrong?</label>
+          <textarea
+            id="dispute-reason"
+            rows={3}
+            maxLength={2000}
+            value={disputeReason}
+            onChange={(e) => setDisputeReason(e.target.value)}
+            className="w-full rounded-[12px] border border-stone-300 bg-white p-3 text-stone-900 focus:border-brand-700 focus:outline-none"
+          />
+          <div className="flex gap-4">
+            <button
+              type="button"
+              onClick={handleOpenDispute}
+              disabled={disputeReason.trim().length < 10}
+              className="font-bold text-rose-600 hover:underline disabled:opacity-40"
+            >
+              Submit dispute
+            </button>
+            <button type="button" onClick={() => setShowDispute(false)} className="font-medium text-stone-500 hover:underline">
+              Cancel
+            </button>
+          </div>
+        </>
+      ) : (
+        <button type="button" onClick={() => setShowDispute(true)} className="font-bold text-rose-600 hover:underline">
+          Problem with this order? Open a dispute
+        </button>
+      )}
+      {actionError && <p className="font-medium text-rose-700">{actionError}</p>}
+    </div>
+  );
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8 space-y-6 bg-[#f5f5f7] min-h-screen">
@@ -370,11 +453,11 @@ function CollectionOtpInner() {
           {!isOtpRevealed ? (
             <div className="text-center pt-2">
               <button
-                disabled={!allChecklistCompleted || !offer.otpCode}
-                onClick={() => setIsOtpRevealed(true)}
+                disabled={!allChecklistCompleted || isSendingOtp}
+                onClick={handleSendOtp}
                 className="rounded-xl bg-brand-700 px-8 py-3.5 text-xs font-bold text-white shadow-md hover:bg-brand-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
               >
-                I Am Satisfied &bull; Send OTP to WhatsApp
+                {isSendingOtp ? "Sending..." : "I Am Satisfied • Send OTP to WhatsApp"}
               </button>
               {!allChecklistCompleted && (
                 <p className="text-[11px] text-stone-400 mt-2">Check all 3 verification boxes above to enable OTP generation.</p>
@@ -383,20 +466,26 @@ function CollectionOtpInner() {
           ) : (
             <div className="rounded-[18px] border border-brand-300 bg-brand-50/50 p-6 text-center space-y-4">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-brand-200/80 px-3 py-1 text-xs font-bold text-brand-900">
-                <Phone className="h-3.5 w-3.5 text-brand-700" /> <span>OTP Sent via WhatsApp</span>
+                <Phone className="h-3.5 w-3.5 text-brand-700" /> <span>{otpDelivered ? "OTP Sent via WhatsApp" : "Your OTP"}</span>
               </div>
               <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-stone-500">Check Your WhatsApp</div>
-                <div className="mt-2 text-xl font-semibold text-brand-900">
-                  Your 6-digit collection OTP has been sent to your WhatsApp.
+                                <div className="mt-2 text-xl font-semibold text-brand-900">
+                  {otpDelivered ? (
+                    "Your 6-digit collection OTP has been sent to your WhatsApp."
+                  ) : (
+                    <>
+                      <span className="block text-xs font-medium text-amber-800">We could not reach your WhatsApp, so here is your code:</span>
+                      <span className="mt-1 block font-mono text-3xl tracking-widest">{offer.otpCode}</span>
+                    </>
+                  )}
                 </div>
               </div>
               <p className="text-xs text-stone-600 max-w-md mx-auto leading-relaxed">
-                Open WhatsApp and provide the 6-digit code verbally to the seller (<strong>{offer.sellerName}</strong>). When they enter it, your funds will be released to their wallet.
+                Give the 6-digit code verbally to the seller (<strong>{offer.sellerName}</strong>). When they enter it, your funds will be released to their wallet.
               </p>
               <div className="pt-2">
-                <button onClick={() => setIsOtpRevealed(false)} className="text-xs font-bold text-rose-600 hover:underline">
-                  Cancel / Item Has Issues (Open Dispute)
+                <button onClick={handleSendOtp} disabled={isSendingOtp} className="text-xs font-bold text-brand-700 hover:underline disabled:opacity-40">
+                  {isSendingOtp ? "Sending..." : "Send a new code"}
                 </button>
               </div>
             </div>
@@ -480,6 +569,8 @@ function CollectionOtpInner() {
           )}
         </div>
       )}
+
+      {disputePanel}
     </div>
   );
 }

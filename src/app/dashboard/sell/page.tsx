@@ -31,7 +31,7 @@ import {
 import { NairaIcon } from "@/components/ui/NairaIcon";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
 import { useAuth } from "@/context/AuthContext";
-import { formatNaira } from "@/lib/utils";
+import { formatNaira, nairaToKobo } from "@/lib/utils";
 import { CATEGORIES } from "@/lib/data";
 import { Listing, Offer } from "@/lib/types";
 import { TransactionChatModal } from "@/components/dashboard/TransactionChatModal";
@@ -418,7 +418,11 @@ export default function SellListingsPage() {
     if (!isSecure) return;
 
     const priceKobo =
-      parseInt(formPriceNaira.replace(/[^0-9]/g, ""), 10) * 100 || editingListing.priceKobo;
+      nairaToKobo(formPriceNaira) ?? 0;
+    if (!priceKobo) {
+      setListingFormError("Enter a valid price.");
+      return;
+    }
 
     const updatedListing = {
       ...editingListing,
@@ -464,9 +468,11 @@ export default function SellListingsPage() {
     if (!isSecure) return;
 
     const priceKobo =
-      parseInt(formPriceNaira.replace(/[^0-9]/g, ""), 10) * 100 || 5000000;
-
-    const sellerUuid = user?.id === "usr-admin-01" ? "e0eebc99-9c0b-4ef8-bb6d-6bb9bd380e01" : user?.id;
+      nairaToKobo(formPriceNaira) ?? 0;
+    if (!priceKobo) {
+      setListingFormError("Enter a valid price.");
+      return;
+    }
 
     const newListing: Listing = {
       id: `item-${Date.now()}`,
@@ -488,7 +494,7 @@ export default function SellListingsPage() {
       createdAt: new Date().toISOString(),
       userId: user?.id,
       seller: {
-        id: sellerUuid || "e0eebc99-9c0b-4ef8-bb6d-6bb9bd380e01",
+        id: user?.id || "",
         name: user?.name || "Verified Seller",
         avatar: user?.avatar || user?.name?.charAt(0).toUpperCase() || "U",
         location: `${user?.address?.area || "Ikeja"}, ${
@@ -544,8 +550,8 @@ export default function SellListingsPage() {
     setIsDeletingListing(true);
     try {
       const deleteUrl = reason
-        ? `/api/listings?id=${encodeURIComponent(listing.id)}&userId=${encodeURIComponent(user?.id || "")}&reason=${encodeURIComponent(reason)}`
-        : `/api/listings?id=${encodeURIComponent(listing.id)}&userId=${encodeURIComponent(user?.id || "")}`;
+        ? `/api/listings?id=${encodeURIComponent(listing.id)}&reason=${encodeURIComponent(reason)}`
+        : `/api/listings?id=${encodeURIComponent(listing.id)}`;
 
       const res = await fetch(deleteUrl, {
         method: "DELETE",
@@ -1231,8 +1237,8 @@ export default function SellListingsPage() {
                     onChange={(e) => setFormCategory(e.target.value)}
                     className="w-full rounded-[14px] border border-stone-300 px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-brand-700"
                   >
-                    {listingCategories.map((cat) => (
-                      <option key={cat} value={cat}>{cat}</option>
+                    {CATEGORIES.filter((cat) => cat.id !== "all").map((cat) => (
+                      <option key={cat.id} value={cat.id}>{cat.name}</option>
                     ))}
                   </select>
                 </div>

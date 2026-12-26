@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   ShieldCheck,
@@ -28,7 +29,7 @@ import { formatNaira } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
 import { AdminCommunicationsCenter } from "@/components/admin/AdminCommunicationsCenter";
-import { getLiveLedgerEntries } from "@/lib/supabase/data";
+import { getAdminLedgerEntries } from "@/lib/supabase/data";
 
 const PAGE_SIZE = 10;
 
@@ -77,8 +78,6 @@ interface KycQueueItem {
   name: string;
   role: string;
   phone: string;
-  nin: string | null;
-  bvn: string | null;
   ninVerified: boolean;
   bvnVerified: boolean;
   ninStatus: string;
@@ -89,9 +88,27 @@ interface KycQueueItem {
   updatedAt: string;
 }
 
+const ADMIN_TABS = ["overview", "compliance", "ledger", "disputes", "communications", "users", "listings", "analytics"] as const;
+
 export default function AdminPage() {
-  const { role, switchRole } = useAuth();
-  const [activeTab, setActiveTab] = useState<"overview" | "compliance" | "ledger" | "disputes" | "communications" | "users" | "listings" | "analytics">("overview");
+  return (
+    <Suspense>
+      <AdminContent />
+    </Suspense>
+  );
+}
+
+function AdminContent() {
+  const { role } = useAuth();
+  const tabParam = useSearchParams().get("tab");
+  const [loadErrors, setLoadErrors] = useState<string[]>([]);
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<(typeof ADMIN_TABS)[number]>("overview");
+
+  useEffect(() => {
+    setActiveTab(ADMIN_TABS.find((t) => t === tabParam) || "overview");
+  }, [tabParam]);
+
   const [timeRange, setTimeRange] = useState<"7d" | "30d" | "90d">("30d");
   const [adminStats, setAdminStats] = useState<AdminStats>({
     completedGmvNaira: 0,
@@ -122,7 +139,30 @@ export default function AdminPage() {
   const [isLoadingListings, setIsLoadingListings] = useState(true);
   const [isLoadingKyc, setIsLoadingKyc] = useState(true);
 
+  const resolveDispute = async (id: string, status: "resolved_buyer" | "resolved_seller") => {
+    setResolvingId(id);
+    try {
+      const res = await fetch("/api/disputes", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, status }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Could not save the decision.");
+      setDisputes((prev) => prev.map((d) => (d.id === id ? { ...d, status } : d)));
+    } catch (e: any) {
+      setLoadErrors([e?.message || "Could not save the decision."]);
+    } finally {
+      setResolvingId(null);
+    }
+  };
+
   useEffect(() => {
+    if (role !== "admin") return;
+    setLoadErrors([]);
+    const reportFailure = (what: string) =>
+      setLoadErrors((prev) => (prev.includes(what) ? prev : [...prev, what]));
+
     async function loadStats() {
       try {
         const res = await fetch("/api/stats");
@@ -149,7 +189,7 @@ export default function AdminPage() {
         if (res.ok) {
           const data = await res.json();
           setTransactions(data.transactions || []);
-        }
+        } else reportFailure("Orders could not be loaded.");
       } catch (e) {
         console.error("Failed to load transactions:", e);
       } finally {
@@ -159,10 +199,11 @@ export default function AdminPage() {
 
     async function loadLedgerEntries() {
       try {
-        const entries = await getLiveLedgerEntries("all");
+        const entries = await getAdminLedgerEntries();
         setLedgerEntries(entries || []);
       } catch (e) {
         console.error("Failed to load ledger entries:", e);
+        reportFailure("The ledger could not be loaded.");
       } finally {
         setIsLoadingLedger(false);
       }
@@ -174,7 +215,7 @@ export default function AdminPage() {
         if (res.ok) {
           const data = await res.json();
           setDisputes(data.disputes || []);
-        }
+        } else reportFailure("Disputes could not be loaded.");
       } catch (e) {
         console.error("Failed to load disputes:", e);
       } finally {
@@ -188,7 +229,7 @@ export default function AdminPage() {
         if (res.ok) {
           const data = await res.json();
           setUsers(data.users || []);
-        }
+        } else reportFailure("Users could not be loaded.");
       } catch (e) {
         console.error("Failed to load users:", e);
       } finally {
@@ -202,7 +243,7 @@ export default function AdminPage() {
         if (res.ok) {
           const data = await res.json();
           setListings(data.listings || []);
-        }
+        } else reportFailure("Listings could not be loaded.");
       } catch (e) {
         console.error("Failed to load listings:", e);
       } finally {
@@ -216,7 +257,7 @@ export default function AdminPage() {
         if (res.ok) {
           const data = await res.json();
           setKycQueue(data.kycQueue || []);
-        }
+        } else reportFailure("The verification queue could not be loaded.");
       } catch (e) {
         console.error("Failed to load KYC queue:", e);
       } finally {
@@ -254,7 +295,7 @@ export default function AdminPage() {
     loadListings();
     loadKycQueue();
     fetchAnalytics();
-  }, [timeRange]);
+  }, [timeRange, role]);
 
   // RLS Security Gate: Administrative Access Only
   if (role !== "admin") {
@@ -301,6 +342,12 @@ export default function AdminPage() {
       subtitle="Identity Compliance, Settlement Ledger &amp; Operational Audit"
       isAdmin={true}
     >
+      {loadErrors.length > 0 && (
+        <div role="alert" className="rounded-[14px] border border-rose-200 bg-rose-50 p-4 text-xs font-medium text-rose-700">
+          {loadErrors.join(" ")}
+        </div>
+      )}
+
       {/* 6 Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <div className="rounded-[18px] border border-stone-200 bg-white p-5 space-y-1">
@@ -582,7 +629,6 @@ export default function AdminPage() {
                     <th className="py-3 px-4">NIN</th>
                     <th className="py-3 px-4">BVN</th>
                     <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
@@ -594,17 +640,12 @@ export default function AdminPage() {
                       </td>
                       <td className="py-3 px-4 text-xs text-stone-600 truncate max-w-xs">{item.email}</td>
                       <td className="py-3 px-4 text-xs font-medium text-stone-900">{item.role}</td>
-                      <td className="py-3 px-4 text-xs font-mono text-stone-600">{item.nin || "—"}</td>
-                      <td className="py-3 px-4 text-xs font-mono text-stone-600">{item.bvn || "—"}</td>
+                      <td className="py-3 px-4 text-xs font-mono text-stone-600">{item.ninStatus}</td>
+                      <td className="py-3 px-4 text-xs font-mono text-stone-600">{item.bvnStatus}</td>
                       <td className="py-3 px-4">
                         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium uppercase ${item.overallStatus === "approved" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
                           {item.overallStatus}
                         </span>
-                      </td>
-                      <td className="py-3 px-4 flex gap-1">
-                        <button className="rounded-full bg-brand-700 px-3 py-1 text-[10px] font-medium text-white hover:bg-brand-800 transition-all active:scale-95">
-                          {item.overallStatus === "approved" ? "Verified" : "Review"}
-                        </button>
                       </td>
                     </tr>
                   ))}
@@ -689,7 +730,7 @@ export default function AdminPage() {
               <div className="flex items-center justify-between">
                 <span className="font-mono font-bold text-xs text-stone-900">{disp.id}</span>
                 <span className="rounded-full bg-amber-200 px-2.5 py-0.5 text-[10px] font-medium text-amber-900 uppercase">
-                  {disp.status}
+                  {disp.status.replace(/_/g, " ")}
                 </span>
               </div>
               <div className="text-xs font-bold text-stone-900">
@@ -698,11 +739,23 @@ export default function AdminPage() {
               <p className="text-xs text-stone-600">
                 Claim: &quot;{disp.reason}&quot;
               </p>
-              <div className="flex gap-2 pt-2">
-                <button className="rounded-full bg-brand-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-brand-800 transition-all active:scale-[0.95]">
-                  Authorize Escrow Refund to Buyer
-                </button>
-              </div>
+              {disp.status === "under_review" && (
+                <div className="space-y-2 pt-2">
+                  <div className="flex gap-2">
+                    {(["resolved_buyer", "resolved_seller"] as const).map((decision) => (
+                      <button
+                        key={decision}
+                        disabled={resolvingId === disp.id}
+                        onClick={() => resolveDispute(disp.id, decision)}
+                        className="rounded-full bg-brand-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-40 transition-all active:scale-[0.95]"
+                      >
+                        {decision === "resolved_buyer" ? "Decide for Buyer" : "Decide for Seller"}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-stone-500">Records the decision and notifies both people. It does not move escrow funds.</p>
+                </div>
+              )}
             </div>
           ))}
         </div>

@@ -1,31 +1,28 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { requireAdmin } from "@/lib/apiAuth";
+import { sendEmail as deliverEmail } from "@/lib/delivrie";
 import { broadcastPushNotification, getAllSubscriptions, sendPushToUser } from "@/lib/pushServer";
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAdmin();
+    if (auth.response) return auth.response;
+
     const body = await request.json();
     const {
       title,
       body: content,
-      url,
+      url: rawUrl,
       target = "all",
       targetUserEmail,
       targetUserId,
       sendEmail = false,
-      secret,
+      sendPush = true,
     } = body;
 
-    const configuredSecret =
-      process.env.PUSH_NOTIFICATION_SECRET ||
-      "0e3e0992d28e56437662d385bbc4cec06ea9844ca6c90a0a34ea20ce134fd83b";
-
-    if (secret && secret !== configuredSecret) {
-      return NextResponse.json(
-        { error: "Unauthorized: Invalid push secret" },
-        { status: 401 }
-      );
-    }
+    // Only links inside this app
+    const url = typeof rawUrl === "string" && /^\/(?![\/\\])/.test(rawUrl) ? rawUrl : "/dashboard";
 
     // Auto-resolve user email from userId when email not provided but sendEmail is requested
     let resolvedEmail = targetUserEmail;
@@ -43,8 +40,10 @@ export async function POST(request: Request) {
       }
     }
 
-    let pushResult;
-    if (target === "user" && targetUserId) {
+    let pushResult = { total: 0, sent: 0, failed: 0 };
+    if (!sendPush) {
+      // Email only
+    } else if (target === "user" && targetUserId) {
       pushResult = await sendPushToUser(targetUserId, {
         title: title || "Akube9ja Platform Notification",
         body: content || "You have a new update from Akube9ja administration.",
@@ -68,16 +67,12 @@ export async function POST(request: Request) {
     let emailSent = false;
     if (sendEmail && resolvedEmail) {
       try {
-        await fetch(new URL("/api/email/send", request.url).toString(), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            to: resolvedEmail,
-            subject: title || "Akube9ja Update",
-            text: content || "You have a new administrative update on Akube9ja.",
-          }),
+        const email = await deliverEmail({
+          to: resolvedEmail,
+          subject: title || "Akube9ja Update",
+          text: content || "You have a new administrative update on Akube9ja.",
         });
-        emailSent = true;
+        emailSent = email.success && !email.mocked;
       } catch (err) {
         console.warn("Email broadcast error:", err);
       }

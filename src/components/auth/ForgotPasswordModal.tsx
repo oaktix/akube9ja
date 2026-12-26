@@ -9,7 +9,7 @@ import {
   CheckCircle,
   Warning,
 } from "@phosphor-icons/react";
-import { formatPhoneToE164 } from "@/lib/rimbra";
+import { formatPhoneToE164, isNigerianMobile } from "@/lib/phone";
 import { OtpInput } from "@/components/ui/OtpInput";
 
 interface ForgotPasswordModalProps {
@@ -42,7 +42,7 @@ export function ForgotPasswordModal({
     e.preventDefault();
     setErrorMessage("");
 
-    if (!/^[0-9]{10,11}$/.test(formattedPhone.replace(/\s/g, "")) || !formattedPhone.startsWith("+234")) {
+    if (!isNigerianMobile(phone)) {
       setErrorMessage("Enter a valid Nigerian phone number (10–11 digits).");
       return;
     }
@@ -52,7 +52,7 @@ export function ForgotPasswordModal({
       const res = await fetch("/api/auth/send-phone-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: formattedPhone }),
+        body: JSON.stringify({ phone: formattedPhone, purpose: "reset_password" }),
       });
       const data = await res.json();
       setIsLoading(false);
@@ -90,7 +90,7 @@ export function ForgotPasswordModal({
       const res = await fetch("/api/auth/send-phone-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: formattedPhone }),
+        body: JSON.stringify({ phone: formattedPhone, purpose: "reset_password" }),
       });
       const data = await res.json();
       setIsLoading(false);
@@ -106,7 +106,7 @@ export function ForgotPasswordModal({
     }
   };
 
-  const handleVerifyOtp = async (e: React.FormEvent) => {
+  const handleVerifyOtp = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage("");
 
@@ -115,26 +115,8 @@ export function ForgotPasswordModal({
       return;
     }
 
-    setIsLoading(true);
-    try {
-      const res = await fetch("/api/auth/verify-phone-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: formattedPhone, code: code.trim() }),
-      });
-      const data = await res.json();
-      setIsLoading(false);
-
-      if (!res.ok || !data.success) {
-        setErrorMessage(data.error || "Invalid or expired verification code.");
-        return;
-      }
-
-      setStep("password");
-    } catch {
-      setIsLoading(false);
-      setErrorMessage("Verification failed. Please try again.");
-    }
+    // The code works once, so it is submitted together with the new password
+    setStep("password");
   };
 
   const handleResetPassword = async (e: React.FormEvent) => {
@@ -166,6 +148,10 @@ export function ForgotPasswordModal({
 
       if (!res.ok || !data.success) {
         setErrorMessage(data.error || "Failed to reset password.");
+        if (data.code === "INVALID_CODE") {
+          setCode("");
+          setStep("otp");
+        }
         return;
       }
 
@@ -279,7 +265,7 @@ export function ForgotPasswordModal({
                 Enter Verification Code
               </h3>
               <p className="text-xs text-stone-500 leading-relaxed">
-                A 6-digit code has been sent to <strong>{formattedPhone}</strong> via WhatsApp.
+                If <strong>{formattedPhone}</strong> is verified on an account, a 6-digit code is on its way via WhatsApp.
               </p>
             </div>
 
@@ -307,7 +293,7 @@ export function ForgotPasswordModal({
                   disabled={isLoading || code.length < 6}
                   className="w-full flex items-center justify-center gap-2 rounded-full bg-[#1d1d1f] py-3 text-xs font-semibold text-white hover:bg-black disabled:opacity-50 active:scale-[0.98] transition-all"
                 >
-                  <span>{isLoading ? "Verifying..." : "Verify Code"}</span>
+                  <span>Continue</span>
                   <ArrowRight weight="bold" className="h-4 w-4" />
                 </button>
                 <button
@@ -349,7 +335,7 @@ export function ForgotPasswordModal({
                 Create New Password
               </h3>
               <p className="text-xs text-stone-500 leading-relaxed">
-                Your phone has been verified. Set a new password for your Akube9ja account.
+                Set a new password for your Akube9ja account. We will check your code when you save.
               </p>
             </div>
 

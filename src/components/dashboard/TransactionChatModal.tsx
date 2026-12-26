@@ -21,7 +21,7 @@ import {
   Flag,
 } from "@phosphor-icons/react";
 import { Offer, TransactionAuditMessage } from "@/lib/types";
-import { formatNaira } from "@/lib/utils";
+import { formatNaira, nairaToKobo } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { mapDbOfferToType } from "@/lib/supabase/data";
 import { useAuth } from "@/context/AuthContext";
@@ -53,9 +53,8 @@ export function TransactionChatModal({
   const [otpError, setOtpError] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [serverOffer, setServerOffer] = useState<Offer>(offer);
-  const [hasHigherBid, setHasHigherBid] = useState(false);
-  const [higherBidAmount, setHigherBidAmount] = useState<number | null>(null);
-  const [biddingBannerDismissed, setBiddingBannerDismissed] = useState(false);
+  // Remembers the amount, so a later and higher bid shows the banner again
+  const [dismissedBidKobo, setDismissedBidKobo] = useState(0);
   const [feedbackToast, setFeedbackToast] = useState<{ message: string; type: "success" | "info" } | null>(null);
   const [showCancellationModal, setShowCancellationModal] = useState(false);
   const [cancellationLoading, setCancellationLoading] = useState(false);
@@ -64,9 +63,6 @@ export function TransactionChatModal({
   const isSeller = mode === "seller";
   const other = isSeller ? "buyer" : "seller";
 
-  // Derive the acting userId: prefer serverOffer fields to be robust
-  const actingUserId = isSeller ? (serverOffer.sellerId || offer.sellerId) : (serverOffer.buyerId || offer.buyerId);
-
   // Central PATCH helper — all negotiation actions call this directly
   const patchOffer = async (payload: Record<string, any>) => {
     const res = await fetch("/api/offers", {
@@ -74,7 +70,6 @@ export function TransactionChatModal({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         id: offer.id,
-        userId: actingUserId,
         ...payload,
       }),
     });
@@ -160,7 +155,7 @@ export function TransactionChatModal({
     }
 
     if (msg.type === "offer" || msg.type === "counter" || msg.type === "offer_counter") {
-      const isCounter = msg.type !== "offer" || msg.text.toLowerCase().includes("counter");
+      const isCounter = msg.type !== "offer" && msg.text.toLowerCase().includes("counter");
       const label = isCounter ? "counter-offer" : "initial offer";
       if (isMe) {
         return {
@@ -233,6 +228,8 @@ export function TransactionChatModal({
   const waitingForThem = lastActor === me;
   const hasActiveNegotiation = currentStatus === "pending" || currentStatus === "countered";
 
+  const higherBidKobo = mode === "buyer" && hasActiveNegotiation ? serverOffer.higherBidKobo ?? 0 : 0;
+
   const msgAmount = lastNegotiationMsg?.data?.amountKobo ?? lastNegotiationMsg?.data?.amount_kobo;
   const liveAmountKobo =
     (typeof msgAmount === "number" && msgAmount > 0 ? msgAmount : null) ??
@@ -270,35 +267,6 @@ export function TransactionChatModal({
     load();
     const interval = setInterval(load, 3000);
 
-    // Check for higher bids on the same listing (bidding indicator)
-    const checkForHigherBids = async () => {
-      try {
-        const supabase = createClient();
-        const { data: otherOffers } = await supabase
-          .from("offers")
-          .select("id, amount_kobo, status, buyer_id")
-          .eq("listing_id", offer.listingId)
-          .neq("id", offer.id)
-          .in("status", ["pending", "countered", "accepted", "escrow_funded", "in_collection"]);
-
-        if (otherOffers && otherOffers.length > 0) {
-          const myAmount = serverOffer.amountKobo ?? 0;
-          const higher = otherOffers.filter((o: any) => Number(o.amount_kobo || 0) > myAmount);
-          if (higher.length > 0 && !biddingBannerDismissed) {
-            const maxHigher = Math.max(...higher.map((h: any) => Number(h.amount_kobo || 0)));
-            setHigherBidAmount(maxHigher);
-            setHasHigherBid(true);
-          }
-        }
-      } catch (e) {
-        console.warn("Failed to check for higher bids:", e);
-      }
-    };
-
-    if (mode === "buyer") {
-      checkForHigherBids();
-    }
-
     // Realtime: status / amount changes on the offer
     const supabase = createClient();
     const offersChannel = supabase
@@ -315,7 +283,8 @@ export function TransactionChatModal({
           const o = payload.new as any;
           const mapped = mapDbOfferToType(o);
           setCurrentStatus(mapped.status);
-          setServerOffer((prev) => ({ ...prev, ...mapped }));
+          // The raw row has no bid comparison; keep the last one until the next refresh
+          setServerOffer((prev) => ({ ...prev, ...mapped, higherBidKobo: prev.higherBidKobo }));
         }
       )
       .subscribe();
@@ -385,7 +354,11 @@ export function TransactionChatModal({
     patchOffer({
       status: currentStatus,
       messages: [newMsg],
-    }).catch((err) => console.warn("Failed to persist chat message:", err));
+    }).catch((err) => {
+      setMessages((prev) => prev.filter((m) => m.id !== newMsg.id));
+      setInputText(newMsg.text);
+      showToast(err?.message || "Message not sent. Please try again.", "info");
+    });
   };
 
   const handleAcceptOffer = async () => {
@@ -423,10 +396,11 @@ export function TransactionChatModal({
       await reloadFromServer();
     } catch (err: any) {
       console.error("Accept offer failed:", err);
-      showToast("Failed to save acceptance. Please try again.", "info");
+      showToast(err?.message || "Failed to save acceptance. Please try again.", "info");
       // Revert optimistic update on failure
       setCurrentStatus(serverOffer.status);
       setMessages(messages);
+      return;
     } finally {
       setIsProcessing(false);
     }
@@ -443,11 +417,10 @@ export function TransactionChatModal({
   };
 
   const handleSendCounter = async () => {
-    const amount = parseInt(counterAmount.replace(/[^0-9]/g, ""), 10);
-    if (!amount || amount <= 0) return;
+    const amountKobo = nairaToKobo(counterAmount);
+    if (!amountKobo) return;
 
     // ONE-TAP GO: Instant counter-offer append
-    const amountKobo = amount * 100;
     const counterSender = isSeller ? "seller" : "buyer";
     const counterSenderName = isSeller ? (serverOffer.sellerName || offer.sellerName) : (serverOffer.buyerName || offer.buyerName);
     const counterMsg: TransactionAuditMessage = {
@@ -476,7 +449,7 @@ export function TransactionChatModal({
       await reloadFromServer();
     } catch (err: any) {
       console.error("Counter-offer failed:", err);
-      showToast("Failed to send counter-offer. Please try again.", "info");
+      showToast(err?.message || "Failed to send counter-offer. Please try again.", "info");
       // Revert
       setCurrentStatus(serverOffer.status);
       setMessages(messages);
@@ -519,7 +492,7 @@ export function TransactionChatModal({
       await reloadFromServer();
     } catch (err: any) {
       console.error("Cancel offer failed:", err);
-      showToast("Failed to cancel offer. Please try again.", "info");
+      showToast(err?.message || "Failed to cancel offer. Please try again.", "info");
       setCurrentStatus(serverOffer.status);
       setMessages(messages);
       return;
@@ -570,17 +543,15 @@ export function TransactionChatModal({
   const handleFundEscrow = async () => {
     setIsProcessing(true);
     // ONE-TAP GO: Instant escrow deposit
-    const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
     const escrowMsg: TransactionAuditMessage = {
       id: `sys-escrow-${Date.now()}`,
       sender: "system",
       senderName: "Akube9ja Escrow Bot",
-      text: `🔒 Payment Protection Confirmed: ${formatNaira(liveAmountKobo)} transferred from Buyer wallet into escrow custody. Seller physical address unlocked. Collection OTP issued to Buyer.`,
+      text: `🔒 Payment Protection Confirmed: ${formatNaira(liveAmountKobo)} transferred from Buyer wallet into escrow custody. Seller physical address unlocked. The collection OTP is issued after the buyer inspects the item.`,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       type: "escrow_lock",
       data: {
         amountKobo: liveAmountKobo,
-        otpCode: generatedOtp,
       },
     };
 
@@ -592,7 +563,6 @@ export function TransactionChatModal({
     try {
       await patchOffer({
         status: "in_collection",
-        generateOtp: true,
         messages: [escrowMsg],
       });
       const refreshed = await reloadFromServer();
@@ -600,7 +570,7 @@ export function TransactionChatModal({
         onUpdateOffer({
           ...serverOffer,
           status: "in_collection",
-          otpCode: refreshed?.otpCode || generatedOtp,
+          otpCode: refreshed?.otpCode,
           messages: updatedMsgs,
         });
       }
@@ -725,9 +695,13 @@ export function TransactionChatModal({
               <ShieldCheck className="h-4 w-4 text-emerald-700 shrink-0" />
               <span>
                 <strong>Seller Handover Address (Unlocked):</strong>{" "}
-                {offer.sellerAddress?.houseNumber || "Block 4, Flat B"},{" "}
-                {offer.sellerAddress?.landmark ? `${offer.sellerAddress.landmark}, ` : "Behind Slot Tech Hub, "}
-                {offer.sellerAddress?.area || "Ikeja"}, {offer.sellerAddress?.state || "Lagos"}
+                {[
+                  serverOffer.sellerAddress?.houseNumber,
+                  serverOffer.sellerAddress?.landmark,
+                  serverOffer.sellerAddress?.area,
+                  serverOffer.sellerAddress?.city,
+                  serverOffer.sellerAddress?.state,
+                ].filter(Boolean).join(", ") || "Not provided yet. Ask the seller in this chat."}
               </span>
             </div>
             <span className="text-[10px] bg-emerald-100 text-emerald-900 font-medium px-2.5 py-0.5 rounded-full border border-emerald-200 shrink-0 self-start sm:self-auto">
@@ -749,21 +723,21 @@ export function TransactionChatModal({
         )}
 
         {/* Bidding Indicator Banner — shown to buyer when another offer is higher */}
-        {mode === "buyer" && hasHigherBid && higherBidAmount !== null && !biddingBannerDismissed && (
+        {higherBidKobo > dismissedBidKobo && (
           <div className="bg-amber-50 border-b border-amber-200 px-5 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2 text-amber-900">
               <ArrowUpRight className="h-4 w-4 text-amber-600 shrink-0" />
               <span>
                 <strong>Higher Bid Detected</strong>{" "}
                 <span className="font-mono text-amber-800">
-                  Another buyer has offered {formatNaira(higherBidAmount)} for this item.
+                  Another buyer has offered {formatNaira(higherBidKobo)} for this item.
                 </span>
               </span>
             </div>
             <div className="flex items-center gap-2 sm:flex-shrink-0">
               <button
                 onClick={() => {
-                  setBiddingBannerDismissed(true);
+                  setDismissedBidKobo(higherBidKobo);
                   router.push("/dashboard/buy");
                 }}
                 className="inline-flex items-center gap-1 rounded-full bg-amber-600 px-3 py-1.5 text-[10px] font-medium text-white hover:bg-amber-700 active:scale-[0.95] transition-all shrink-0"
@@ -772,7 +746,7 @@ export function TransactionChatModal({
                 <span>View Dashboard</span>
               </button>
               <button
-                onClick={() => setBiddingBannerDismissed(true)}
+                onClick={() => setDismissedBidKobo(higherBidKobo)}
                 className="text-[10px] text-amber-500 hover:text-amber-700 underline hover:underline shrink-0"
               >
                 Dismiss

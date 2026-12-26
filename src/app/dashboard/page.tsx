@@ -33,7 +33,7 @@ import { useBalanceVisibility } from "@/hooks/useBalanceVisibility";
 import { formatNaira } from "@/lib/utils";
 import { TransactionChatModal } from "@/components/dashboard/TransactionChatModal";
 import { Offer } from "@/lib/types";
-import { getLiveOffers, getLiveWallet, isSupabaseConfigured } from "@/lib/supabase/data";
+import { getLiveOffers, getLiveWallet, mapDbOfferToType, isSupabaseConfigured } from "@/lib/supabase/data";
 import { createClient } from "@/lib/supabase/client";
 import { MapPin, CreditCard } from "@phosphor-icons/react";
 import { ReviewPromptModal } from "@/components/dashboard/ReviewPromptModal";
@@ -141,7 +141,7 @@ export default function DashboardHomePage() {
         const cutoff24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
         // Fetch offers where user is a party and status is completed or cancelled
-        const res = await fetch(`/api/offers?userId=${encodeURIComponent(user.id)}&role=all`);
+        const res = await fetch("/api/offers?role=all");
         if (!res.ok) return;
         const json = await res.json();
         const userOffers = json.offers || [];
@@ -158,11 +158,11 @@ export default function DashboardHomePage() {
           if (!["completed", "cancelled"].includes(o.status)) return false;
           if (reviewedOfferIds.includes(o.id)) return false;
           const updatedAt = new Date(o.updated_at || o.created_at);
-          return updatedAt >= cutoff24h && updatedAt <= cutoff48h;
+          return updatedAt >= cutoff48h && updatedAt <= cutoff24h;
         });
 
         if (pending) {
-          setPendingReviewOffer(pending as Offer);
+          setPendingReviewOffer(mapDbOfferToType(pending));
           setShowReviewPrompt(true);
         }
       } catch (e) {
@@ -335,7 +335,7 @@ export default function DashboardHomePage() {
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-800 text-[11px] font-medium">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Verified Account
+              {user?.isNinVerified ? "Verified Account" : "Verification Pending"}
             </span>
             <span className="text-xs text-stone-400">ID: {user?.id ? user.id.slice(0, 8) : "AKB-2026"}</span>
           </div>

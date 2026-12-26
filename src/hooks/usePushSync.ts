@@ -2,14 +2,14 @@
 
 import { useEffect, useRef } from "react";
 import { subscribeUserToPush } from "@/lib/pushClient";
-import { SeededAccount } from "@/lib/users";
+import { UserAccount } from "@/lib/users";
 
 /**
  * usePushSync ensures that whenever an authenticated user is active
  * and notification permission is granted, their push subscription
  * is reliably saved and linked to their user_id in the Supabase push_subscriptions table.
  */
-export function usePushSync(user: SeededAccount | null) {
+export function usePushSync(user: UserAccount | null) {
   const lastSyncedUserRef = useRef<string | null>(null);
 
   useEffect(() => {

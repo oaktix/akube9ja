@@ -6,6 +6,8 @@
  * Automatically switches to mock mode when DELIVRIE_API_KEY is not configured.
  */
 
+import { wantsNotification } from "@/lib/notificationPrefs";
+
 const DELIVRIE_API_BASE = "https://delivrie.io/api";
 
 export interface DelivrieTag {
@@ -21,6 +23,8 @@ export interface SendEmailOptions {
   from?: string;
   replyTo?: string;
   tags?: DelivrieTag[];
+  /** Set for alerts: skips the email if this user has turned email alerts off. */
+  alertUserId?: string;
 }
 
 export interface SendEmailResponse {
@@ -43,6 +47,10 @@ export function isDelivrieConfigured(): boolean {
  * If no key is configured, mocks the delivery with development logging.
  */
 export async function sendEmail(options: SendEmailOptions): Promise<SendEmailResponse> {
+  if (options.alertUserId && !(await wantsNotification(options.alertUserId, "email"))) {
+    return { success: false, error: "This user has turned off email alerts." };
+  }
+
   const apiKey = process.env.DELIVRIE_API_KEY;
   const defaultFrom = process.env.DELIVRIE_FROM_EMAIL || "Akube9ja <notifications@mail.akube9ja.com>";
   const from = options.from || defaultFrom;

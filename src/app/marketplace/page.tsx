@@ -1,6 +1,7 @@
 ﻿"use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   SlidersHorizontal,
   SquaresFour,
@@ -13,12 +14,24 @@ import {
 } from "@phosphor-icons/react";
 import { Listing } from "@/lib/types";
 import { ProductCard } from "@/components/marketplace/ProductCard";
-import { FilterDrawer, FilterState } from "@/components/marketplace/FilterDrawer";
+import { FilterDrawer, FilterState, MAX_PRICE_FILTER } from "@/components/marketplace/FilterDrawer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { AiSearchBar } from "@/components/marketplace/AiSearchBar";
 import { getLiveListings } from "@/lib/supabase/data";
+import { CATEGORIES } from "@/lib/data";
+
+const categoryName = (id: string) => CATEGORIES.find((c) => c.id === id)?.name || id;
 
 export default function MarketplacePage() {
+  return (
+    <Suspense>
+      <MarketplaceContent />
+    </Suspense>
+  );
+}
+
+function MarketplaceContent() {
+  const searchParams = useSearchParams();
   const [allListings, setAllListings] = useState<Listing[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [layout, setLayout] = useState<"grid" | "list">("grid");
@@ -27,7 +40,15 @@ export default function MarketplacePage() {
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [sortBy, setSortBy] = useState<"newest" | "price_asc" | "price_desc" | "rating">("newest");
   const [appliedFilters, setAppliedFilters] = useState<FilterState | null>(null);
+  const [stateFilter, setStateFilter] = useState("All");
   const [listingCategories, setListingCategories] = useState<string[]>([]);
+
+  // Links from the footer, home page and search bar arrive as ?cat=, ?search= and ?state=
+  useEffect(() => {
+    setSelectedCategory(searchParams.get("cat") || searchParams.get("category") || "all");
+    setSearchQuery(searchParams.get("search") || "");
+    setStateFilter(searchParams.get("state") || "All");
+  }, [searchParams]);
 
   // Sync strictly with live database (Source of Truth - No Mock Fallbacks)
   useEffect(() => {
@@ -79,6 +100,10 @@ export default function MarketplacePage() {
         return false;
       }
 
+      if (stateFilter !== "All" && item.state !== stateFilter) {
+        return false;
+      }
+
       // Applied drawer filters
       if (appliedFilters) {
         if (appliedFilters.state !== "All" && item.state !== appliedFilters.state) {
@@ -90,12 +115,12 @@ export default function MarketplacePage() {
         if (appliedFilters.condition !== "All" && item.condition !== appliedFilters.condition) {
           return false;
         }
-        if (item.priceKobo / 100 > appliedFilters.maxPrice) {
+        if (appliedFilters.maxPrice < MAX_PRICE_FILTER && item.priceKobo / 100 > appliedFilters.maxPrice) {
           return false;
         }
         if (
           appliedFilters.brand.length > 0 &&
-          (!item.brand || !appliedFilters.brand.includes(item.brand))
+          !appliedFilters.brand.some((b) => `${item.brand || ""} ${item.title}`.toLowerCase().includes(b.toLowerCase()))
         ) {
           return false;
         }
@@ -108,7 +133,7 @@ export default function MarketplacePage() {
       if (sortBy === "rating") return b.seller.rating - a.seller.rating;
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
-  }, [allListings, searchQuery, selectedCategory, appliedFilters, sortBy]);
+  }, [allListings, searchQuery, selectedCategory, stateFilter, appliedFilters, sortBy]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6 min-h-screen bg-[#f5f5f7]">
@@ -183,13 +208,15 @@ export default function MarketplacePage() {
 
       {/* AI Search Bar with 'Ask AI' button (Natural language query parser) */}
       <AiSearchBar
-        initialQuery={searchQuery}
+        key={searchParams.toString()}
+        initialQuery={searchQuery || searchParams.get("search") || ""}
+        initialState={searchParams.get("state") || "All"}
         className="w-full"
       />
 
       {/* Category Pills (Figma 2:830 Tag/Ordinary) */}
       <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none" data-lenis-prevent>
-        {listingCategories.map((cat) => {
+        {["all", ...listingCategories].map((cat) => {
           const isActive = selectedCategory === cat;
           return (
             <button
@@ -200,7 +227,7 @@ export default function MarketplacePage() {
                 : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
                 }`}
             >
-              {cat}
+              {categoryName(cat)}
             </button>
           );
         })}
@@ -252,6 +279,7 @@ export default function MarketplacePage() {
             onClick: () => {
               setSearchQuery("");
               setSelectedCategory("all");
+              setStateFilter("All");
               setAppliedFilters(null);
             },
           }}

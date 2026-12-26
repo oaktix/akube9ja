@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { requireUser } from "@/lib/apiAuth";
 import { createLiveNotification } from "@/lib/supabase/data";
 import { sendPushToUser } from "@/lib/pushServer";
 
@@ -12,9 +13,10 @@ export async function GET(request: NextRequest) {
     const supabase = createAdminClient();
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get("userId"); // reviewee
+    const reviewerId = searchParams.get("reviewerId");
     const offerId = searchParams.get("offerId");
-    const limit = Number(searchParams.get("limit") || "20");
-    const offset = Number(searchParams.get("offset") || "0");
+    const limit = Math.min(100, Math.max(1, Number(searchParams.get("limit")) || 20));
+    const offset = Math.max(0, Number(searchParams.get("offset")) || 0);
 
     let query = supabase
       .from("reviews")
@@ -22,12 +24,15 @@ export async function GET(request: NextRequest) {
         *,
         reviewer:profiles!reviewer_id(full_name, avatar_url, role),
         reviewee:profiles!reviewee_id(full_name, avatar_url)
-      `)
+      `, { count: "exact" })
       .order("created_at", { ascending: false })
       .range(offset, offset + limit - 1);
 
     if (userId) {
       query = query.eq("reviewee_id", userId);
+    }
+    if (reviewerId) {
+      query = query.eq("reviewer_id", reviewerId);
     }
     if (offerId) {
       query = query.eq("offer_id", offerId);
@@ -54,9 +59,11 @@ export async function GET(request: NextRequest) {
 // Body: { offerId, revieweeId, rating (1-5), comment? }
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { offerId, revieweeId, rating, comment } = body;
-    const reviewerId = body.reviewerId || body.userId;
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
+    const { offerId, revieweeId, rating, comment } = await request.json();
+    const reviewerId = auth.user.id;
 
     if (!offerId || !revieweeId || rating === undefined || rating === null) {
       return NextResponse.json(
@@ -142,7 +149,7 @@ export async function POST(request: NextRequest) {
         reviewer_id: reviewerId,
         reviewee_id: revieweeId,
         rating: numericRating,
-        comment: comment || null,
+        comment: typeof comment === "string" ? comment.trim().slice(0, 1000) || null : null,
       })
       .select()
       .single();

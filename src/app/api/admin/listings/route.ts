@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/apiAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireAdmin();
+    if (auth.response) return auth.response;
+
     const supabase = createAdminClient();
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
@@ -33,7 +37,7 @@ export async function GET(request: NextRequest) {
           email,
           avatar_url
         )
-      `)
+      `, { count: "exact" })
       .order("created_at", { ascending: false })
       .range(offset, offset + limit - 1);
 
@@ -46,7 +50,9 @@ export async function GET(request: NextRequest) {
     }
 
     if (search) {
-      query = query.ilike("title", `%${search}%`).or(`description.ilike.%${search}%,category.ilike.%${search}%`);
+      // Strip characters that have meaning in PostgREST filters
+      const term = search.replace(/[%,()"\\]/g, " ").trim();
+      if (term) query = query.or(`title.ilike.%${term}%,description.ilike.%${term}%,category.ilike.%${term}%`);
     }
 
     const { data, error, count } = await query;
@@ -66,7 +72,7 @@ export async function GET(request: NextRequest) {
       views: l.views || 0,
       saves: l.saves || 0,
       createdAt: l.created_at,
-      seller: l.seller?.[0] || null,
+      seller: (Array.isArray(l.seller) ? l.seller[0] : l.seller) || null,
     }));
 
     return NextResponse.json({

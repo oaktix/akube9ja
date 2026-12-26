@@ -17,6 +17,7 @@ import {
 } from "@phosphor-icons/react";
 import { useAuth } from "@/context/AuthContext";
 import { AkubeLogo } from "@/components/ui/AkubeLogo";
+import { isNigerianMobile } from "@/lib/phone";
 import { OtpInput } from "@/components/ui/OtpInput";
 
 export default function SignupPage() {
@@ -76,11 +77,11 @@ export default function SignupPage() {
       setFieldError("Please enter your full legal name (first and last name).");
       return;
     }
-    if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
       setFieldError("Enter a valid email address.");
       return;
     }
-    if (!/^[0-9]{10,11}$/.test(formData.phone.replace(/\s/g, ""))) {
+    if (!isNigerianMobile(formData.phone)) {
       setFieldError("Enter a valid Nigerian phone number (10–11 digits).");
       return;
     }

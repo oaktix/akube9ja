@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/apiAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireAdmin();
+    if (auth.response) return auth.response;
+
     const supabase = createAdminClient();
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status") || "pending";
@@ -18,15 +22,13 @@ export async function GET(request: NextRequest) {
         email,
         full_name,
         role,
-        phone,
+        phone_number,
         is_nin_verified,
         is_bvn_verified,
-        nin,
-        bvn,
         avatar_url,
         created_at,
         updated_at
-      `)
+      `, { count: "exact" })
       .order("created_at", { ascending: false })
       .range(offset, offset + limit - 1);
 
@@ -36,7 +38,7 @@ export async function GET(request: NextRequest) {
       query = query.eq("is_nin_verified", true).eq("is_bvn_verified", true);
     } else if (status === "rejected") {
       // Could add a rejected flag if needed; for now return empty
-      query = query.is("id", "null");
+      query = query.is("id", null);
     }
 
     const { data, error, count } = await query;
@@ -53,9 +55,7 @@ export async function GET(request: NextRequest) {
         email: p.email,
         name: p.full_name || "Unknown",
         role: p.role,
-        phone: p.phone,
-        nin: p.nin,
-        bvn: p.bvn,
+        phone: p.phone_number,
         ninVerified: p.is_nin_verified,
         bvnVerified: p.is_bvn_verified,
         ninStatus,

@@ -265,6 +265,11 @@ export default function BuyPurchasesPage() {
                     <p className="text-xs text-stone-500 mt-0.5">
                       Seller: <strong>{offer.sellerName}</strong> • Offer: <strong className="text-[#1d1d1f]">{formatNaira(offer.amountKobo)}</strong>
                     </p>
+                    {offer.higherBidKobo && (
+                      <p className="mt-1 text-[11px] font-medium text-amber-700">
+                        Another buyer has offered {formatNaira(offer.higherBidKobo)}
+                      </p>
+                    )}
                   </div>
                 </div>
 

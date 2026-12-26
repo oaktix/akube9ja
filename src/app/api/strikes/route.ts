@@ -1,21 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { requireUser } from "@/lib/apiAuth";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/strikes?sellerId= -> strike count and remaining before ban (3 strikes = banned)
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+
     const supabase = createAdminClient();
     const { searchParams } = new URL(request.url);
-    const sellerId = searchParams.get("sellerId");
-
-    if (!sellerId) {
-      return NextResponse.json(
-        { success: false, error: "sellerId is required." },
-        { status: 400 }
-      );
-    }
+    // Only admins can look at someone else's strikes
+    const sellerId = (auth.user.isAdmin && searchParams.get("sellerId")) || auth.user.id;
 
     // Get profile strike count
     const { data: profile, error: profErr } = await supabase

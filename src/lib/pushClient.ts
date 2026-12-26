@@ -28,10 +28,22 @@ export async function subscribeUserToPush(
       registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
     }
     await navigator.serviceWorker.ready;
-    const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "BPmrIDovopDG3hcwNmIHn_Qa9P0AGCrDGWCCBvjYrIw7s-OPio4osnRAMeyxVsmW4nsNyXB0UHKm5nE1vVzuUSo";
+    const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+    if (!vapidPublicKey) return { success: false, error: "Push notifications are not configured." };
     const convertedVapidKey = urlBase64ToUint8Array(vapidPublicKey);
 
     let subscription = await registration.pushManager.getSubscription();
+
+    // A subscription made with an older VAPID key can no longer receive messages
+    const currentKey = subscription?.options.applicationServerKey;
+    if (subscription && currentKey) {
+      const bytes = new Uint8Array(currentKey);
+      const sameKey = bytes.length === convertedVapidKey.length && bytes.every((b, i) => b === convertedVapidKey[i]);
+      if (!sameKey) {
+        await subscription.unsubscribe();
+        subscription = null;
+      }
+    }
     if (!subscription) {
       subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,

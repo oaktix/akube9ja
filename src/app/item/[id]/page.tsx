@@ -25,6 +25,8 @@ import { Listing } from "@/lib/types";
 import { formatNaira } from "@/lib/utils";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
+import { useSavedItems } from "@/context/SavedItemsContext";
+import { SellerReviews } from "@/components/marketplace/SellerReviews";
 import { MakeOfferModal } from "@/components/marketplace/MakeOfferModal";
 import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import { ShimmerBadge } from "@/components/ui/ShimmerBadge";
@@ -37,6 +39,8 @@ export default function ProductDetailPage() {
   const id = params?.id as string;
   const { user } = useAuth();
   const { addToCart, hasItem } = useCart();
+  const savedItems = useSavedItems();
+  const isSaved = savedItems.isSaved(id);
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -59,7 +63,6 @@ export default function ProductDetailPage() {
       { opacity: 1, x: 0, scale: 1, duration: 0.34, ease: "power2.out" }
     );
   }, [selectedImageIndex]);
-  const [isSaved, setIsSaved] = useState(false);
   const [isOfferOpen, setIsOfferOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [showPushPrompt, setShowPushPrompt] = useState<boolean | null>(null);
@@ -77,7 +80,7 @@ export default function ProductDetailPage() {
           fetch("/api/listings", {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id, views: (live.views || 0) + 1 }),
+            body: JSON.stringify({ id, incrementView: true }),
           }).catch((err) => console.warn("Could not increment listing views:", err));
         } else {
           setListing(null);
@@ -183,13 +186,14 @@ export default function ProductDetailPage() {
 
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setIsSaved(!isSaved)}
+              onClick={() => savedItems.toggleSaved(id)}
+              aria-pressed={isSaved}
               aria-label="Save listing"
               className={`h-8 w-8 rounded-full border border-[#e0e0e0] flex items-center justify-center active:scale-[0.95] transition-all ${
                 isSaved ? "bg-rose-50 text-rose-500 border-rose-200" : "bg-white text-stone-600 hover:text-stone-900"
               }`}
             >
-              <Heart className={`h-4 w-4 ${isSaved ? "fill-rose-500" : ""}`} />
+              <Heart weight={isSaved ? "fill" : "regular"} className="h-4 w-4" />
             </button>
             <button
               onClick={handleShare}
@@ -279,7 +283,7 @@ export default function ProductDetailPage() {
                   {listing.seller.rating.toFixed(1)}
                 </span>
                 <span>&bull;</span>
-                <span>{listing.seller.reviewCount} verified reviews</span>
+                <span>{listing.seller.reviewCount} {listing.seller.reviewCount === 1 ? "review" : "reviews"}</span>
                 <span>&bull;</span>
                 <span className="flex items-center gap-1">
                   <Clock className="h-3.5 w-3.5 text-stone-400" />
@@ -418,69 +422,7 @@ export default function ProductDetailPage() {
           </div>
         </div>
 
-        {/* Verified Reviews Section */}
-        <div className="border-t border-[#e0e0e0] pt-10 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <h3 className="text-xl font-semibold text-[#1d1d1f] tracking-tight">
-                Verified Handshake Reviews ({listing.seller.reviewCount})
-              </h3>
-              <p className="text-xs text-stone-500">
-                Submitted only after verified 6-digit OTP completion
-              </p>
-            </div>
-            <div className="flex items-center gap-1 font-semibold text-sm text-[#1d1d1f]">
-              <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-              <span>{listing.seller.rating.toFixed(1)} out of 5</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="h-8 w-8 rounded-full bg-[#f5f5f7] flex items-center justify-center font-medium text-xs text-[#1d1d1f]">
-                    TB
-                  </div>
-                  <div>
-                    <div className="text-xs font-semibold text-[#1d1d1f]">Tunde B. (Lagos)</div>
-                    <div className="text-[10px] text-stone-400">Verified Collection &bull; Oct 2026</div>
-                  </div>
-                </div>
-                <div className="flex text-amber-400">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="h-3.5 w-3.5 fill-amber-400" />
-                  ))}
-                </div>
-              </div>
-              <p className="text-[13px] text-stone-600 leading-relaxed">
-                &quot;Met at Ikeja City Mall. Inspected the MacBook battery cycle count and screen carefully before providing my OTP. Smooth transaction, seller was very polite.&quot;
-              </p>
-            </div>
-
-            <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="h-8 w-8 rounded-full bg-[#f5f5f7] flex items-center justify-center font-medium text-xs text-[#1d1d1f]">
-                    KA
-                  </div>
-                  <div>
-                    <div className="text-xs font-semibold text-[#1d1d1f]">Kemi A. (Lekki)</div>
-                    <div className="text-[10px] text-stone-400">Verified Collection &bull; Nov 2026</div>
-                  </div>
-                </div>
-                <div className="flex text-amber-400">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="h-3.5 w-3.5 fill-amber-400" />
-                  ))}
-                </div>
-              </div>
-              <p className="text-[13px] text-stone-600 leading-relaxed">
-                &quot;The escrow hold gave me complete peace of mind. Was scared of paying beforehand, but knowing funds stay locked until OTP release made all the difference.&quot;
-              </p>
-            </div>
-          </div>
-        </div>
+        <SellerReviews sellerId={listing.seller.id} rating={listing.seller.rating} />
       </div>
 
       {/* Offer Modal */}

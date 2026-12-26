@@ -1,189 +1,97 @@
 /**
- * Rimbra Social Notifications API Client for Akube9ja
- * Official Documentation: https://rimbra.app/docs/whatsapp-api
- * Webhooks Guide: https://rimbra.app/docs/webhooks-guide
+ * Numa WhatsApp client for Akube9ja (server only).
+ * Documentation: https://numaconnect.vercel.app/docs
  *
- * Handles WhatsApp transactional alerts for Akube9ja:
- * - New offers on listings
- * - Counter-offers
- * - Offer acceptances
- * - Escrow payment deposits & protected custody
- * - 6-Digit handshake OTP verifications & wallet payouts
- * - Negotiation cancellations
- * - Higher bid alerts for competing buyers
- *
- * Automatically switches to mock mode when RIMBRA_NOTIFY_KEY is not configured.
+ * Logs messages instead of sending them when keys are missing in development.
+ * In production, missing keys are an error, so a failed send is never reported as delivered.
  */
 
 import crypto from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { formatPhoneToE164 } from "@/lib/phone";
+import { wantsNotification } from "@/lib/notificationPrefs";
 
-const RIMBRA_API_BASE = "https://api.rimbra.app/ntf/v1";
+const DEFAULT_BASE_URL = "https://numaconnect.vercel.app";
+const REQUEST_TIMEOUT_MS = 10_000;
 
 export interface SendWhatsAppOptions {
-  to: string; // E.164 phone number, e.g. +2348012345678
+  to: string; // Any Nigerian format or E.164
   text: string;
-  from?: string; // Optional linked WhatsApp number
-  mediaUrl?: string; // Optional image/document/audio URL
+  mediaUrl?: string;
   mediaType?: "image" | "video" | "audio" | "document";
+  /** Reuse the same key to make a repeated send a no-op. */
+  idempotencyKey?: string;
 }
 
 export interface SendWhatsAppResponse {
   success: boolean;
   id?: string;
-  status?: "queued" | "sent" | "failed" | "mocked";
+  status?: string;
   error?: string;
   mocked?: boolean;
 }
 
-/**
- * Checks if live Rimbra API credentials are configured.
- */
-export function isRimbraConfigured(): boolean {
-  const key = process.env.RIMBRA_NOTIFY_KEY;
-  return typeof key === "string" && key.trim().length > 10;
+export function isNumaConfigured(): boolean {
+  return Boolean(process.env.NUMA_API_KEY?.trim() && process.env.NUMA_SENDER_ID?.trim());
 }
 
-/**
- * Formats a phone number to standard E.164 format.
- * Examples:
- * - "09075524434" -> "+2349075524434"
- * - "08012345678" -> "+2348012345678"
- * - "+2348012345678" -> "+2348012345678"
- * - "2348012345678" -> "+2348012345678"
- */
-export function formatPhoneToE164(phone: string, defaultCountryCode = "234"): string | null {
-  if (!phone || typeof phone !== "string") return null;
-
-  // Strip all whitespace, hyphens, and non-digit characters except leading +
-  let cleaned = phone.replace(/[\s\-\(\)]/g, "").trim();
-
-  if (cleaned.startsWith("+")) {
-    const digits = cleaned.slice(1).replace(/\D/g, "");
-    return digits.length >= 8 ? `+${digits}` : null;
-  }
-
-  const digits = cleaned.replace(/\D/g, "");
-
-  // Nigerian standard 11-digit local mobile: 080..., 090..., 070..., 081..., 091...
-  if (digits.startsWith("0") && digits.length === 11) {
-    return `+${defaultCountryCode}${digits.slice(1)}`;
-  }
-
-  // Already prefixed with country code without plus: 23480...
-  if (digits.startsWith(defaultCountryCode) && digits.length >= 12) {
-    return `+${digits}`;
-  }
-
-  // Fallback: 10-digit number without leading 0
-  if (digits.length === 10) {
-    return `+${defaultCountryCode}${digits}`;
-  }
-
-  if (digits.length >= 8) {
-    return `+${digits}`;
-  }
-
-  return null;
-}
-
-/**
- * Sends a WhatsApp message via Rimbra API (POST https://api.rimbra.app/ntf/v1/messages).
- * Falls back to development mock mode if RIMBRA_NOTIFY_KEY is not set.
- */
+/** Queues a WhatsApp message via Numa. Success means queued, not yet delivered. */
 export async function sendWhatsAppMessage(options: SendWhatsAppOptions): Promise<SendWhatsAppResponse> {
-  const apiKey = process.env.RIMBRA_NOTIFY_KEY;
-  const fromNumber = options.from || process.env.RIMBRA_WHATSAPP_FROM || undefined;
-  const formattedTo = formatPhoneToE164(options.to);
+  const to = formatPhoneToE164(options.to);
+  if (!to) return { success: false, error: "Invalid destination phone number." };
 
-  if (!formattedTo) {
-    console.warn(`[Rimbra WhatsApp] Invalid destination phone number: "${options.to}"`);
-    return {
-      success: false,
-      error: `Invalid destination phone number: "${options.to}"`,
-    };
+  if (!isNumaConfigured()) {
+    if (process.env.NODE_ENV === "production") {
+      console.error("[Numa] NUMA_API_KEY or NUMA_SENDER_ID is not set.");
+      return { success: false, error: "WhatsApp messaging is not configured." };
+    }
+    console.log(`[Numa mock] To ${to}\n${options.text}`);
+    return { success: true, id: `mock_${crypto.randomUUID()}`, status: "mocked", mocked: true };
   }
 
-  // ─── MOCK MODE (When keys are not yet provided) ───────────────────────────
-  if (!isRimbraConfigured()) {
-    console.log("------------------------------------------------------------");
-    console.log("💬 [RIMBRA WHATSAPP CLIENT - MOCK MODE]");
-    if (fromNumber) console.log(`From:    ${fromNumber}`);
-    console.log(`To:      ${formattedTo}`);
-    console.log(`Text:    ${options.text.replace(/\n/g, "\n         ")}`);
-    if (options.mediaUrl) {
-      console.log(`Media:   ${options.mediaUrl} (${options.mediaType || "image"})`);
-    }
-    console.log("Status:  Mock queued (Set RIMBRA_NOTIFY_KEY in .env.local for live WhatsApp delivery)");
-    console.log("------------------------------------------------------------");
+  const baseUrl = (process.env.NUMA_BASE_URL?.trim() || DEFAULT_BASE_URL).replace(/\/+$/, "");
+  const body = JSON.stringify({
+    sender_id: process.env.NUMA_SENDER_ID!.trim(),
+    to,
+    ...(options.mediaUrl
+      ? { type: options.mediaType || "image", media_url: options.mediaUrl, caption: options.text }
+      : { type: "text", text: options.text.slice(0, 4096) }),
+    idempotency_key: options.idempotencyKey || crypto.randomUUID(),
+  });
 
-    return {
-      success: true,
-      id: `mock_rimbra_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
-      status: "mocked",
-      mocked: true,
-    };
+  // One retry for network errors and 5xx. The idempotency key prevents duplicate messages.
+  let lastError = "Could not reach the WhatsApp service.";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(`${baseUrl}/api/v1/messages`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${process.env.NUMA_API_KEY!.trim()}`,
+          "Content-Type": "application/json",
+        },
+        body,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (response.ok && data.success !== false) {
+        return { success: true, id: data.message_id, status: data.status || "queued", mocked: false };
+      }
+
+      const detail = data.error?.message || data.message || data.error?.code || data.error || data.code;
+      lastError = typeof detail === "string" ? detail : `HTTP ${response.status}`;
+      console.error("[Numa] Send failed:", response.status, lastError);
+      if (response.status < 500) break;
+    } catch (err: any) {
+      console.error("[Numa] Network error:", err?.message || err);
+    }
   }
-
-  // ─── LIVE DISPATCH VIA RIMBRA SOCIAL NOTIFICATIONS API ───────────────────
-  try {
-    const contentPayload: Record<string, any> = {
-      text: options.text,
-    };
-
-    if (options.mediaUrl) {
-      contentPayload.media_url = options.mediaUrl;
-      contentPayload.media_type = options.mediaType || "image";
-    }
-
-    const bodyPayload: Record<string, any> = {
-      channel: "whatsapp",
-      to: formattedTo,
-      content: contentPayload,
-    };
-
-    if (fromNumber) {
-      bodyPayload.from = fromNumber;
-    }
-
-    const response = await fetch(`${RIMBRA_API_BASE}/messages`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey!.trim()}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(bodyPayload),
-    });
-
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-      const errMsg = data.error || data.detail || `HTTP ${response.status}`;
-      console.error("[Rimbra WhatsApp] Dispatch error:", errMsg, data);
-      return {
-        success: false,
-        error: errMsg,
-      };
-    }
-
-    console.info(`[Rimbra WhatsApp] Dispatched to ${formattedTo} -> Message ID: ${data.id || "queued"}`);
-    return {
-      success: true,
-      id: data.id,
-      status: data.status || "queued",
-      mocked: false,
-    };
-  } catch (err: any) {
-    console.error("[Rimbra WhatsApp] Network exception:", err);
-    return {
-      success: false,
-      error: err.message || "Failed to dispatch WhatsApp message via Rimbra",
-    };
-  }
+  return { success: false, error: lastError };
 }
 
 /**
  * Sends a WhatsApp notification to a user by looking up their phone number in Supabase profiles.
+ * Respects the user's preferences, so send security codes with sendWhatsAppMessage instead.
  */
 export async function sendWhatsAppToUser(
   userId: string,
@@ -191,6 +99,10 @@ export async function sendWhatsAppToUser(
   mediaOptions?: { mediaUrl?: string; mediaType?: "image" | "video" | "audio" | "document" }
 ): Promise<SendWhatsAppResponse> {
   try {
+    if (!(await wantsNotification(userId, "whatsapp"))) {
+      return { success: false, error: "This user has turned off WhatsApp alerts." };
+    }
+
     const supabase = createAdminClient();
     const { data: profile } = await supabase
       .from("profiles")
@@ -212,7 +124,7 @@ export async function sendWhatsAppToUser(
       mediaType: mediaOptions?.mediaType,
     });
   } catch (err: any) {
-    console.warn(`[Rimbra WhatsApp] Failed to look up user ${userId} for WhatsApp:`, err);
+    console.warn(`[Numa] Failed to look up user ${userId} for WhatsApp:`, err);
     return {
       success: false,
       error: err.message,
@@ -220,54 +132,27 @@ export async function sendWhatsAppToUser(
   }
 }
 
-/**
- * Verifies the cryptographic HMAC-SHA256 signature from Rimbra Webhooks.
- *
- * Rimbra Webhook Spec:
- * - Header: X-Rimbra-Timestamp
- * - Header: X-Rimbra-Signature (format: sha256=<hex>)
- * - Signature string: `${timestamp}.${rawBody}`
- */
-export function verifyRimbraWebhook(
+/** Verifies the HMAC signature Numa sends with each webhook. */
+export function verifyNumaWebhook(
   rawBody: string,
-  headers: Record<string, string | string[] | undefined>,
-  secret?: string
+  timestamp: string | null,
+  signature: string | null
 ): boolean {
-  const signingSecret = secret || process.env.RIMBRA_WEBHOOK_SECRET;
-  if (!signingSecret) {
-    console.warn("[Rimbra Webhook] No RIMBRA_WEBHOOK_SECRET configured; skipping signature verification in development.");
-    return true;
-  }
+  const secret = process.env.NUMA_WEBHOOK_SECRET?.trim();
+  if (!secret || !timestamp || !signature) return false;
 
-  const rawTimestamp = headers["x-rimbra-timestamp"];
-  const timestamp = Array.isArray(rawTimestamp) ? rawTimestamp[0] : rawTimestamp;
+  // Reject replays older than 5 minutes. Accepts seconds, milliseconds or ISO timestamps.
+  const numeric = Number(timestamp);
+  const sentAtMs = Number.isFinite(numeric)
+    ? numeric > 1e12 ? numeric : numeric * 1000
+    : Date.parse(timestamp);
+  if (!Number.isFinite(sentAtMs) || Math.abs(Date.now() - sentAtMs) > 5 * 60 * 1000) return false;
 
-  if (!timestamp) {
-    return false;
-  }
-
-  // 5 minute replay attack prevention window
-  const ageSeconds = Math.abs(Date.now() / 1000 - Number(timestamp));
-  if (ageSeconds > 300) {
-    console.warn(`[Rimbra Webhook] Request timestamp expired (age: ${ageSeconds}s)`);
-    return false;
-  }
-
-  const rawSig = headers["x-rimbra-signature"];
-  const given = (Array.isArray(rawSig) ? rawSig[0] : rawSig) || "";
-
-  const expected =
-    "sha256=" +
-    crypto
-      .createHmac("sha256", signingSecret.trim())
-      .update(`${timestamp}.${rawBody}`)
-      .digest("hex");
-
-  if (given.length !== expected.length) {
-    return false;
-  }
-
-  return crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+  const expected = Buffer.from(
+    "sha256=" + crypto.createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex")
+  );
+  const given = Buffer.from(signature);
+  return given.length === expected.length && crypto.timingSafeEqual(given, expected);
 }
 
 // ============================================================================

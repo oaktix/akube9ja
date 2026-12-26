@@ -1,12 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/delivrie";
-import {
-  broadcastPushNotification,
-  getSubscriptionByUserId,
-  sendPushToSubscription,
-  sendPushToUser,
-} from "@/lib/pushServer";
+import { sendPushToUser } from "@/lib/pushServer";
+import { PUBLIC_PROFILE_COLUMNS, requireActiveUser, requireUser } from "@/lib/apiAuth";
 import { createLiveNotification } from "@/lib/supabase/data";
 import {
   sendWhatsAppOfferCreated,
@@ -18,30 +14,34 @@ import {
   sendWhatsAppHigherBid,
   sendWhatsAppItemSold,
   sendWhatsAppCollectionOtp,
-} from "@/lib/rimbra";
+} from "@/lib/numa";
+import { withHigherBids } from "@/lib/higherBids";
+import { randomInt } from "crypto";
+
+const FUNDED_STATUSES = ["escrow_funded", "in_collection"];
+const OFFER_SELECT = `
+  *,
+  listing:listings(*),
+  buyer:profiles!buyer_id(${PUBLIC_PROFILE_COLUMNS}),
+  seller:profiles!seller_id(${PUBLIC_PROFILE_COLUMNS}),
+  messages:offer_messages(id, sender_type, sender_name, text, message_type, data, created_at)
+` as const;
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireActiveUser();
+    if (auth.response) return auth.response;
+
     const body = await request.json();
     const listingId = body.listingId || body.listing_id;
-    const buyerId = body.buyerId || body.buyer_id;
-    const amountKobo = body.amountKobo ?? body.amount_kobo;
-    const originalPriceKobo = body.originalPriceKobo ?? body.original_price_kobo ?? amountKobo;
-    const listingTitle = body.listingTitle || body.title || "Listing";
-    const buyerName = body.buyerName || "Buyer";
+    const buyerId = auth.user.id;
+    const buyerName = auth.user.name;
+    const amountKobo = Number(body.amountKobo ?? body.amount_kobo);
 
-    if (!listingId || !buyerId || amountKobo === undefined || amountKobo === null) {
+    if (!listingId || !Number.isSafeInteger(amountKobo) || amountKobo <= 0) {
       return NextResponse.json(
-        { success: false, error: "Missing required fields: listingId, buyerId, and amountKobo are required." },
+        { success: false, error: "Choose a listing and enter a valid offer amount." },
         { status: 400 }
-      );
-    }
-
-    // Only authenticated users can make offers — no anonymous fallback
-    if (!buyerId || buyerId === "usr-buyer-anon") {
-      return NextResponse.json(
-        { success: false, error: "Authentication required: you must be signed in to make an offer." },
-        { status: 401 }
       );
     }
 
@@ -70,25 +70,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Block new offers on listings that are already sold or unavailable
-    if (listing.status === "sold" || listing.status === "removed" || listing.status === "rejected") {
+    if (listing.status !== "active") {
       return NextResponse.json(
         { success: false, error: "This item is no longer available for offers." },
-        { status: 400 }
-      );
-    }
-
-    // UUID validator regex
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-    let validBuyerUuid: string | null = null;
-    if (buyerId && isUuid.test(buyerId)) {
-      const { data: p } = await supabase.from("profiles").select("id").eq("id", buyerId).maybeSingle();
-      if (p?.id) validBuyerUuid = p.id;
-    }
-
-    if (!validBuyerUuid) {
-      return NextResponse.json(
-        { success: false, error: "Invalid buyer account." },
         { status: 400 }
       );
     }
@@ -97,7 +81,7 @@ export async function POST(request: NextRequest) {
     const { data: buyerProfile, error: buyerProfileErr } = await supabase
       .from("profiles")
       .select("is_nin_verified, phone_verified, full_name, city, state, area")
-      .eq("id", validBuyerUuid)
+      .eq("id", buyerId)
       .maybeSingle();
 
     if (buyerProfileErr || !buyerProfile) {
@@ -147,7 +131,7 @@ export async function POST(request: NextRequest) {
       .from("offers")
       .select("id, status, amount_kobo")
       .eq("listing_id", listingId)
-      .eq("buyer_id", validBuyerUuid)
+      .eq("buyer_id", buyerId)
       .in("status", ["pending", "countered", "accepted", "escrow_funded", "in_collection"]);
 
     if (existingBuyerOffers && existingBuyerOffers.length > 0) {
@@ -164,22 +148,18 @@ export async function POST(request: NextRequest) {
 
     const validSellerUuid = listing.seller_id;
 
-    const numericAmount = Number(amountKobo);
-    const numericOriginalPrice = Number(originalPriceKobo);
-
-    // Generate 6-digit handshake OTP
-    const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+    const numericAmount = amountKobo;
+    const listingTitle = listing.title || "Listing";
 
     const { data: offerData, error: offerErr } = await supabase
       .from("offers")
       .insert({
         listing_id: listingId,
-        buyer_id: validBuyerUuid,
+        buyer_id: buyerId,
         seller_id: validSellerUuid,
         amount_kobo: numericAmount,
-        original_price_kobo: numericOriginalPrice,
+        original_price_kobo: listing.price_kobo,
         status: "pending",
-        otp_code: generatedOtp,
       })
       .select()
       .single();
@@ -198,17 +178,17 @@ export async function POST(request: NextRequest) {
       const { data: bp } = await supabase
         .from("profiles")
         .select("full_name")
-        .eq("id", validBuyerUuid)
+        .eq("id", buyerId)
         .maybeSingle();
       buyerProfileData = bp;
 
       await supabase.from("offer_messages").insert({
         offer_id: offerData.id,
-        sender_id: validBuyerUuid,
+        sender_id: buyerId,
         sender_type: "buyer",
         sender_name: buyerName || buyerProfileData?.full_name || "Buyer",
         text: `Submitted structured offer of ₦${(numericAmount / 100).toLocaleString("en-NG")}`,
-        message_type: "offer",
+        message_type: "offer_counter",
         data: {
           amountKobo: numericAmount,
         },
@@ -249,7 +229,7 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      // 3) WhatsApp notification to seller via Rimbra
+      // 3) WhatsApp notification to seller via Numa
       try {
         await sendWhatsAppOfferCreated({
           sellerUserId: validSellerUuid,
@@ -258,21 +238,18 @@ export async function POST(request: NextRequest) {
           amountNaira: amountNairaFormatted,
         });
       } catch (waErr) {
-        console.warn("[Rimbra] Failed to send WhatsApp new offer alert to seller:", waErr);
+        console.warn("[Numa] Failed to send WhatsApp new offer alert to seller:", waErr);
       }
 
       // 4) Email notification to seller
       if (sellerEmail) {
         try {
-          await fetch(new URL("/api/email/send", request.url).toString(), {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
+          await sendEmail({
               to: sellerEmail,
+              alertUserId: validSellerUuid,
               subject: `New Offer on "${listing.title || listingTitle}" - ${amountNairaFormatted}`,
               text: `Hello ${sellerProfile?.full_name || "Seller"},\n\nYou have received a new structured offer of ${amountNairaFormatted} on "${listing.title || listingTitle}" from ${buyerName || "a buyer"}.\n\nLog in to your Akube9ja dashboard to review and accept or propose a counter-offer.\n\nAkube9ja Settlement Team`,
-            }),
-          });
+                });
         } catch (emailErr) {
           console.warn("Failed to send new-offer email:", emailErr);
         }
@@ -287,12 +264,11 @@ export async function POST(request: NextRequest) {
         .from("offers")
         .select("id, buyer_id, amount_kobo, buyer:profiles!buyer_id(full_name, email)")
         .eq("listing_id", listingId)
-        .neq("buyer_id", validBuyerUuid)
+        .neq("buyer_id", buyerId)
         .in("status", ["pending", "countered", "accepted", "escrow_funded", "in_collection"]);
 
       if (competingOffers && competingOffers.length > 0) {
-        const newAmountNaira = (numericAmount / 100).toLocaleString("en-NG");
-        const listingTitle = listing.title || "this item";
+        const newAmountNaira = `₦${(numericAmount / 100).toLocaleString("en-NG")}`;
 
         await Promise.all(
           competingOffers.map(async (competingOffer: any) => {
@@ -337,21 +313,18 @@ export async function POST(request: NextRequest) {
                   newAmountNaira,
                 });
               } catch (waErr) {
-                console.warn("[Rimbra] Failed to send higher-bid WhatsApp alert:", waErr);
+                console.warn("[Numa] Failed to send higher-bid WhatsApp alert:", waErr);
               }
 
               // Email notification
               if (buyerEmail) {
                 try {
-                  await fetch(new URL("/api/email/send", request.url).toString(), {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
+                  await sendEmail({
                       to: buyerEmail,
+                      alertUserId: buyerUserId,
                       subject: `Higher Bid on "${listingTitle}"`,
                       text: `Another buyer has offered ${newAmountNaira} for "${listingTitle}", higher than your offer. Log in to your dashboard to revise your bid.`,
-                    }),
-                  });
+                });
                 } catch (emailErr) {
                   console.warn("Failed to send higher-bid email:", emailErr);
                 }
@@ -377,96 +350,71 @@ export async function POST(request: NextRequest) {
   }
 }
 
+const byTime = (a: any, b: any) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+
+// GET /api/offers?id= | ?role=buyer|seller|all - only the caller's own offers, unless admin
 export async function GET(request: NextRequest) {
   try {
-    const supabase = createAdminClient();
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("userId");
-    const role = searchParams.get("role") || "all";
-    const id = searchParams.get("id");
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
 
-    let query = supabase
-      .from("offers")
-      .select(`
-        *,
-        listing:listings(*),
-        buyer:profiles!buyer_id(*),
-        seller:profiles!seller_id(*),
-        messages:offer_messages(*)
-      `)
-      .order("created_at", { ascending: false });
+    const { id: userId, isAdmin } = auth.user;
+    const supabase = createAdminClient();
+    const role = request.nextUrl.searchParams.get("role") || "all";
+    const id = request.nextUrl.searchParams.get("id");
 
     if (id) {
-      const { data, error } = await supabase
-        .from("offers")
-        .select(`
-          *,
-          listing:listings(*),
-          buyer:profiles!buyer_id(*),
-          seller:profiles!seller_id(*),
-          messages:offer_messages(id, sender_type, sender_name, text, message_type, data, created_at)
-        `)
-        .eq("id", id)
-        .order("created_at", { referencedTable: "offer_messages", ascending: true })
-        .maybeSingle();
+      const { data, error } = await supabase.from("offers").select(OFFER_SELECT).eq("id", id).maybeSingle();
       if (error) throw error;
-      if (!data) return NextResponse.json({ success: false, error: "Offer not found." }, { status: 404 });
+      if (!data || (!isAdmin && data.buyer_id !== userId && data.seller_id !== userId)) {
+        return NextResponse.json({ success: false, error: "Offer not found." }, { status: 404 });
+      }
 
-      const sortedMessages = [...(data.messages || [])].sort(
-        (a: any, b: any) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-      );
+      // The exact handover address is private until the order is funded
+      let seller: Record<string, any> = { ...(data.seller as any) };
+      if (data.seller_id === userId || [...FUNDED_STATUSES, "completed"].includes(data.status)) {
+        const { data: address } = await supabase
+          .from("profiles").select("house_number, landmark").eq("id", data.seller_id).maybeSingle();
+        seller = { ...seller, ...address };
+      }
 
-      const mappedOffer = {
-        ...data,
-        amountKobo: data.amount_kobo,
-        originalPriceKobo: data.original_price_kobo,
-        listingId: data.listing_id,
-        listingTitle: data.listing?.title || "Item",
-        listingImage: data.listing?.images?.[0] || "",
-        buyerId: data.buyer_id,
-        buyerName: data.buyer?.full_name || "Buyer",
-        buyerAvatar: data.buyer?.avatar_url || null,
-        sellerId: data.seller_id,
-        sellerName: data.seller?.full_name || "Seller",
-        messages: sortedMessages,
-      };
-
-      return NextResponse.json({ success: true, offer: mappedOffer });
+      const [offer] = await withHigherBids(supabase, [data], userId);
+      return NextResponse.json({
+        success: true,
+        offer: { ...offer, seller, messages: [...(data.messages || [])].sort(byTime) },
+      });
     }
 
-    if (userId) {
-      // Check if user is admin - admin can view and monitor all platform transactions
-      const { data: userProfile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
-      const isAdmin = userProfile?.role === "admin" || userId === "e0eebc99-9c0b-4ef8-bb6d-6bb9bd380e01";
-
-      if (!isAdmin) {
-        if (role === "buyer") {
-          query = query.eq("buyer_id", userId);
-        } else if (role === "seller") {
-          query = query.eq("seller_id", userId);
-        } else {
-          query = query.or(`buyer_id.eq.${userId},seller_id.eq.${userId}`);
-        }
-      }
+    let query = supabase.from("offers").select(OFFER_SELECT).order("created_at", { ascending: false });
+    if (role === "buyer") {
+      query = query.eq("buyer_id", userId);
+    } else if (role === "seller") {
+      query = query.eq("seller_id", userId);
+    } else if (!isAdmin || role !== "platform") {
+      query = query.or(`buyer_id.eq.${userId},seller_id.eq.${userId}`);
     }
 
     const { data, error } = await query;
     if (error) throw error;
-
-    return NextResponse.json({ success: true, offers: data || [] });
-  } catch (err: any) {
+    const offers = await withHigherBids(supabase, data || [], userId);
+    return NextResponse.json({
+      success: true,
+      offers: offers.map((o) => ({ ...o, messages: [...(o.messages || [])].sort(byTime) })),
+    });
+  } catch (err) {
     console.error("GET /api/offers error:", err);
-    return NextResponse.json(
-      { success: false, error: err?.message || "Failed to fetch offers" },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, error: "Failed to fetch offers" }, { status: 500 });
   }
 }
 
 export async function PATCH(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { id, status, messages, userId, generateOtp, counterAmountKobo, otpCode, isOtpVerified, cancellationReason, ...extraData } = body;
+    const auth = await requireActiveUser();
+    if (auth.response) return auth.response;
+
+    const userId = auth.user.id;
+    const { id, status, messages, generateOtp, counterAmountKobo, isOtpVerified, cancellationReason } =
+      await request.json();
 
     if (!id || !status) {
       return NextResponse.json(
@@ -475,19 +423,12 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    if (!userId) {
-      return NextResponse.json(
-        { success: false, error: "Authentication required: userId is needed to update an offer." },
-        { status: 401 }
-      );
-    }
-
     const supabase = createAdminClient();
 
     // Verify the offer exists and the actor is a participant (buyer or seller)
     const { data: existingOffer, error: fetchErr } = await supabase
       .from("offers")
-      .select("id, buyer_id, seller_id, status, listing_id, amount_kobo, listing:listings(title), buyer:profiles!buyer_id(full_name), seller:profiles!seller_id(full_name)")
+      .select("id, buyer_id, seller_id, status, listing_id, amount_kobo, listing:listings(title), buyer:profiles!buyer_id(full_name, phone_number), seller:profiles!seller_id(full_name)")
       .eq("id", id)
       .maybeSingle();
 
@@ -514,11 +455,57 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    const actorRole = existingOffer.buyer_id === userId ? "buyer" : "seller";
+    const negotiating = ["pending", "countered"].includes(existingOffer.status);
+    const newPriceKobo = targetStatus === "countered" && counterAmountKobo !== undefined ? Number(counterAmountKobo) : null;
+    // Chat messages re-send the current status; only a real change may trigger side effects
+    const statusChanged = targetStatus !== existingOffer.status || newPriceKobo !== null;
+
+    // --- NEGOTIATION RULES ---
+    if (statusChanged && !["countered", "accepted", "in_collection", "completed", "cancelled"].includes(targetStatus)) {
+      return NextResponse.json({ success: false, error: "Invalid offer status." }, { status: 400 });
+    }
+    if (statusChanged && (targetStatus === "countered" || targetStatus === "accepted")) {
+      if (!negotiating) {
+        return NextResponse.json(
+          { success: false, error: "This offer is no longer open for negotiation." },
+          { status: 409 }
+        );
+      }
+
+      // Nobody can answer their own latest proposal
+      let lastProposer = "buyer";
+      if (existingOffer.status === "countered") {
+        const { data: lastCounter, error: counterErr } = await supabase
+          .from("offer_messages")
+          .select("sender_type")
+          .eq("offer_id", id)
+          .eq("message_type", "offer_counter")
+          .in("sender_type", ["buyer", "seller"])
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (counterErr) throw counterErr;
+        lastProposer = lastCounter?.sender_type || "seller";
+      }
+      if (lastProposer === actorRole) {
+        return NextResponse.json(
+          { success: false, error: "Please wait for the other person to respond to your offer." },
+          { status: 409 }
+        );
+      }
+    }
+    if (targetStatus === "countered" && (!Number.isSafeInteger(newPriceKobo) || Number(newPriceKobo) <= 0)) {
+      return NextResponse.json({ success: false, error: "Enter a valid counter-offer amount." }, { status: 400 });
+    }
+
     // --- CANCELLATION VALIDATION & ESCROW REFUND ---
     let cancellationRefundedKobo = 0;
+    const cancelReason = String(cancellationReason || "").trim().slice(0, 1000)
+      || (negotiating ? (actorRole === "buyer" ? "Offer withdrawn by buyer" : "Offer declined by seller") : "");
     if (targetStatus === "cancelled") {
-      // Require a non-empty cancellation reason
-      if (!cancellationReason || String(cancellationReason).trim().length === 0) {
+      // A reason is required once an offer has been accepted
+      if (!cancelReason) {
         return NextResponse.json(
           { success: false, error: "A cancellation reason is required to cancel this offer." },
           { status: 400 }
@@ -531,18 +518,20 @@ export async function PATCH(request: NextRequest) {
 
       if (isBuyer) {
         // Buyer may cancel from accepted, escrow_funded, or in_collection (physical inspection)
-        const allowedBuyerCancelStatuses = ["accepted", "escrow_funded", "in_collection"];
+        const allowedBuyerCancelStatuses = ["pending", "countered", "accepted", ...FUNDED_STATUSES];
         if (!allowedBuyerCancelStatuses.includes(existingOffer.status)) {
           return NextResponse.json(
             {
               success: false,
-              error: "Buyers can only cancel after offer acceptance and during physical inspection.",
+              error: "This offer can no longer be cancelled.",
               code: "CANCELLATION_NOT_ALLOWED",
             },
             { status: 400 }
           );
         }
 
+        // Refunds and seller strikes apply only when the order was actually funded
+        if (FUNDED_STATUSES.includes(existingOffer.status)) {
         // Refund escrow to buyer wallet
         const amountKobo = Number(existingOffer.amount_kobo || 0);
         try {
@@ -624,10 +613,11 @@ export async function PATCH(request: NextRequest) {
           await supabase.from("strikes").insert({
             seller_id: existingOffer.seller_id,
             offer_id: id,
-            reason: `Buyer cancelled at inspection: ${String(cancellationReason).trim()}`,
+            reason: `Buyer cancelled at inspection: ${cancelReason}`,
           });
         } catch (strikeErr) {
           console.warn("Failed to increment seller strikes on cancellation:", strikeErr);
+        }
         }
       } else if (isSeller) {
         // Seller can decline during negotiation (pending/countered) - no strike, no refund needed
@@ -655,27 +645,22 @@ export async function PATCH(request: NextRequest) {
       updated_at: new Date().toISOString(),
     };
 
-    if (cancellationReason) {
-      updatePayload.cancellation_reason = String(cancellationReason).trim();
+    if (targetStatus === "cancelled") {
+      updatePayload.cancellation_reason = cancelReason;
     }
 
-    // Map counter amount into amount_kobo when a counter-offer is proposed or accepted
-    const newPriceKobo = typeof counterAmountKobo === "number" ? counterAmountKobo : (typeof body.amountKobo === "number" ? body.amountKobo : null);
-    if (newPriceKobo !== null && (targetStatus === "countered" || targetStatus === "accepted")) {
+    // Accepting keeps the amount already on the offer; only a counter can change it
+    if (newPriceKobo !== null) {
       updatePayload.amount_kobo = newPriceKobo;
     }
-
-    // Map OTP fields to snake_case columns
-    if (otpCode) {
-      updatePayload.otp_code = String(otpCode);
-    }
-    if (isOtpVerified) {
+    if (isOtpVerified || targetStatus === "completed") {
       updatePayload.otp_verified_at = new Date().toISOString();
     }
 
     // Handle OTP generation when buyer confirms satisfaction
+    let otpSent = false;
     if (generateOtp && targetStatus === "in_collection" && existingOffer.buyer_id === userId) {
-      const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+      const generatedOtp = randomInt(100000, 1000000).toString();
       updatePayload.otp_code = generatedOtp;
 
       // Send collection OTP via WhatsApp to the buyer instead of displaying in-app
@@ -687,16 +672,17 @@ export async function PATCH(request: NextRequest) {
         const sellerName = (existingOffer.seller as any)?.full_name || "Seller";
 
         if (buyerPhone) {
-          await sendWhatsAppCollectionOtp({
+          const sent = await sendWhatsAppCollectionOtp({
             to: buyerPhone,
             name: buyerName,
             otpCode: generatedOtp,
             listingTitle,
             sellerName,
           });
+          otpSent = sent.success;
         }
       } catch (waErr) {
-        console.warn("[Rimbra] Failed to send collection OTP via WhatsApp:", waErr);
+        console.warn("[Numa] Failed to send collection OTP via WhatsApp:", waErr);
       }
     }
 
@@ -704,34 +690,53 @@ export async function PATCH(request: NextRequest) {
       .from("offers")
       .update(updatePayload)
       .eq("id", id)
+      .eq("status", existingOffer.status)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
+    if (!data) {
+      return NextResponse.json(
+        { success: false, error: "This offer was just updated. Please refresh and try again." },
+        { status: 409 }
+      );
+    }
 
     // Insert cancellation audit message when offer is cancelled
     if (targetStatus === "cancelled") {
       try {
         const actorProfile = (existingOffer.buyer_id === userId) ? (existingOffer.buyer as any) : (existingOffer.seller as any);
         const actorName = actorProfile?.full_name || "User";
-        const actorRole = existingOffer.buyer_id === userId ? "buyer" : "seller";
 
         await supabase.from("offer_messages").insert({
           offer_id: id,
           sender_id: userId,
           sender_type: actorRole,
           sender_name: actorName,
-          text: `❌ Offer cancelled by ${actorRole} ${actorName}. Reason: ${String(cancellationReason || "").trim()}`,
+          text: `❌ Offer cancelled by ${actorRole} ${actorName}. Reason: ${cancelReason}`,
           message_type: "cancellation",
           data: {
             cancelledByRole: actorRole,
-            cancellationReason: String(cancellationReason || "").trim(),
+            cancellationReason: cancelReason,
             refundedKobo: cancellationRefundedKobo,
           },
           created_at: new Date().toISOString(),
         });
       } catch (msgErr) {
         console.warn("Failed to insert cancellation audit message:", msgErr);
+      }
+    }
+
+    // Put the item back on sale if nobody else has a live deal on it
+    if (targetStatus === "cancelled") {
+      const { data: otherDeals, error: dealsErr } = await supabase
+        .from("offers").select("id").eq("listing_id", data.listing_id)
+        .in("status", ["accepted", ...FUNDED_STATUSES, "completed"]).limit(1);
+      if (!dealsErr && !otherDeals?.length) {
+        const { error: relistErr } = await supabase
+          .from("listings").update({ status: "active" })
+          .eq("id", data.listing_id).in("status", ["reserved", "sold"]);
+        if (relistErr) console.warn("Failed to relist item after cancellation:", relistErr.message);
       }
     }
 
@@ -832,8 +837,23 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
+    // Written by the server because it decides whose turn it is to respond
+    if (newPriceKobo !== null) {
+      const { error: counterMsgErr } = await supabase.from("offer_messages").insert({
+        offer_id: id,
+        sender_id: userId,
+        sender_type: actorRole,
+        sender_name: auth.user.name,
+        text: `Counter-offer proposed: ₦${(newPriceKobo / 100).toLocaleString("en-NG")}. Let me know if this works for you.`,
+        message_type: "offer_counter",
+        data: { amountKobo: newPriceKobo },
+      });
+      if (counterMsgErr) throw counterMsgErr;
+    }
+
     // Persist new (client-generated) audit messages to offer_messages
-    if (messages && Array.isArray(messages)) {
+    // Cancellations already have a server-written message above
+    if (Array.isArray(messages) && targetStatus !== "cancelled") {
       const messageTypeMap: Record<string, string> = {
         message: "text",
         text: "text",
@@ -848,21 +868,28 @@ export async function PATCH(request: NextRequest) {
         completed: "completed",
         dispute: "dispute",
       };
-      for (const msg of messages) {
+      for (const msg of messages.slice(0, 5)) {
         // Only persist client-generated pseudo-IDs; real UUIDs are already in the DB.
         // Omit the id so Postgres gen_random_uuid() assigns a valid UUID.
-        if (!msg.id || !(msg.id.startsWith("sys-") || msg.id.startsWith("counter-") || msg.id.startsWith("msg-"))) {
+        if (typeof msg?.id !== "string" || !(msg.id.startsWith("sys-") || msg.id.startsWith("counter-") || msg.id.startsWith("msg-"))) {
           continue;
         }
-        const dbType = messageTypeMap[msg.type || "message"] || "text";
+        const text = String(msg.text || "").trim().slice(0, 2000);
+        if (!text) continue;
+
+        // Milestone messages are only believable when this request caused the milestone
+        const requestedType = messageTypeMap[msg.type || "message"] || "text";
+        if (requestedType === "offer_counter") continue;
+        const dbType = statusChanged ? requestedType : "text";
+        const isSystem = msg.sender === "system" && dbType !== "text";
         const { error: msgError } = await supabase.from("offer_messages").insert({
           offer_id: id,
-          sender_id: msg.sender === "system" ? data.seller_id : (msg.sender === "seller" ? data.seller_id : data.buyer_id),
-          sender_type: msg.sender,
-          sender_name: msg.senderName,
-          text: msg.text,
+          sender_id: userId,
+          sender_type: isSystem ? "system" : actorRole,
+          sender_name: isSystem ? "Akube9ja" : auth.user.name,
+          text,
           message_type: dbType,
-          data: msg.data || {},
+          data: dbType === "text" ? {} : { amountKobo: Number(data.amount_kobo), actedByRole: actorRole, acceptedByRole: actorRole },
           created_at: new Date().toISOString(),
         });
         if (msgError) console.warn("Could not insert message:", msgError);
@@ -870,7 +897,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     // Always mark the listing status when offer moves to a terminal/active state
-    if (status === "accepted" || status === "in_collection" || status === "completed") {
+    if (statusChanged && (status === "accepted" || status === "in_collection" || status === "completed")) {
       try {
         // When completed, always force listing to "sold" regardless of prior state
         const listingStatus = status === "completed" ? "sold" : (status === "accepted" ? "reserved" : "sold");
@@ -885,11 +912,11 @@ export async function PATCH(request: NextRequest) {
     }
 
     // Reject all other pending/countered offers on this listing when item is sold/reserved
-    if (status === "accepted" || status === "in_collection" || status === "completed") {
+    if (statusChanged && (status === "accepted" || status === "in_collection" || status === "completed")) {
       try {
         const { data: competingOffers } = await supabase
           .from("offers")
-          .select("id, buyer_id, amount_kobo, buyer:profiles(full_name)")
+          .select("id, buyer_id, amount_kobo, buyer:profiles!buyer_id(full_name, email)")
           .eq("listing_id", data.listing_id)
           .neq("id", id)
           .in("status", ["pending", "countered"]);
@@ -953,21 +980,18 @@ export async function PATCH(request: NextRequest) {
                   soldAmountNaira,
                 });
               } catch (waErr) {
-                console.warn(`[Rimbra] Failed to send item-sold WhatsApp alert to buyer ${buyerId}:`, waErr);
+                console.warn(`[Numa] Failed to send item-sold WhatsApp alert to buyer ${buyerId}:`, waErr);
               }
 
               // 4) Email notification
               if (buyerEmail) {
                 try {
-                  await fetch(new URL("/api/email/send", request.url).toString(), {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
+                  await sendEmail({
                       to: buyerEmail,
+                      alertUserId: buyerId,
                       subject: `Item Sold: "${listingTitle}"`,
                       text: `Hello ${buyerName},\n\nThe item "${listingTitle}" has been ${statusText} for ${soldAmountNaira}. Your offer of ₦${(Number(o.amount_kobo || 0) / 100).toLocaleString("en-NG")} has been cancelled.\n\nYou can view other available items on the marketplace.\n\nAkube9ja Team`,
-                    }),
-                  });
+                });
                 } catch (emailErr) {
                   console.warn(`Failed to send item-sold email to buyer ${buyerId}:`, emailErr);
                 }
@@ -981,7 +1005,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     // Send role-aware push notifications to participants on status change
-    try {
+    if (statusChanged) try {
       const amountNairaFormatted = `₦${(Number(data.amount_kobo || 0) / 100).toLocaleString("en-NG")}`;
       const counterAmount = amountNairaFormatted;
 
@@ -1092,7 +1116,7 @@ export async function PATCH(request: NextRequest) {
         } else if (targetStatus === "cancelled") {
           notifType = "offer_cancelled";
           const isBuyerCancellation = existingOffer.buyer_id === userId;
-          const cancellationReasonText = cancellationReason ? ` Reason: ${String(cancellationReason).trim()}` : "";
+          const cancellationReasonText = cancelReason ? ` Reason: ${cancelReason}` : "";
 
           if (actorIsSeller) {
             title = `❌ Offer Declined by Seller`;
@@ -1135,7 +1159,7 @@ export async function PATCH(request: NextRequest) {
               });
             }
           } catch (waErr) {
-            console.warn("[Rimbra] Failed to send status change WhatsApp alert:", waErr);
+            console.warn("[Numa] Failed to send status change WhatsApp alert:", waErr);
           }
         })();
 
@@ -1166,6 +1190,7 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      otpSent,
       offer: {
         ...data,
         amountKobo: data.amount_kobo,
