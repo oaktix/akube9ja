@@ -39,7 +39,7 @@ import { MapPin, CreditCard } from "@phosphor-icons/react";
 import { ReviewPromptModal } from "@/components/dashboard/ReviewPromptModal";
 
 export default function DashboardHomePage() {
-  const { user, isPhoneVerified, isNinVerified, isBvnVerified, refreshProfile } = useAuth();
+  const { user, isPhoneVerified, isNinVerified, isBvnVerified, isAdmin, refreshProfile } = useAuth();
   const { isBalanceHidden, toggleBalanceVisibility } = useBalanceVisibility();
   const [offers, setOffers] = useState<Offer[]>([]);
   const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
@@ -335,7 +335,7 @@ export default function DashboardHomePage() {
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-800 text-[11px] font-medium">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              {user?.isNinVerified ? "Verified Account" : "Verification Pending"}
+              {isAdmin ? "Administrator" : user?.isNinVerified ? "Verified Account" : "Verification Pending"}
             </span>
             <span className="text-xs text-stone-400">ID: {user?.id ? user.id.slice(0, 8) : "AKB-2026"}</span>
           </div>
@@ -518,7 +518,7 @@ export default function DashboardHomePage() {
       )}
 
       {/* 4. Phone Verification Required Card */}
-      {!isPhoneVerified && (
+      {!isAdmin && !isPhoneVerified && (
         <div className="rounded-[18px] border border-rose-200 bg-rose-50/50 p-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3">
@@ -554,7 +554,8 @@ export default function DashboardHomePage() {
         </div>
       )}
 
-      {/* 5. Account Completion Checklist */}
+      {/* 5. Account Completion Checklist (admins are exempt) */}
+      {!isAdmin && (
       <div className="rounded-[18px] border border-[#e0e0e0] bg-white p-6 space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold text-[#1d1d1f]">Account Completion</h3>
@@ -709,6 +710,7 @@ export default function DashboardHomePage() {
           )}
         </div>
       </div>
+      )}
       {/* 4. Dedicated Service Router Hub Cards (Listings & Outgoing Purchases) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* Hub Card 1: SELL & LISTINGS */}

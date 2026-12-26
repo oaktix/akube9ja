@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Gate: buyer must have verified NIN and phone before making any offer
+    // Gate: buyer must have verified NIN and phone before making any offer. Admins are exempt.
     const { data: buyerProfile, error: buyerProfileErr } = await supabase
       .from("profiles")
       .select("is_nin_verified, phone_verified, full_name, city, state, area")
@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!buyerProfile.is_nin_verified || !buyerProfile.phone_verified) {
+    if (!auth.user.isAdmin && (!buyerProfile.is_nin_verified || !buyerProfile.phone_verified)) {
       return NextResponse.json(
         {
           success: false,

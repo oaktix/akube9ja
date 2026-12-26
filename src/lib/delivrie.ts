@@ -2,7 +2,7 @@
  * Delivrie Transactional Email Client for Akube9ja
  * Official Documentation: https://delivrie.io/docs
  *
- * Handles transactional emails (email verification, OTP handshake, escrow notices).
+ * Handles transactional emails (offer alerts, escrow notices).
  * Automatically switches to mock mode when DELIVRIE_API_KEY is not configured.
  */
 
@@ -162,40 +162,6 @@ const EMAIL_SHELL = (title: string, bodyContent: string) => `
 </body>
 </html>
 `;
-
-/**
- * Sends a 6-digit email confirmation code for signup / onboarding.
- */
-export async function sendVerificationOtpEmail(to: string, name: string, otpCode: string) {
-  const html = EMAIL_SHELL(
-    "Verify your Akube9ja account",
-    `
-    <h1 style="font-size: 20px; font-weight: 900; margin: 0 0 12px 0; color: #1c1917;">Confirm Your Email Address</h1>
-    <p style="font-size: 13px; line-height: 1.6; color: #57534e; margin: 0 0 16px 0;">
-      Hello <strong>${name || "there"}</strong>, thank you for joining Akube9ja. Use the 6-digit verification code below to verify your email and continue your setup.
-    </p>
-
-    <div class="code-box">
-      <div style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: #78716c; margin-bottom: 6px;">Single-Use Verification Code</div>
-      <div class="code">${otpCode}</div>
-    </div>
-
-    <p style="font-size: 12px; color: #78716c; line-height: 1.6; margin: 0;">
-      This code is valid for <strong>10 minutes</strong>. If you did not create an account on Akube9ja, please disregard this email.
-    </p>
-    `
-  );
-
-  const text = `Hello ${name || "there"},\n\nYour Akube9ja verification code is: ${otpCode}\n\nThis code is valid for 10 minutes. If you did not request this, please disregard.\n\nAkube9ja Team`;
-
-  return sendEmail({
-    to,
-    subject: `${otpCode} is your Akube9ja verification code`,
-    html,
-    text,
-    tags: [{ name: "type", value: "email_verification" }],
-  });
-}
 
 /**
  * Sends an email notification when payment is secured in escrow.

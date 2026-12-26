@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
 
     const supabase = createAdminClient();
 
-    // Gate: seller must have verified NIN and phone before creating listings
+    // Gate: seller must have verified NIN and phone before creating listings. Admins are exempt.
     const { data: sellerProfile, error: sellerProfileErr } = await supabase
       .from("profiles")
       .select("is_nin_verified, phone_verified, full_name, city, state, area")
@@ -109,7 +109,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!sellerProfile.is_nin_verified || !sellerProfile.phone_verified) {
+    if (!auth.user.isAdmin && (!sellerProfile.is_nin_verified || !sellerProfile.phone_verified)) {
       return NextResponse.json(
         {
           success: false,

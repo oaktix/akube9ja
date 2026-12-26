@@ -213,25 +213,20 @@ export function DashboardLayout({
     setShowAvatarPopup(Boolean(user && !user.avatar));
   }, [user]);
 
+  // Admins do not need to verify a phone number or NIN
+  const isExemptFromVerification = user?.role === "admin";
+
   // Show phone verification popup only after live DB sync confirms phone is not verified
   useEffect(() => {
     if (!isProfileSynced) return;
-    if (user && !isPhoneVerified) {
-      setShowPhoneVerifyPopup(true);
-    } else if (user && isPhoneVerified) {
-      setShowPhoneVerifyPopup(false);
-    }
-  }, [user, isPhoneVerified, isProfileSynced]);
+    setShowPhoneVerifyPopup(Boolean(user && !isExemptFromVerification && !isPhoneVerified));
+  }, [user, isExemptFromVerification, isPhoneVerified, isProfileSynced]);
 
   // Show NIN verification popup only after live DB sync confirms NIN is not verified
   useEffect(() => {
     if (!isProfileSynced) return;
-    if (user && !isNinVerified) {
-      setShowNinVerifyPopup(true);
-    } else if (user && isNinVerified) {
-      setShowNinVerifyPopup(false);
-    }
-  }, [user, isNinVerified, isProfileSynced]);
+    setShowNinVerifyPopup(Boolean(user && !isExemptFromVerification && !isNinVerified));
+  }, [user, isExemptFromVerification, isNinVerified, isProfileSynced]);
 
   // Show push notification prompt for authenticated users without subscription
   useEffect(() => {

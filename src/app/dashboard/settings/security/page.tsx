@@ -18,7 +18,7 @@ import { createClient } from "@/lib/supabase/client";
 import { updateLiveProfile } from "@/lib/supabase/data";
 
 export default function SecuritySettingsPage() {
-  const { user, isNinVerified: authNinVerified, isBvnVerified: authBvnVerified, refreshProfile } = useAuth();
+  const { user, isNinVerified: authNinVerified, isBvnVerified: authBvnVerified, isAdmin, refreshProfile } = useAuth();
 
   // Password state
   const [currentPassword, setCurrentPassword] = useState("");
@@ -311,7 +311,8 @@ export default function SecuritySettingsPage() {
         </form>
       </section>
 
-      {/* Government Identity Verification */}
+      {/* Government Identity Verification (admins are exempt) */}
+      {!isAdmin && (
       <section className="space-y-4 pt-4 border-t border-stone-100">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -454,6 +455,7 @@ export default function SecuritySettingsPage() {
           All identity data is verified in real-time via our secure KYC service and is never stored in plaintext on our servers.
         </p>
       </section>
+      )}
 
       {/* NIN Verification Instant Popup */}
       {showNinPopup && (
